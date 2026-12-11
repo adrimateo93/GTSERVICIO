@@ -80,3 +80,131 @@ select,input:not([type=checkbox]):not([type=file]),textarea{border-radius:12px}
 #sheetbox{position:relative}
 .sx{position:absolute;top:10px;right:12px;width:34px;height:34px;border-radius:50%;border:0;background:var(--bg);color:var(--mu);font-size:16px;display:grid;place-items:center;z-index:2}
 #sheetbox h2:first-of-type{margin-top:6px;padding-right:40px}
+
+/* Gestión Indra */
+:root {
+  color-scheme: light;
+  --bg: #edf2f8;
+  --card: #fff;
+  --tx: #142138;
+  --mu: #526379;
+  --ln: #dce5ef;
+  --ac: #214fc2;
+  --selection: #e3ecff;
+  --focus: #3168d8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0d1523;
+    --card: #152136;
+    --tx: #eff5ff;
+    --mu: #b0bfd5;
+    --ln: #293950;
+    --ac: #2456c4;
+    --selection: #233961;
+    --focus: #8db4ff;
+  }
+}
+#brand {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding: calc(env(safe-area-inset-top) + 10px) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: #101e34;
+  color: #f5f8ff;
+}
+.brand-home {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.brand-home img {
+  flex: none;
+  border-radius: 12px;
+  outline: 1px solid #ffffff26;
+}
+.brand-home span { min-width: 0; }
+.brand-home strong, .brand-home small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand-home strong { font-size: 17px; letter-spacing: -.3px; }
+.brand-home small { color: #bdcce6; font-size: 12px; }
+main { padding-top: 16px; }
+h1 { font-size: clamp(24px, 4vw, 34px); letter-spacing: -.04em; }
+.card { border: 1px solid var(--ln); box-shadow: 0 3px 12px #0f172a0a; }
+.btn, .brand-home, #tabs button, .sx { cursor: pointer; }
+.btn.sm { min-height: 36px; }
+:where(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.btn.ol { color: var(--focus); box-shadow: inset 0 0 0 1.5px currentColor; }
+.home-layout > * { min-width: 0; }
+.home-layout .hero {
+  isolation: isolate;
+  position: relative;
+  min-height: 138px;
+  overflow: hidden;
+  padding: 22px;
+  background: linear-gradient(115deg, #10203a, #17366b 65%, #1c438d);
+  box-shadow: 0 10px 24px #102e5624;
+}
+.hero-content { position: relative; z-index: 1; padding-right: 38%; }
+.hero-mark {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: clamp(106px, 32%, 150px);
+  height: auto;
+  transform: translateY(-50%);
+  border-radius: 24%;
+  opacity: .94;
+}
+.hero .ht { font-variant-numeric: tabular-nums; }
+.hero .hs { font-size: 13px; }
+#tabs { gap: 2px; padding-inline: max(4px, env(safe-area-inset-left)); }
+#tabs button { min-width: 0; min-height: 52px; border-radius: 12px; }
+#tabs button.on { color: var(--focus); background: var(--selection); }
+.grid { border: 1px solid var(--ln); }
+table.q th.n { z-index: 4; }
+#sheet { align-items: end; }
+.sheetbox { margin: 0 auto; max-height: 88dvh; }
+@media (min-width: 720px) {
+  .home-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .home-layout > .hero, .home-layout > .card.warn { grid-column: 1 / -1; }
+  .home-layout > .card, .home-layout > .hero { margin: 0; }
+  .home-layout > .onboarding { grid-column: 1 / -1; }
+  .home-layout .hero { padding: 26px 30px; min-height: 158px; }
+  .hero-mark { right: 30px; }
+  #sheet { align-items: center; padding: 24px; }
+  .sheetbox { width: min(100%, 760px); border-radius: 20px; }
+}
+@media (min-width: 980px) {
+  body { padding-left: 220px; }
+  #brand { position: fixed; inset: 0 auto 0 0; width: 220px; align-items: flex-start; padding: 24px 16px; }
+  #tabs { top: 100px; right: auto; bottom: auto; width: 220px; padding: 0 12px; flex-direction: column; border: 0; background: transparent; backdrop-filter: none; }
+  #tabs button { display: flex; align-items: center; gap: 12px; padding: 10px 13px; color: #becde5; font-size: 14px; text-align: left; }
+  #tabs button svg { margin: 0; }
+  #tabs button.on { color: #fff; background: #283f66; }
+  main { padding: 26px clamp(18px, 3vw, 42px) 36px; }
+}
+@media (max-width: 360px) {
+  .hero-content { padding-right: 32%; }
+  .hero-mark { width: 95px; right: 6px; }
+  .wl { gap: 6px; }
+  .wl .muted { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
+}
