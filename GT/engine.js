@@ -36,7 +36,7 @@ function nightOverlap(a,b,cfg){
   const ns=toMin(cfg.nightStart), ne=toMin(cfg.nightEnd);
   let tot=0;
   for(let day=-1; day<=Math.ceil(b/1440); day++){
-    const wa=day*1440+ns, wb=day*1440+1440+ne; // ventana ns..ne(día siguiente)
+    const wa=day*1440+ns, wb=day*1440+ne+(ne<ns?1440:0);
     const lo=Math.max(a,wa), hi=Math.min(b,wb); if(hi>lo) tot+=hi-lo;
   }
   return tot;
@@ -44,7 +44,7 @@ function nightOverlap(a,b,cfg){
 // Desglosa un turno que empieza el día `date` (YYYY-MM-DD) en minutos totales/nocturnos/festivos.
 // Criterio festivo configurable (aquí: por fecha de inicio del turno).
 export function breakdown(shift, date, cfg=DEFAULT_CONFIG){
-  if(!shift || shift.kind!=='work') return {total:0,night:0,festive:0,festiveNat:0};
+  if(!shift || shift.kind!=='work' || !shift.start || !shift.end) return {total:0,night:0,festive:0,festiveNat:0};
   const [y,m,d]=date.split('-').map(Number);
   const a=toMin(shift.start); let b=toMin(shift.end); if(b<=a) b+=1440;
   const total=b-a, night=nightOverlap(a,b,cfg);
@@ -66,14 +66,15 @@ export function monthHours(cells, y, m, shifts, cfg=DEFAULT_CONFIG){
   return {total:total/60, night:night/60, festive:festive/60, counts};
 }
 // Detección de problemas: descanso insuficiente entre turnos consecutivos (<12h) y códigos desconocidos.
-export function checkPlanning(cells, y, m, shifts, minRestH=12){
+export function checkPlanning(cells, y, m, shifts, minRestH=12, previousCode=null){
   const by=Object.fromEntries(shifts.map(s=>[s.code,s])); const issues=[];
   cells.forEach((c,i)=>{ if(c && !by[c]) issues.push({day:i+1,type:'codigo',msg:`Código desconocido «${c}»`}); });
-  for(let i=0;i<cells.length-1;i++){
-    const s1=by[cells[i]], s2=by[cells[i+1]];
-    if(s1?.kind==='work' && s2?.kind==='work'){
+  for(let i=-1;i<cells.length-1;i++){
+    const code=i<0?previousCode:cells[i];
+    const s1=by[code], s2=by[cells[i+1]];
+    if(s1?.kind==='work' && s2?.kind==='work' && s1.start && s1.end && s2.start){
       let end=toMin(s1.start)+shiftMinutes(s1); const start2=1440+toMin(s2.start);
-      const rest=(start2-end)/60; if(rest<minRestH) issues.push({day:i+2,type:'descanso',msg:`Solo ${rest}h de descanso entre ${cells[i]} y ${cells[i+1]}`});
+      const rest=(start2-end)/60; if(rest<minRestH) issues.push({day:i+2,type:'descanso',msg:`Solo ${rest}h de descanso entre ${code} y ${cells[i+1]}`});
     }
   }
   return issues;
@@ -82,7 +83,7 @@ export function checkPlanning(cells, y, m, shifts, minRestH=12){
 // Cobertura: minutos del mes con menos de `minStaff` personas trabajando. cellsBy: {id: celdas del mes}; prevBy: {id: celdas del mes anterior}
 export function coverage(cellsBy, prevBy, y, m, shifts, minStaff=1){
   const by=Object.fromEntries(shifts.map(s=>[s.code,s])), n=daysInMonth(y,m), cnt=new Uint8Array(n*1440);
-  const put=(code,day0)=>{const s=by[code];if(!s||s.kind!=='work')return;let a=toMin(s.start),b=toMin(s.end);if(b<=a)b+=1440;
+  const put=(code,day0)=>{const s=by[code];if(!s||s.kind!=='work'||!s.start||!s.end)return;let a=toMin(s.start),b=toMin(s.end);if(b<=a)b+=1440;
     for(let t=a;t<b;t++){const k=day0*1440+t;if(k>=0&&k<cnt.length&&cnt[k]<255)cnt[k]++;}};
   Object.values(cellsBy).forEach(c=>c.forEach((code,i)=>{if(code)put(code,i);}));
   Object.values(prevBy||{}).forEach(c=>{const code=c&&c[c.length-1];if(code)put(code,-1);});

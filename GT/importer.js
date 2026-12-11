@@ -78,6 +78,16 @@ export function parseHorarioPage(items, shifts=[]){
   return {year,month,days:nd,workers,warnings};
 }
 export function parseAllPages(pages, knownCodes, shifts){
-  const months=[],skipped=[]; pages.forEach((p,i)=>{ let r=parsePage(p,knownCodes); if(r.skipped||r.error){const h=parseHorarioPage(p,shifts||[]);if(!h.skipped)r=h;} if(r.skipped||r.error) skipped.push({page:i+1,...r}); else months.push({page:i+1,...r}); });
+  const months=[],skipped=[];
+  pages.forEach((items,i)=>{
+    let result=parsePage(items,knownCodes);
+    if(!result.workers?.some(w=>w.cells.some(Boolean))){
+      const horario=parseHorarioPage(items,shifts||[]);
+      if(horario.workers?.some(w=>w.cells.some(Boolean)))result=horario;
+    }
+    const page=i+1;
+    if(result.workers?.some(w=>w.cells.some(Boolean)))months.push({page,...result});
+    else skipped.push({page,...result,reason:result.error||result.reason||'No se encontraron turnos en la tabla'});
+  });
   return {months,skipped};
 }
