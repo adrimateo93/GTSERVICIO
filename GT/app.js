@@ -1,5 +1,5 @@
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
-import {parseAllPages} from './importer.js';
+import {parseAllPages,fullName,personKey} from './importer.js?v=22';
 import {payroll,CATS as PCATS,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,computo:'auto',venc:true,ingreso:'2024-06-01',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'inicio',nightStart:'22:00',nightEnd:'06:00'};
@@ -690,6 +690,7 @@ function vAjustes(){
   <nav class="settings-index" aria-label="Secciones de ajustes">${[['datos','Cuadrantes y archivos'],['perfil','Perfil y turnos'],['exportar','Exportar y avisos'],['copias','Copias y seguridad']].map(([id,label])=>
     `<button class="filter-chip" data-a="settingjump" data-id="${id}">${label} <span aria-hidden="true">↓</span></button>`).join('')}</nav>
   <h2 id="settings-datos" class="settings-heading" tabindex="-1">Cuadrantes y archivos</h2>
+  ${S.history.some(h=>h.desc.startsWith('Antes de importar '))?`<div class="card"><b>¿Se duplicaron las fichas?</b><p class="muted">Recupera el equipo y los turnos anteriores a la importación errónea. Después vuelve a importar el PDF desde Cuadrantes guardados.</p><button class="btn sec sm" data-a="hist">Ver versiones anteriores</button></div>`:''}
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">PDF con texto (como el de AS PONTES 2027). Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
   <div class="card"><div class="ct">${uiIcon('calendar')}<b>Cuadrantes cargados</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>
@@ -858,23 +859,97 @@ async function importPDF(file){
     msg.textContent='';previewImport(res,file.name,file);
   }catch(err){msg.innerHTML=`<span class="err">Error al leer el PDF: ${esc(err.message||err)}</span>`;}
 }
-function previewImport(res,fname,file){
+function reconcilePeople(res,names){
+  const months=new Map();
+  for(const source of res.months){
+    const key=mkey(source.year,source.month);
+    if(!months.has(key))months.set(key,{...source,workers:[],warnings:[]});
+    const month=months.get(key);
+    month.warnings.push(...(source.warnings||[]));
+    for(const original of source.workers){
+      const name=names.get(personKey(original.name));
+      if(!name)continue;
+      const matches=workers(true).filter(w=>personKey(w.name)===personKey(name));
+      if(matches.length>1)throw new Error('Hay varias fichas de '+name+'. Revisa Equipo antes de importar.');
+      if(matches[0]?.archived)throw new Error('Reactiva la ficha de '+name+' en Equipo o excluye la fila.');
+      const previous=month.workers.find(w=>personKey(w.name)===personKey(name));
+      if(!previous){
+        month.workers.push({...original,name:matches[0]?.name||name,cells:[...original.cells]});
+        continue;
+      }
+      original.cells.forEach((code,i)=>{
+        if(!code)return;
+        if(previous.cells[i]&&previous.cells[i]!==code)throw new Error('Dos turnos distintos para '+name+' el '+(i+1)+'/'+source.month+'. Revisa las filas del PDF.');
+        previous.cells[i]=code;
+      });
+      month.warnings.push('Filas repetidas de '+name+' agrupadas.');
+    }
+  }
+  const result=[...months.values()].filter(m=>m.workers.some(w=>w.cells.some(Boolean)));
+  if(!result.length)throw new Error('Selecciona al menos una persona con turnos.');
+  return {...res,months:result};
+}
+function reviewPeople(res,fname,file){
+  const people=new Map();
+  for(const month of res.months)for(const w of month.workers){
+    const key=personKey(w.name);
+    if(!people.has(key))people.set(key,fullName(w.name));
+  }
+  const team=workers();
+  const names=[...people.values()];
+  sheet(`<h2>Revisar vigilantes</h2>
+    <p>Una ficha por nombre completo. Corrige los nombres o elige una ficha de Equipo. Para unir filas, usa el mismo nombre completo. Deja en blanco las filas que quieras omitir.</p>
+    <datalist id="team-names">${team.map(w=>`<option value="${esc(w.name)}"></option>`).join('')}</datalist>
+    ${names.map((name,i)=>{
+      const existing=team.find(w=>personKey(w.name)===personKey(name));
+      return `<label>${esc(name)} · ${existing?'En equipo':'Revisar alta'}
+      <input data-person="${i}" list="team-names" autocomplete="off" value="${esc(existing?.name||name)}"></label>`;
+    }).join('')}
+    <label>Número de vigilantes que figuran en el PDF (opcional)<input type="number" min="1" step="1" id="expected-size" placeholder="Ej. 4"></label>
+    <p id="person-result" role="status"></p>
+    <button class="btn" id="review-next">Ver turnos</button> <button class="btn sec" data-a="close">Cancelar</button>`);
+  const fields=[...document.querySelectorAll('[data-person]')];
+  const expected=$('#expected-size'),result=$('#person-result');
+  function readNames(){
+    const mapping=new Map();
+    fields.forEach((field,i)=>mapping.set(personKey(names[i]),fullName(field.value)));
+    const unique=new Set([...mapping.values()].map(personKey).filter(Boolean));
+    const added=[...unique].filter(key=>!team.some(w=>personKey(w.name)===key));
+    const mismatch=expected.value&&Number(expected.value)!==unique.size;
+    result.textContent=unique.size+' vigilantes en el archivo · '+added.length+' altas · '+(team.length+added.length)+' fichas activas tras importar.'+(mismatch?' Revisa la cantidad antes de continuar.':'');
+    $('#review-next').disabled=!!mismatch||!unique.size;
+    return mapping;
+  }
+  fields.forEach(field=>field.oninput=readNames);
+  expected.oninput=readNames;
+  readNames();
+  $('#review-next').onclick=()=>{
+    try{
+      const data=reconcilePeople(res,readNames());
+      if(!$('#review-next').disabled)previewImport(data,fname,file,true);
+    }catch(error){result.textContent=error.message;}
+  };
+}
+
+
+function previewImport(res,fname,file,reviewed=false){
   if(!Array.isArray(res.months)||!res.months.length||res.months.some(m=>
     !Number.isInteger(m.year)||m.year<1900||m.year>2200||!Number.isInteger(m.month)||m.month<1||m.month>12||
     !Array.isArray(m.workers)||!m.workers.some(w=>w.cells?.some(Boolean))||
     m.workers.some(w=>typeof w.name!=='string'||!w.name.trim()||!Array.isArray(w.cells)||!Array.isArray(w.doubtful)||!Array.isArray(w.reported)||
       w.cells.some(c=>c!=null&&typeof c!=='string'))))throw new Error('El cuadrante no contiene meses y filas válidos.');
   res.skipped??=[];
+  if(!reviewed)return reviewPeople(res,fname,file);
   const known=new Set(S.shifts.map(s=>s.code)),unknown=new Set(),newNames=new Set(),changes=[];let nuevas=0,dudosas=0,okTot=0,rows=0;
   for(const m of res.months)for(const w of m.workers){
-    const ex=S.workers.find(x=>norm(x.name)===norm(w.name));if(!ex)newNames.add(w.name);
+    const ex=workers().find(x=>personKey(x.name)===personKey(w.name));if(!ex)newNames.add(w.name);
     w.cells.forEach((c,i)=>{if(c&&!known.has(c))unknown.add(c);if(i>=daysInMonth(m.year,m.month))return;const old=ex?cells(m.year,m.month,ex.id)[i]:null;if(old&&c&&old!==c)changes.push({y:m.year,m:m.month,wid:ex.id,name:ex.name,d:i+1,from:old,to:c,on:true});else if(!old&&c)nuevas++;});
     dudosas+=w.doubtful.filter(d=>d.why!=='Casilla vacía').length;
     // validación contra los totales que declara el propio PDF
     if(w.reported.length>=1){rows++;const h=monthHours(w.cells,m.year,m.month,S.shifts,{...S.config,nightEnd:'07:00'});if(Math.abs(h.total-w.reported[0])<0.011&&(w.reported.length<3||h.night===w.reported[2]))okTot++;}
   }
   window.__imp={res,changes,unknown:[...unknown],newNames:[...newNames],fname,file};
-  sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>norm(w.name)))).size} vigilantes</p>
+  sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>personKey(w.name)))).size} vigilantes</p>
   ${res.skipped.length?`<p class="muted">Páginas omitidas: ${res.skipped.map(s=>esc('p.'+s.page+' · '+(s.reason||'Formato sin reconocer'))).join(', ')}.</p>`:''}
   <p>${okTot===rows?'✓':'⚠'} Horas calculadas coinciden con las del PDF en <b>${okTot} de ${rows}</b> filas.${okTot<rows?' <span class="muted">(se comparan total y nocturnas con el criterio de la empresa, 22:00–07:00)</span>':''}</p>
   <p>${dudosas?`<span class="warn">⚠ ${dudosas} casillas dudosas</span>`:'✓ 0 casillas dudosas'}</p>
@@ -900,7 +975,7 @@ function applyImport(){
   unknown.forEach(c=>S.shifts.push({code:c,name:c,color:'#94a3b8',kind:'absence'}));
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
   for(const m of res.months)for(const w of m.workers){
-    let ex=S.workers.find(x=>norm(x.name)===norm(w.name));
+    let ex=workers().find(x=>personKey(x.name)===personKey(w.name));
     if(!ex){ex={id:uid(),service:S.service,name:w.name,color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:norm(w.name)==='POR DETERMINAR'?'Puesto sin asignar':''};S.workers.push(ex);}
     w.cells.forEach((c,i)=>{if(i<daysInMonth(m.year,m.month)&&c&&!skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`))setCell(m.year,m.month,ex.id,i+1,c);});
   }
@@ -908,7 +983,7 @@ function applyImport(){
   const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=todayStr();save();closeSheet();tab='cuadrante';render();
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
-  $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);save();closeSheet();render();}});}
+  $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;autoMe();save();closeSheet();render();}});}
 
 // ---------- exportar ----------
 async function backup(){
