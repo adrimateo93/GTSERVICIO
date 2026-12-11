@@ -57,7 +57,15 @@ function nextRelevo(dt=new Date()){
 }
 const fmtT=min=>{const d=new Date(min*60000);return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;};
 const fmtD=min=>{const d=new Date(min*60000);return `${DS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth()+1}`;};
-const pill=c=>{const s=shiftBy(c);return `<span class="pill" style="background:${s?s.color:'#64748b'}">${esc(c)}</span>`;};
+function shiftInk(color){
+  if(!/^#[0-9a-f]{6}$/i.test(color))return '#fff';
+  const rgb=color.slice(1).match(/../g).map(hex=>{
+    const v=parseInt(hex,16)/255;
+    return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
+  });
+  return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2]>0.18?'#071322':'#fff';
+}
+const pill=c=>{const s=shiftBy(c);return `<span class="pill" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'}">${esc(c)}</span>`;};
 const tcase=s=>s.toLowerCase().replace(/(^|[\s-])([a-záéíóúüñ])/g,(m,p,c)=>p+c.toUpperCase());
 const wname=w=>S.hide?w.name.split(' ').map(p=>p[0]).join('.'):tcase(w.name);
 const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))return 'Por determinar';return tcase(w.name).split(' ')[0];};
@@ -90,7 +98,7 @@ function clockCard(label,entry){
   const target=new Date(date+'T'+s.start).getTime();
   const day=new Date(target).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
   return `<button class="card clock-card" data-a="showdate" data-date="${date}">
-    <b>${label}</b><strong data-countdown="${target}">${countdown(target)}</strong>
+    <b>${uiIcon('clock')}${label}</b><strong data-countdown="${target}">${countdown(target)}</strong>
     <span>${esc(s.name)} · ${esc(s.code)}</span>
     <small>${day} · ${s.start}–${s.end}</small></button>`;
 }
@@ -186,16 +194,41 @@ function payReview(year,month,R){
 }
 
 
+const iconPaths={
+  calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
+  clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  person:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1',
+  backup:'M7 18H6a4 4 0 0 1-1-8 7 7 0 0 1 14 0 4 4 0 0 1-1 8h-1M12 21V10m-4 4 4-4 4 4',
+  check:'M21 12a9 9 0 1 1-9-9h3M8 11l4 4 9-10',
+  storage:'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+  upload:'M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 15V3m-5 5 5-5 5 5',
+  download:'M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 3v12m-5-5 5 5 5-5',
+  folder:'M3 7q0-2 2-2h5l2 3h7q2 0 2 2v8q0 2-2 2H5q-2 0-2-2ZM3 11h18',
+  lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3ZM10 21h4',
+  warning:'M12 3 2 21h20ZM12 10v4m0 3v.2',
+  shifts:'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z',
+  pay:'M4 5h16v14H4ZM4 9h16M8 15h4',
+  relay:'M3 7h17l-4-4m5 14H4l4 4'
+};
+function uiIcon(name){
+  return `<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[name]}"/></svg>`;
+}
 function vInicio(){
   const dt=new Date(),w=working(dt),nr=nextRelevo(dt),m=me(),td=todayStr(dt);
   const mc=m?codeOn(m.id,td):null,ms=mc?shiftBy(mc):null;
-  let h=`<div class="home-layout"><div class="hero"><img class="hero-mark" src="icon-512.png" alt="" width="142" height="142"><div class="hero-content"><div class="hd">${['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][dt.getDay()]} ${dt.getDate()} de ${MES[dt.getMonth()].toLowerCase()}</div><div class="ht">${pad(dt.getHours())}:${pad(dt.getMinutes())}</div>${m?`<div class="hs">${ms&&ms.kind==='work'?`Hoy tienes <b>${esc(mc)}</b> · ${ms.start}–${ms.end}`:ms?`Hoy: <b>${esc(ms.name||mc)}</b>`:'Hoy sin turno asignado'}</div>`:''}</div></div>`;
+  const day=dt.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+  let h=`<div class="home-layout"><header class="today-strip">
+    <div><h1>${day}</h1>
+    ${m?`<div class="today-shift">${ms?.kind==='work'?`Hoy · ${esc(ms.name)} · ${ms.start}–${ms.end}`:ms?esc(ms.name||mc):'Hoy sin turno asignado'}</div>`:''}</div>
+    <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>
+  </header>`;
   if(S.workers.length){
     const end=w.length?Math.min(...w.map(x=>x.end)):null;
     const label=!nr||nr.at===end?'Próximo relevo':'Próxima entrada del equipo';
     const target=nr?new Date(nr.date+'T'+nr.s.start).getTime():null;
     h+=`<section class="card handover" aria-label="Servicio y relevo">
-      <h2>Ahora en servicio y próximo relevo</h2>
+      <h2>${uiIcon('relay')}Ahora en servicio y próximo relevo</h2>
       <div class="handover-track">
         <div class="handover-step">
           <small>En servicio</small>
@@ -216,16 +249,16 @@ function vInicio(){
     </section>`;
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
   }
-  if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5))h+=`<div class="card warn"><div class="ct"><i style="background:#f59e0b">🛟</i><b>Copia de seguridad</b></div><p style="margin:4px 0 8px">${S.lastBackup?'Hace más de 2 semanas de tu última copia.':'Todavía no has hecho ninguna copia.'} Guarda el archivo en iCloud Drive para llevarlo a otro dispositivo.</p><button class="btn sm" data-a="bk">Guardar copia ahora</button></div>`;
-  if(!S.workers.length){h+=`<div class="card onboarding"><div class="ct"><i style="background:#2563eb">👋</i><b>Empieza en 2 pasos</b></div><div class="step"><span>1</span><div><b>Importa el cuadrante</b><div class="muted">Sube el PDF del mes (o el anual). La app detecta personal y turnos.</div><button class="btn sm" style="margin-top:8px" data-a="pgoimp">Importar cuadrante</button></div></div><div class="step"><span>2</span><div><b>Elige quién eres</b><div class="muted">Así verás tus turnos, horas y nómina.</div></div></div></div>`;return h+`</div>`;}
-  if(m){const up=upcoming(m.id,dt,4);h+=`<div class="card"><div class="ct"><i style="background:#8b5cf6">📅</i><b>Mis próximos turnos</b></div>`+(up.length?up.map(u=>`<div class="wl">${pill(u.s.code)}<span>${fmtD(u.start)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join(''):'<p class="muted">Sin turnos próximos.</p>')+`</div>`;
-    const hh=monthHours(cells(dt.getFullYear(),dt.getMonth()+1,m.id),dt.getFullYear(),dt.getMonth()+1,S.shifts,S.config);h+=`<div class="card"><div class="ct"><i style="background:#f59e0b">⏱️</i><b>${MES[dt.getMonth()]}: mis horas</b></div><div class="row"><span class="big" style="font-size:26px">${hh.total}h</span><span class="muted">nocturnas ${hh.night}h · festivas ${hh.festive}h</span></div>${(()=>{const c=compFor(dt.getFullYear()),ex=Math.max(0,hh.total-c);return `<div class="muted" style="margin-top:6px">Cómputo ${String(c).replace('.',',')} h · ${ex>0?`<b style="color:#d97706">${r1(ex)} h extra</b>`:`te quedan ${r1(Math.max(0,c-hh.total))} h para el cómputo`}</div>`;})()}</div>`;
-  } else h+=`<div class="card"><div class="ct"><i style="background:#6366f1">👤</i><b>¿Quién eres?</b></div><p class="muted" style="margin:0 0 8px">Elígete para ver tus turnos, horas y nómina.</p><select data-a="me"><option value="">Elige tu nombre…</option>${workers(true).map(w=>`<option value="${w.id}">${esc(wname(w))}</option>`).join('')}</select></div>`;
+  if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5))h+=`<div class="card warn"><div class="ct">${uiIcon('backup')}<b>Copia de seguridad</b></div><p style="margin:4px 0 8px">${S.lastBackup?'Hace más de 2 semanas de tu última copia.':'Todavía no has hecho ninguna copia.'} Guarda el archivo en iCloud Drive para llevarlo a otro dispositivo.</p><button class="btn sm" data-a="bk">Guardar copia ahora</button></div>`;
+  if(!S.workers.length){h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Empieza en 2 pasos</b></div><div class="step"><span>1</span><div><b>Importa el cuadrante</b><div class="muted">Sube el PDF del mes (o el anual). La app detecta personal y turnos.</div><button class="btn sm" style="margin-top:8px" data-a="pgoimp">Importar cuadrante</button></div></div><div class="step"><span>2</span><div><b>Elige quién eres</b><div class="muted">Así verás tus turnos, horas y nómina.</div></div></div></div>`;return h+`</div>`;}
+  if(m){const up=upcoming(m.id,dt,4);h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Mis próximos turnos</b></div>`+(up.length?up.map(u=>`<div class="wl">${pill(u.s.code)}<span>${fmtD(u.start)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join(''):'<p class="muted">Sin turnos próximos.</p>')+`</div>`;
+    const hh=monthHours(cells(dt.getFullYear(),dt.getMonth()+1,m.id),dt.getFullYear(),dt.getMonth()+1,S.shifts,S.config);h+=`<div class="card"><div class="ct">${uiIcon('clock')}<b>${MES[dt.getMonth()]}: mis horas</b></div><div class="row"><span class="big" style="font-size:26px">${hh.total}h</span><span class="muted">nocturnas ${hh.night}h · festivas ${hh.festive}h</span></div>${(()=>{const c=compFor(dt.getFullYear()),ex=Math.max(0,hh.total-c);return `<div class="muted" style="margin-top:6px">Cómputo ${String(c).replace('.',',')} h · ${ex>0?`<b style="color:#d97706">${r1(ex)} h extra</b>`:`te quedan ${r1(Math.max(0,c-hh.total))} h para el cómputo`}</div>`;})()}</div>`;
+  } else h+=`<div class="card"><div class="ct">${uiIcon('person')}<b>¿Quién eres?</b></div><p class="muted" style="margin:0 0 8px">Elígete para ver tus turnos, horas y nómina.</p><select data-a="me"><option value="">Elige tu nombre…</option>${workers(true).map(w=>`<option value="${w.id}">${esc(wname(w))}</option>`).join('')}</select></div>`;
   const dayList=workers().map(w=>({w,c:codeOn(w.id,td)})).filter(x=>x.c);
-  if(dayList.length)h+=`<div class="card"><div class="ct"><i style="background:#0ea5e9">🗓️</i><b>Turnos de hoy</b></div>`+dayList.map(x=>`<div class="wl"><span class="dot" style="background:${x.w.color}"></span>${esc(wname(x.w))}<span class="sp"></span>${pill(x.c)}</div>`).join('')+`</div>`;
-  if(m){const nc=payCalc(dt.getFullYear(),dt.getMonth()+1);if(nc.R)h+=`<div class="card" data-a="gonomina" style="cursor:pointer"><div class="row"><b class="sp">💶 Nómina de ${PMES[dt.getMonth()]}</b><span class="muted">Ver ›</span></div><div class="big" style="font-size:26px">${PV.hide?'•••• €':eur(nc.R.liq)}</div><div class="muted">Líquido estimado · IRPF ${nc.R.tipo.toString().replace('.',',')} %</div></div>`;}
+  if(dayList.length)h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Turnos de hoy</b></div>`+dayList.map(x=>`<div class="wl"><span class="dot" style="background:${x.w.color}"></span>${esc(wname(x.w))}<span class="sp"></span>${pill(x.c)}</div>`).join('')+`</div>`;
+  if(m){const nc=payCalc(dt.getFullYear(),dt.getMonth()+1);if(nc.R)h+=`<div class="card pay-link" data-a="gonomina"><div class="row">${uiIcon('pay')}<b class="sp">Nómina de ${PMES[dt.getMonth()]}</b><span class="muted">Ver ›</span></div><div class="big" style="font-size:26px">${PV.hide?'•••• €':eur(nc.R.liq)}</div><div class="muted">Líquido estimado · IRPF ${nc.R.tipo.toString().replace('.',',')} %</div></div>`;}
   const pend=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).slice(0,4);
-  h+=`<div class="card"><div class="ct"><i style="background:#ec4899">✅</i><b>Tareas pendientes</b></div>`+(pend.length?pend.map(t=>`<div class="wl">${t.pri==='alta'?'🔴':t.pri==='baja'?'⚪️':'🟡'} ${esc(t.title)}<span class="sp"></span><span class="muted">${t.due||''}</span></div>`).join(''):'<p class="muted">Nada pendiente.</p>')+`</div>`;
+  h+=`<div class="card"><div class="ct">${uiIcon('check')}<b>Tareas pendientes</b></div>`+(pend.length?pend.map(t=>`<div class="wl"><span class="priority-marker" aria-label="Prioridad ${esc(t.pri)}" data-priority="${esc(t.pri)}"></span> ${esc(t.title)}<span class="sp"></span><span class="muted">${t.due||''}</span></div>`).join(''):'<p class="muted">Nada pendiente.</p>')+`</div>`;
   return h+'</div>';
 }
 const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
@@ -291,7 +324,7 @@ function vCuadrante(){
   let ws=workers();if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
   let h=sectionHeader('Cuadrante')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
-  <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div></div>${fw?`<div class="muted" style="margin-top:6px">👤 ${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
+  <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
   if(!ws.length)return h+`<div class="card muted">No hay personal. Importa un cuadrante en Más o añade vigilantes en Equipo.</div>`;
   if(mode==='mes')h+=monthPicker();
   if(mode==='año'){
@@ -301,16 +334,16 @@ function vCuadrante(){
     return h;
   }
   if(mode==='dia'){
-    h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">📝 ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
+    h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">Nota · ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
   } else {
     h+=`<div class="grid"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n" scope="col">Personal</th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
-    for(const w of ws)h+=`<tr><td class="n"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
+    for(const w of ws)h+=`<tr><td class="n"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
     h+=`</table></div>`;
   }
-  h+=`<h2>Horas · 🌙 nocturnas · 🎉 festivas</h2><div class="card">`+ws.map(w=>{const hh=hoursFor(w.id,dates),iss=mode==='mes'?planningIssues(w.id,V.y,V.m):[];return `<div class="wl"><span class="dot" style="background:${w.color}"></span><b>${esc(wname(w))}</b><span class="sp"></span><span>${hh.total}h</span><span class="muted" style="font-size:12.5px">🌙${hh.night} · 🎉${hh.festive}</span>${iss.length?`<span class="warn" data-a="iss" data-w="${w.id}">⚠️${iss.length}</span>`:''}</div>`;}).join('')+`</div>`;
+  h+=`<h2>Horas · nocturnas · festivas</h2><div class="card">`+ws.map(w=>{const hh=hoursFor(w.id,dates),iss=mode==='mes'?planningIssues(w.id,V.y,V.m):[];return `<div class="wl"><span class="dot" style="background:${w.color}"></span><b>${esc(wname(w))}</b><span class="sp"></span><span>${hh.total}h</span><span class="muted" style="font-size:12.5px">N ${hh.night} · F ${hh.festive}</span>${iss.length?`<span class="warn" data-a="iss" data-w="${w.id}">⚠${iss.length}</span>`:''}</div>`;}).join('')+`</div>`;
   if(S.swaps.length)h+=`<h2>Cambios de turno</h2><div class="card">`+S.swaps.slice(0,6).map(x=>`<div class="chg" ${x.undone?'style="opacity:.5"':''}><b>${x.type==='mismo'?'Intercambio':x.type==='cruce'?'Cambio cruzado':'Sustitución'}</b> · ${new Date(x.ts).toLocaleDateString('es-ES')}${x.undone?' · deshecho':''}<br>${x.changes.map(c=>`${esc(wname(S.workers.find(w=>w.id===c.wid)||{name:'?'}))} ${c.date.slice(8)}/${c.date.slice(5,7)}: ${esc(c.from||'—')}→${esc(c.to||'—')}`).join(' · ')}${x.note?`<br><i>${esc(x.note)}</i>`:''}${x.undone?'':` <button class="btn sec sm" data-a="unswap" data-id="${x.id}">Deshacer</button>`}</div>`).join('')+`</div>`;
   const used=new Set(['M','T','N','L','V','B','D12','N12']);ws.forEach(w=>dates.forEach(d=>{const c=codeOn(w.id,d);if(c)used.add(c);}));
-  h+=`<div class="sw">${S.shifts.filter(x=>used.has(x.code)).map(x=>`<b style="background:${x.color}">${esc(x.code)} ${esc(x.name)}</b>`).join('')}</div><div class="hint">Toca una casilla para cambiar el turno · «Solo yo» deja solo tu fila</div>`;
+  h+=`<div class="sw">${S.shifts.filter(x=>used.has(x.code)).map(x=>`<b style="color:${shiftInk(x.color)};background:${x.color}">${esc(x.code)} ${esc(x.name)}</b>`).join('')}</div><div class="hint">Toca una casilla para cambiar el turno · «Solo yo» deja solo tu fila</div>`;
   return h;
 }
 // ---------- estadísticas ----------
@@ -340,7 +373,7 @@ function mesHTML(){
   const mc=S.config.minStaff??1;
   if(mc>0){
     const cov=uncovered(y,m);
-    h+=`<h2>Cobertura del servicio</h2><div class="card">`+(cov.length?`<div class="muted">Tramos con menos de ${mc} persona${mc>1?'s':''} trabajando:</div>`+cov.slice(0,20).map(c=>`<div class="wl"><b>Día ${c.day}</b><span class="sp"></span><span class="pill" style="background:#ef4444;color:#fff">${c.gaps.map(g=>hmm(g[0])+'–'+hmm(g[1]%1440)).join(' · ')}</span></div>`).join('')+(cov.length>20?`<p class="muted">…y ${cov.length-20} días más.</p>`:''):`<div>✅ Todo el mes cubierto las 24 h con al menos ${mc} persona${mc>1?'s':''}.</div>`)+`</div>`;
+    h+=`<h2>Cobertura del servicio</h2><div class="card">`+(cov.length?`<div class="muted">Tramos con menos de ${mc} persona${mc>1?'s':''} trabajando:</div>`+cov.slice(0,20).map(c=>`<div class="wl"><b>Día ${c.day}</b><span class="sp"></span><span class="pill" style="background:#ef4444;color:#fff">${c.gaps.map(g=>hmm(g[0])+'–'+hmm(g[1]%1440)).join(' · ')}</span></div>`).join('')+(cov.length>20?`<p class="muted">…y ${cov.length-20} días más.</p>`:''):`<div>✓ Todo el mes cubierto las 24 h con al menos ${mc} persona${mc>1?'s':''}.</div>`)+`</div>`;
   }
   return h;
 }
@@ -406,31 +439,31 @@ function vAjustes(){
   <nav class="settings-index" aria-label="Secciones de ajustes">${[['datos','Cuadrantes y archivos'],['perfil','Perfil y turnos'],['exportar','Exportar y avisos'],['copias','Copias y seguridad']].map(([id,label])=>
     `<button class="filter-chip" data-a="settingjump" data-id="${id}">${label} <span aria-hidden="true">↓</span></button>`).join('')}</nav>
   <h2 id="settings-datos" class="settings-heading" tabindex="-1">Cuadrantes y archivos</h2>
-  <div class="card" id="stcard"><div class="ct"><i style="background:#64748b">💾</i><b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠️ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✅ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
-  <div class="card"><div class="ct"><i style="background:#2563eb">📥</i><b>Importar cuadrante</b></div><p class="muted">PDF con texto (como el de AS PONTES 2027). Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
-  <div class="card"><div class="ct"><i style="background:#0d9488">🗓️</i><b>Cuadrantes cargados</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>
-  <div class="card"><div class="ct"><i style="background:#0ea5e9">🗂️</i><b>Cuadrantes guardados</b></div><div id="filelist"></div></div>
+  <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
+  <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">PDF con texto (como el de AS PONTES 2027). Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
+  <div class="card"><div class="ct">${uiIcon('calendar')}<b>Cuadrantes cargados</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>
+  <div class="card"><div class="ct">${uiIcon('folder')}<b>Cuadrantes guardados</b></div><div id="filelist"></div></div>
   <h2 id="settings-perfil" class="settings-heading" tabindex="-1">Perfil y turnos</h2>
-  <div class="card"><div class="ct"><i style="background:#6366f1">👤</i><b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
+  <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
-  <div class="card"><div class="ct"><i style="background:#f59e0b">⏱️</i><b>Cómputo de horas</b></div><p class="muted" style="margin:4px 0">Nocturnidad fija: 22:00–06:00.</p><label>Mínimo de personas por hora (cobertura; 0 = no avisar)</label><input type="number" min="0" max="9" data-a="minst" value="${S.config.minStaff??1}">
+  <div class="card"><div class="ct">${uiIcon('clock')}<b>Cómputo de horas</b></div><p class="muted" style="margin:4px 0">Nocturnidad fija: 22:00–06:00.</p><label>Mínimo de personas por hora (cobertura; 0 = no avisar)</label><input type="number" min="0" max="9" data-a="minst" value="${S.config.minStaff??1}">
   <label><input type="checkbox" data-a="we" ${S.config.weekendIsFestive?'checked':''}> Sábados y domingos cuentan como festivos</label>
   <label style="display:block;margin-top:10px">Festivos (AAAA-MM-DD, separados por comas)</label><textarea data-a="hol" rows="3">${esc(S.config.holidays.join(', '))}</textarea>
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
-  <div class="card"><div class="ct"><i style="background:#ec4899">🎨</i><b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
+  <div class="card"><div class="ct">${uiIcon('shifts')}<b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
   <h2 id="settings-exportar" class="settings-heading" tabindex="-1">Exportar y avisos</h2>
-  <div class="card"><div class="ct"><i style="background:#8b5cf6">📤</i><b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
+  <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
-  <div class="card"><div class="ct"><i style="background:#ef4444">🔔</i><b>Avisos en el Calendario de Apple</b></div><p class="muted">Exporta tus turnos y avisos en formato .ics. Impórtalos en un calendario dedicado a los turnos y añade el widget Calendario del iPhone.</p>
+  <div class="card"><div class="ct">${uiIcon('bell')}<b>Avisos en el Calendario de Apple</b></div><p class="muted">Exporta tus turnos y avisos en formato .ics. Impórtalos en un calendario dedicado a los turnos y añade el widget Calendario del iPhone.</p>
   <label>Quién (por defecto, tú)</label><select data-a="calendarWorker"><option value="">Yo</option>${workers().map(w=>`<option value="${w.id}" ${V.calendarWorker===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <div class="row"><div class="sp"><label>Primer aviso</label><select data-a="al1">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm1===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="sp"><label>Segundo aviso</label><select data-a="al2">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm2===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
   <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button><details class="widget-help"><summary>Configurar el widget del iPhone</summary><p class="muted">Importa el archivo en Calendario. Mantén pulsada la pantalla de inicio y toca Editar → Añadir widget → Calendario. Elige la vista de próximos eventos.</p></details>
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
   <h2 id="settings-copias" class="settings-heading" tabindex="-1">Copias y seguridad</h2>
-  <div class="card"><div class="ct"><i style="background:#16a34a">🛟</i><b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDF, teléfonos y nóminas. Guarda el archivo en iCloud Drive y pulsa Restaurar en el otro dispositivo. La restauración sustituye los datos de destino.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="snapshots">Copias automáticas</button><button class="btn sec sm" data-a="hist">Versiones (${S.history.length})</button></div></div>
-  <div class="card"><div class="ct"><i style="background:#475569">🔒</i><b>Seguridad</b></div><div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="pin">${S.pinHash?'Cambiar / quitar código':'Poner código de acceso'}</button></div><p class="muted">Es un código local. Face ID no está disponible en una web app instalada de esta forma.</p></div>
-  <div class="card"><div class="ct"><i style="background:#dc2626">⚠️</i><b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
+  <div class="card"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDF, teléfonos y nóminas. Guarda el archivo en iCloud Drive y pulsa Restaurar en el otro dispositivo. La restauración sustituye los datos de destino.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="snapshots">Copias automáticas</button><button class="btn sec sm" data-a="hist">Versiones (${S.history.length})</button></div></div>
+  <div class="card"><div class="ct">${uiIcon('lock')}<b>Seguridad</b></div><div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="pin">${S.pinHash?'Cambiar / quitar código':'Poner código de acceso'}</button></div><p class="muted">Es un código local. Face ID no está disponible en una web app instalada de esta forma.</p></div>
+  <div class="card"><div class="ct">${uiIcon('warning')}<b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
   <p class="muted">Datos solo en este iPhone (Safari). Haz copias de seguridad con regularidad.</p>`;
 }
 
@@ -587,8 +620,8 @@ function previewImport(res,fname,file){
   window.__imp={res,changes,unknown:[...unknown],newNames:[...newNames],fname,file};
   sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>norm(w.name)))).size} vigilantes</p>
   ${res.skipped.length?`<p class="muted">Páginas omitidas: ${res.skipped.map(s=>esc('p.'+s.page+' · '+(s.reason||'Formato sin reconocer'))).join(', ')}.</p>`:''}
-  <p>${okTot===rows?'✅':'⚠️'} Horas calculadas coinciden con las del PDF en <b>${okTot} de ${rows}</b> filas.${okTot<rows?' <span class="muted">(se comparan total y nocturnas con el criterio de la empresa, 22:00–07:00)</span>':''}</p>
-  <p>${dudosas?`<span class="warn">⚠️ ${dudosas} casillas dudosas</span>`:'✅ 0 casillas dudosas'}</p>
+  <p>${okTot===rows?'✓':'⚠'} Horas calculadas coinciden con las del PDF en <b>${okTot} de ${rows}</b> filas.${okTot<rows?' <span class="muted">(se comparan total y nocturnas con el criterio de la empresa, 22:00–07:00)</span>':''}</p>
+  <p>${dudosas?`<span class="warn">⚠ ${dudosas} casillas dudosas</span>`:'✓ 0 casillas dudosas'}</p>
   ${newNames.size?`<p>Se crearán ${newNames.size} perfiles: ${[...newNames].map(n=>esc(tcase(n))).join(', ')}</p>`:''}
   ${unknown.size?`<p class="warn">Códigos nuevos: ${[...unknown].map(esc).join(', ')}. Se crearán como «ausencia» gris; edítalos en Más.</p>`:''}
   <details><summary>Ver cuadrante leído por mes</summary>
@@ -767,7 +800,7 @@ function vNomina(){
   if(C.noMe)return h+`<div class="card">Elige «¿Quién soy yo?» en Más para calcular tu nómina a partir de tu cuadrante.</div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
   const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0;
-  h+=`<div class="card" style="background:linear-gradient(135deg,#1565d8,#0b3f9a);color:#fff"><div style="opacity:.85;font-size:14px">Líquido a percibir${noData?' (sin turnos en el cuadrante)':''}</div><div class="big" style="font-size:38px">${mny(R.liq)}</div><div style="opacity:.9;font-size:14px">Bruto ${mny(R.dev)} · Seg. Social ${mny(R.ssTot)} · IRPF ${R.tipo.toString().replace('.',',')} % ${mny(R.irpf)}</div></div>`;
+  h+=`<div class="card" style="background:var(--navy-panel);color:#fff"><div style="opacity:.85;font-size:14px">Líquido a percibir${noData?' (sin turnos en el cuadrante)':''}</div><div class="big" style="font-size:38px">${mny(R.liq)}</div><div style="opacity:.9;font-size:14px">Bruto ${mny(R.dev)} · Seg. Social ${mny(R.ssTot)} · IRPF ${R.tipo.toString().replace('.',',')} % ${mny(R.irpf)}</div></div>`;
   h+=payReview(y,m,R);
   if(noData)h+=`<div class="card warn"><b>Faltan datos de ${PMES[wm-1]} ${wy}</b><p style="margin:4px 0 8px">${P.venc?`Esta nómina cobra las horas variables de ${PMES[wm-1]}, y no hay turnos tuyos en ese mes. El importe mostrado es solo el sueldo fijo y queda por debajo de lo real.`:`No hay turnos tuyos en ${PMES[wm-1]} ${wy}: solo se calcula el sueldo fijo.`}</p><button class="btn sm" data-a="pgoimp">Importar cuadrante</button></div>`;
   h+=`<div class="card"><b>Horas de ${PMES[wm-1]} ${wy} (según tu cuadrante)</b>${P.venc?`<div class="muted" style="margin:2px 0 6px">Se cobran en la nómina de ${PMES[m-1]}</div>`:''}<div class="wl"><span>Horas totales</span><span class="sp"></span><b>${r1(hTot)} h</b></div>
@@ -889,8 +922,8 @@ function swapSheet(preW,preD){
   let plan=null,risk=null;
   const upd=()=>{const ty=$('#sty').value;$('#sdb').hidden=$('#ldb').hidden=ty!=='cruce';$('#lda').textContent=ty==='mismo'?'Día':'Día de A (lo cubre B)';
     plan=planSwap(ty,$('#swa').value,$('#sda').value,$('#swb').value,$('#sdb').value);let h='';risk=plan.ch.length?riskOf(plan.ch):null;
-    if(risk){const r=risk;h+=plan.ch.map(c=>`<div class="chg">${esc(wname(S.workers.find(w=>w.id===c.wid)))} · ${c.date.slice(8)}/${c.date.slice(5,7)}: <b>${esc(c.from||'—')}</b> → <b>${esc(c.to||'—')}</b></div>`).join('')+r.hours.map(x=>`<div class="muted">${esc(x)}</div>`).join('')+r.issues.map(x=>`<div class="warn">⚠️ ${esc(x)}</div>`).join('');}
-    h+=plan.warn.map(x=>`<div class="warn">⚠️ ${esc(x)}</div>`).join('');$('#swprev').innerHTML=h;$('#swok').disabled=!plan.ch.length;};
+    if(risk){const r=risk;h+=plan.ch.map(c=>`<div class="chg">${esc(wname(S.workers.find(w=>w.id===c.wid)))} · ${c.date.slice(8)}/${c.date.slice(5,7)}: <b>${esc(c.from||'—')}</b> → <b>${esc(c.to||'—')}</b></div>`).join('')+r.hours.map(x=>`<div class="muted">${esc(x)}</div>`).join('')+r.issues.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');}
+    h+=plan.warn.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');$('#swprev').innerHTML=h;$('#swok').disabled=!plan.ch.length;};
   ['sty','swa','sda','swb','sdb'].forEach(id=>$('#'+id).onchange=upd);upd();
   $('#swok').onclick=()=>{if(!plan.ch.length)return;if((plan.warn.length||risk?.issues.length)&&!confirm('Hay avisos. ¿Aplicar el cambio de todos modos?'))return;
     S.history.unshift({ts:Date.now(),desc:'Antes de un cambio de turno',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);
