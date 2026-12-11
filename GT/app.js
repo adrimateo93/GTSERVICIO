@@ -118,14 +118,141 @@ function phoneLinks(raw){
   if(!/^[1-9]\d{6,14}$/.test(number))return '';
   return `<a class="btn sec sm" href="tel:+${number}">Llamar</a><a class="btn sm" href="https://wa.me/${number}" rel="noopener noreferrer" target="_blank">WhatsApp</a>`;
 }
+function equityPanel(rows){
+  if(rows.length<2)return '<p class="muted">Se necesitan dos personas con turnos registrados para comparar.</p>';
+  const metrics=[['total','Horas',' h'],['nights','Noches',''],['festive','Horas festivas',' h'],['free','Fines de semana libres','']];
+  const gaps=metrics.map(([key,label,unit])=>{
+    const values=rows.map(row=>row[key]);
+    const low=Math.min(...values),high=Math.max(...values);
+    return `<div><span>${label}</span><strong>${n1(high-low)}${unit}</strong><small>${n1(low)} – ${n1(high)}${unit}</small></div>`;
+  });
+  const comparable=rows.every(r=>r.periods===rows[0].periods);
+  return `<h3>Indicador de equidad</h3>
+    <p class="muted">Diferencia entre el máximo y el mínimo. Cero indica igualdad. Se cuenta una noche cuando al menos la mitad del turno es nocturna.</p>
+    <div class="equity-grid">${gaps.join('')}</div>
+    ${comparable?'':'<p class="warn">Hay meses distintos cargados por persona. Compara los meses comunes.</p>'}
+    ${rows.some(r=>r.incomplete)?'<p class="muted">Hay casillas sin identificar. Los resultados son parciales.</p>':''}`;
+}
+function dateShort(date){
+  const [y,m,d]=date.split('-');
+  return d+'/'+m+'/'+y;
+}
+function forecast(wid,today){
+  const kind=day=>shiftBy(codeOn(wid,day))?.kind;
+  const current=kind(today);
+  let streak=0;
+  if(current==='work'||current==='off'){
+    while(streak<366&&kind(addDays(today,-streak))===current)streak++;
+  }
+  let first='',weekend='',long='',run=0,workDays=0,unknown=false;
+  const holidays=[];
+  for(let i=0;i<366;i++){
+    const date=addDays(today,i),type=kind(date);
+    if(type==='work'&&S.config.holidays.includes(date))holidays.push(date);
+    if(!first){
+      if(!type)unknown=true;
+      if(type==='work')workDays++;
+    }
+    run=type==='off'?run+1:0;
+    if(run&&!first)first=date;
+    if(run===3&&!long)long=addDays(date,-2);
+    if(!weekend&&run>=2&&new Date(date+'T12:00').getDay()===0)weekend=addDays(date,-1);
+  }
+  return {current,streak,first,weekend,long,workDays,unknown,holidays};
+}
+function forecastCard(wid,today){
+  const f=forecast(wid,today);
+  const title=f.current==='off'?'Días libres seguidos':f.current==='work'?'Días de trabajo seguidos':'Hoy';
+  const dateButton=date=>date?`<button data-a="showdate" data-date="${date}">${dateShort(date)} ›</button>`:'Sin confirmar';
+  const extra=f.first&&!f.unknown&&f.workDays?` · ${f.workDays} ${f.workDays===1?'turno':'turnos'} desde hoy`:'';
+  return `<section class="card forecast"><div class="ct">${uiIcon('calendar')}<b>Previsión de descansos</b></div>
+    <div>${title}<strong>${f.streak||esc(shiftBy(codeOn(wid,today))?.name||'Sin datos')}</strong></div>
+    <div><span>${f.current==='off'?'Descanso actual':'Primer libre registrado'}${extra}</span>${f.first===today?'Hoy':dateButton(f.first)}</div>
+    <div>Fin de semana libre desde ${dateButton(f.weekend)}</div>
+    <div>3 o más libres desde ${dateButton(f.long)}</div>
+    <div>Festivos con turno <span>${f.holidays.slice(0,3).map(dateShort).join(' · ')||'Sin confirmar'}</span></div>
+    <small>Según las fechas de inicio del cuadrante. Solo cuentan los días marcados como libres.</small></section>`;
+}
+function substituteOptions(owner,date){
+  const [y,m]=date.split('-').map(Number);
+  const code=codeOn(owner,date),shift=shiftBy(code);
+  if(shift?.kind!=='work'||!shift.start||!shift.end)return [];
+  const start=new Date(date+'T'+shift.start);
+  const end=new Date((shift.end<=shift.start?addDays(date,1):date)+'T'+shift.end);
+  return workers().filter(w=>w.id!==owner&&!/^por determinar/i.test(w.name)).map(w=>{
+    const at=i=>shiftBy(codeOn(w.id,addDays(date,i)));
+    const existing=at(0);
+    const total=monthHours(cells(y,m,w.id),y,m,S.shifts,S.config).total;
+    const projected=total+shiftMinutes(shift)/60;
+    const reasons=[];
+    if(!existing)reasons.push('Día sin confirmar');
+    else if(existing.kind!=='off')reasons.push(existing.kind==='work'?'Ya trabaja':'Ausencia registrada');
+    let consecutive=1;
+    const rests=[];
+    if(!reasons.length)for(const direction of [-1,1]){
+      const adjacent=at(direction);
+      if(!adjacent)reasons.push(direction<0?'Falta el día anterior':'Falta el día siguiente');
+      if(direction===1&&shift.end<=shift.start&&shift.end!=='00:00'&&adjacent?.kind==='absence')reasons.push('La noche coincide con una ausencia');
+      if(adjacent?.kind!=='work')continue;
+      if(!adjacent.start||!adjacent.end){reasons.push('Horario incompleto');continue;}
+      const before=direction<0;
+      const previousEnd=adjacent.end<=adjacent.start?date:addDays(date,-1);
+      const gap=before?start-new Date(previousEnd+'T'+adjacent.end):new Date(addDays(date,1)+'T'+adjacent.start)-end;
+      const hours=gap/3600000;
+      rests.push(n1(hours)+' h '+(before?'antes':'después'));
+      if(hours<12)reasons.push(hours<0?'Solapamiento':'Descanso inferior a 12 h');
+      for(let i=1;i<=7&&at(i*direction)?.kind==='work';i++)consecutive++;
+    }
+    if(consecutive>7)reasons.push('Superaría 7 días seguidos');
+    return {w,total,projected,rests,reasons,consecutive};
+  }).sort((a,b)=>Number(!!a.reasons.length)-Number(!!b.reasons.length)||a.projected-b.projected);
+}
+function substituteSheet(initialDate,initialOwner){
+  const month=planningMonth();
+  const today=todayStr();
+  const date=initialDate||(['dia','semana'].includes(V.mode)?V.date:today.startsWith(month)?today:month+'-01');
+  sheet(`<h2>Buscador de sustitutos</h2>
+    <label>Fecha de inicio<input type="date" id="cover-date" value="${date}"></label>
+    <label>Turno que se quiere cubrir<select id="cover-owner"></select></label>
+    <div id="cover-result" aria-live="polite"></div><button class="btn sec sm" data-a="planning">‹ Planificación</button>`);
+  const input=$('#cover-date'),select=$('#cover-owner'),result=$('#cover-result');
+  function show(){
+    if(!select.value){result.textContent='Sin turnos de trabajo registrados para esta fecha.';return;}
+    const options=substituteOptions(select.value,input.value);
+    result.innerHTML=`<p class="muted">Por menor carga mensual prevista. Se requiere día libre, 12 h de descanso y un máximo de 7 días seguidos. Confirma la disponibilidad con la persona.</p>
+      ${options.some(o=>!o.reasons.length)?'':'<p>Sin candidatos confirmados por el cuadrante.</p>'}
+      ${options.map(({w,total,projected,reasons,rests,consecutive})=>`<div class="candidate">
+        <strong>${esc(wname(w))}</strong>
+        <span>${reasons.length?reasons.join(' · '):n1(total)+' → '+n1(projected)+' h este mes · '+consecutive+' días en la secuencia'}</span>
+        <small>${rests.join(' · ')}</small>
+        ${reasons.length?'':`<button class="btn sm" data-cover="${esc(w.id)}">Revisar sustitución</button>`}
+      </div>`).join('')}`;
+    result.querySelectorAll('[data-cover]').forEach(button=>{
+      button.onclick=()=>swapSheet(select.value,input.value,button.dataset.cover);
+    });
+  }
+  function populate(){
+    const previous=select.value||initialOwner;
+    select.innerHTML=input.value?workers().map(w=>{
+      const s=shiftBy(codeOn(w.id,input.value));
+      return s?.kind==='work'?`<option value="${esc(w.id)}" ${w.id===previous?'selected':''}>${esc(wname(w))} · ${esc(s.code)} · ${s.start}–${s.end}</option>`:'';
+    }).join(''):'';
+    show();
+  }
+  input.onchange=populate;select.onchange=show;populate();
+}
+
+
 function compareTeam(year,month){
   const months=month?[month]:Array.from({length:12},(_,i)=>i+1);
   const rows=workers().filter(w=>!/^por determinar/i.test(w.name)).map(w=>{
-    const row={w,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0};
+    const row={w,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0,periods:"",incomplete:false};
     for(const m of months){
       const codes=cells(year,m,w.id);
       if(!codes.some(Boolean))continue;
       row.known++;
+      row.periods+=m+',';
+      if(codes.some(code=>!shiftBy(code)))row.incomplete=true;
       const hours=monthHours(codes,year,m,S.shifts,S.config);
       row.total+=hours.total;
       row.extra+=Math.max(0,hours.total-compFor(year));
@@ -138,7 +265,7 @@ function compareTeam(year,month){
           row.vac++;
           if(date<=todayStr())row.used++;
         }
-        if(breakdown(shift,date,S.config).night)row.nights++;
+        if(shift?.kind==='work'&&breakdown(shift,date,S.config).night>=shiftMinutes(shift)/2&&shiftMinutes(shift)>0)row.nights++;
         if(dow(year,m,i+1)!==6)return;
         const sunday=shiftBy(codeOn(w.id,addDays(date,1)));
         if(!shift||!sunday){row.missing++;return;}
@@ -156,7 +283,7 @@ function compareTeam(year,month){
   const max=Math.max(1,...rows.map(r=>r.total));
   const days=[[1,1,'Año Nuevo'],[1,6,'Reyes'],[12,24,'Nochebuena'],[12,25,'Navidad'],[12,31,'Nochevieja']].filter(([m])=>!month||month===m);
   const head=['Persona','Ordinarias','Extra','Noches','H noct.','H fest.','Finde libre','Trabajado','Parcial','Sin clasificar','Vac. hasta hoy','Vac. previstas'];
-  return `<h2>Equilibrio del equipo</h2><div class="card compare">
+  return `<h2>Equilibrio del equipo</h2><div class="card compare">${equityPanel(rows)}
     <p class="muted">Media de ${n1(avg)} h por persona · ${month?MES[month-1]:'Año '+year}</p>
     ${rows.map(r=>`<div class="balance"><div class="row"><strong class="sp">${esc(wname(r.w))}</strong><span>${n1(r.total)} h</span><small>${r.total>avg?'+':''}${n1(r.total-avg)} h</small></div>
     <div class="bar"><i style="width:${r.total/max*100}%"></i></div></div>`).join('')}
@@ -250,6 +377,7 @@ function vInicio(){
     </section>`;
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
   }
+  if(m)h+=forecastCard(m.id,td);
   if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5))h+=`<div class="card warn"><div class="ct">${uiIcon('backup')}<b>Copia de seguridad</b></div><p style="margin:4px 0 8px">${S.lastBackup?'Hace más de 2 semanas de tu última copia.':'Todavía no has hecho ninguna copia.'} Guarda el archivo en iCloud Drive para llevarlo a otro dispositivo.</p><button class="btn sm" data-a="bk">Guardar copia ahora</button></div>`;
   if(!S.workers.length){h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Empieza en 2 pasos</b></div><div class="step"><span>1</span><div><b>Importa el cuadrante</b><div class="muted">Sube el PDF del mes (o el anual). La app detecta personal y turnos.</div><button class="btn sm" style="margin-top:8px" data-a="pgoimp">Importar cuadrante</button></div></div><div class="step"><span>2</span><div><b>Elige quién eres</b><div class="muted">Así verás tus turnos, horas y nómina.</div></div></div></div>`;return h+`</div>`;}
   if(m){const up=upcoming(m.id,dt,4);h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Mis próximos turnos</b></div>`+(up.length?up.map(u=>`<div class="wl">${pill(u.s.code)}<span>${fmtD(u.start)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join(''):'<p class="muted">Sin turnos próximos.</p>')+`</div>`;
@@ -323,6 +451,7 @@ function planningMonth(){
 function planningSheet(){
   const [year,month]=planningMonth().split('-').map(Number);
   const items=[
+    ['substitute','person','Buscador de sustitutos','Disponibilidad, descansos y horas previstas'],
     ['swap','relay','Cambio de turno','Intercambio, cambio cruzado o sustitución'],
     ['review','clock','Revisar el mes','Cobertura y descansos del equipo'],
     ['whatsapp','message','Preparar WhatsApp','Cambios de turno, aviso de cuadrante o texto libre'],
@@ -484,7 +613,7 @@ const n1=x=>String(r1(x)).replace('.',',');
 function mesHTML(){
   const y=V.y,m=V.m,ws=workers(),comp=compFor(y);
   const rows=ws.map(w=>{const c=cells(y,m,w.id),hh=monthHours(c,y,m,S.shifts,S.config);
-    let noches=0,fds=0;c.forEach((code,i)=>{const s=shiftBy(code);if(!s||s.kind!=='work')return;const b=breakdown(s,iso(y,m,i+1),S.config);if(b.night>0)noches++;if([0,6].includes(dow(y,m,i+1)))fds++;});
+    let noches=0,fds=0;c.forEach((code,i)=>{const s=shiftBy(code);if(!s||s.kind!=='work')return;const b=breakdown(s,iso(y,m,i+1),S.config);if(b.total>0&&b.night>=b.total/2)noches++;if([0,6].includes(dow(y,m,i+1)))fds++;});
     return {w,h:hh.total,ex:Math.max(0,hh.total-comp),nh:hh.night,noches,fh:hh.festive,fds};}).filter(r=>r.h>0&&!/^por determinar/i.test(r.w.name)).sort((a,b)=>b.ex-a.ex||b.h-a.h);
   let h=`<h2>Horas extra y reparto · ${MES[m-1]} ${y}</h2>`;
   if(!rows.length)return h+`<div class="card muted">Sin turnos cargados en este mes.</div>`;
@@ -607,6 +736,7 @@ document.addEventListener('click',e=>{
   }
   else if(a==='paymonth'){[PV.y,PV.m]=t.dataset.date.split('-').map(Number);render();window.scrollTo(0,0);}
   else if(a==='clearf'){V.f='all';render();}
+  else if(a==='substitute')substituteSheet(t.dataset.date,t.dataset.w);
   else if(a==='planning')planningSheet();
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
@@ -668,6 +798,7 @@ function editCell(wid,date){
   const w=S.workers.find(x=>x.id===wid),[y,m,d]=date.split('-').map(Number),cur=cells(y,m,wid)[d-1];
   const others=workers().filter(x=>x.id!==wid);
   sheet(`<h2>${esc(wname(w))} · ${d} ${MES[m-1]}</h2><div class="sw">${S.shifts.map(s=>`<b style="background:${s.color};${s.code===cur?'outline:3px solid var(--tx)':''}" data-c="${esc(s.code)}">${esc(s.code)}</b>`).join('')}<b style="background:#475569" data-c="">Vacío</b></div>
+  ${shiftBy(cur)?.kind==='work'?`<button class="btn sm" data-a="substitute" data-w="${esc(wid)}" data-date="${date}">Buscar sustituto</button>`:''}
   <label>Intercambiar este día con</label><select id="swp"><option value="">—</option>${others.map(o=>`<option value="${o.id}">${esc(o.name)} (${cells(y,m,o.id)[d-1]||'—'})</option>`).join('')}</select>
   <button class="btn sec" id="doswap">Intercambiar</button> <button class="btn sec" data-a="swapfrom" data-w="${wid}" data-date="${date}">Cambio avanzado…</button> <button class="btn sec" data-a="close">Cerrar</button>
   ${S.pay.resp&&wid===S.me&&cur&&shiftBy(cur)?.kind==='work'?`<label class="chk" style="margin-top:10px;font-size:15px;color:var(--tx)"><input type="checkbox" data-a="nr" data-k="${wid}|${date}" ${S.noResp[wid+'|'+date]?'checked':''}> Este turno NO es como responsable de equipo</label>`:''}
@@ -1037,7 +1168,7 @@ function riskOf(ch){
 function gapMessage(day,m,y,start,end){
   return `Cobertura insuficiente · ${day}/${m}/${y} · ${hmm(start)}–${end===1440?'24:00':hmm(end)}`;
 }
-function swapSheet(preW,preD){
+function swapSheet(preW,preD,substitute){
   const ws=workers();if(ws.length<2){alert('Hacen falta al menos dos vigilantes.');return;}
   const A=preW||me()?.id||ws[0].id,dA=preD||(V.mode==='dia'||V.mode==='semana'?V.date:iso(V.y,V.m,1));
   const opts=sel=>ws.map(w=>`<option value="${w.id}" ${w.id===sel?'selected':''}>${esc(wname(w))}</option>`).join('');
@@ -1045,6 +1176,10 @@ function swapSheet(preW,preD){
   <label>Vigilante A</label><select id="swa">${opts(A)}</select><label id="lda">Día</label><input type="date" id="sda" value="${dA}">
   <label>Vigilante B</label><select id="swb">${opts(ws.find(w=>w.id!==A).id)}</select><label id="ldb" hidden>Día de B (que cubre A)</label><input type="date" id="sdb" value="${dA}" hidden>
   <label>Nota (motivo, acuerdo…)</label><input id="snt"><div id="swprev" style="margin:8px 0"></div><div class="row"><button class="btn" id="swok">Aplicar cambio</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
+  if(substitute){
+    $('#sty').value='cobertura';
+    $('#swb').value=substitute;
+  }
   let plan=null,risk=null;
   const upd=()=>{const ty=$('#sty').value;$('#sdb').hidden=$('#ldb').hidden=ty!=='cruce';$('#lda').textContent=ty==='mismo'?'Día':'Día de A (lo cubre B)';
     plan=planSwap(ty,$('#swa').value,$('#sda').value,$('#swb').value,$('#sdb').value);let h='';risk=plan.ch.length?riskOf(plan.ch):null;
