@@ -84,12 +84,13 @@ function countdown(target, now=Date.now()){
   const days=Math.floor(seconds/86400);
   return (days?days+' d · ':'')+[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(pad).join(':');
 }
-function clockCard(label,entry,person=''){
-  if(!entry)return `<div class="card clock-card"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
+function clockCard(label,entry,person='',embedded=false){
+  const classes=embedded?'clock-card handover-next':'card clock-card';
+  if(!entry)return `<div class="${classes}"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
   const {s,date}=entry;
   const target=new Date(date+'T'+s.start).getTime();
   const day=new Date(target).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
-  return `<button class="card clock-card" data-a="showdate" data-date="${date}">
+  return `<button class="${classes}" data-a="showdate" data-date="${date}">
     <b>${label}</b><strong data-countdown="${target}">${countdown(target)}</strong>
     <span>${person?esc(person)+' · ':''}${esc(s.name)} · ${esc(s.code)}</span>
     <small>${day} · ${s.start}–${s.end}</small></button>`;
@@ -192,12 +193,21 @@ function vInicio(){
   let h=`<div class="home-layout"><div class="hero"><img class="hero-mark" src="icon-512.png" alt="" width="142" height="142"><div class="hero-content"><div class="hd">${['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][dt.getDay()]} ${dt.getDate()} de ${MES[dt.getMonth()].toLowerCase()}</div><div class="ht">${pad(dt.getHours())}:${pad(dt.getMinutes())}</div>${m?`<div class="hs">${ms&&ms.kind==='work'?`Hoy tienes <b>${esc(mc)}</b> · ${ms.start}–${ms.end}`:ms?`Hoy: <b>${esc(ms.name||mc)}</b>`:'Hoy sin turno asignado'}</div>`:''}</div></div>`;
   if(S.workers.length){
     const end=w.length?Math.min(...w.map(x=>x.end)):null;
-    h+=clockCard(end&&nr?.at===end?'Próximo relevo':'Próxima entrada del equipo',nr,nr?wname(nr.w):'');
+    const label=!nr||nr.at===end?'Próximo relevo':'Próxima entrada del equipo';
+    h+=`<section class="card handover">
+      <div class="handover-current">
+        <b>Ahora en servicio</b>
+        ${w.length?w.map(({w:worker,s,end})=>`<div class="handover-row">
+          <strong>${esc(wname(worker))}</strong>${pill(s.code)}
+          <span class="muted">hasta ${fmtT(end)}</span>
+        </div>`).join(''):'<p class="muted">Nadie según el cuadrante cargado.</p>'}
+      </div>
+      ${clockCard(label,nr,nr?wname(nr.w):'',true)}
+    </section>`;
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
   }
   if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5))h+=`<div class="card warn"><div class="ct"><i style="background:#f59e0b">🛟</i><b>Copia de seguridad</b></div><p style="margin:4px 0 8px">${S.lastBackup?'Hace más de 2 semanas de tu última copia.':'Todavía no has hecho ninguna copia.'} Guarda el archivo en iCloud Drive para llevarlo a otro dispositivo.</p><button class="btn sm" data-a="bk">Guardar copia ahora</button></div>`;
   if(!S.workers.length){h+=`<div class="card onboarding"><div class="ct"><i style="background:#2563eb">👋</i><b>Empieza en 2 pasos</b></div><div class="step"><span>1</span><div><b>Importa el cuadrante</b><div class="muted">Sube el PDF del mes (o el anual). La app detecta personal y turnos.</div><button class="btn sm" style="margin-top:8px" data-a="pgoimp">Importar cuadrante</button></div></div><div class="step"><span>2</span><div><b>Elige quién eres</b><div class="muted">Así verás tus turnos, horas y nómina.</div></div></div></div>`;return h+`</div>`;}
-  h+=`<div class="card"><div class="ct"><i style="background:#16a34a">🟢</i><b>Ahora en servicio</b></div>`+(w.length?w.map(x=>`<div class="wl"><span class="dot" style="background:${x.w.color}"></span><b>${esc(wname(x.w))}</b><span class="sp"></span>${pill(x.s.code)} <span class="muted">hasta ${fmtT(x.end)}</span></div>`).join(''):`<p class="muted">Nadie según el cuadrante cargado${S.workers.length?'':' (aún no hay datos: importa un cuadrante en Más)'}.</p>`)+`</div>`;
   if(m){const up=upcoming(m.id,dt,4);h+=`<div class="card"><div class="ct"><i style="background:#8b5cf6">📅</i><b>Mis próximos turnos</b></div>`+(up.length?up.map(u=>`<div class="wl">${pill(u.s.code)}<span>${fmtD(u.start)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join(''):'<p class="muted">Sin turnos próximos.</p>')+`</div>`;
     const hh=monthHours(cells(dt.getFullYear(),dt.getMonth()+1,m.id),dt.getFullYear(),dt.getMonth()+1,S.shifts,S.config);h+=`<div class="card"><div class="ct"><i style="background:#f59e0b">⏱️</i><b>${MES[dt.getMonth()]}: mis horas</b></div><div class="row"><span class="big" style="font-size:26px">${hh.total}h</span><span class="muted">nocturnas ${hh.night}h · festivas ${hh.festive}h</span></div>${(()=>{const c=compFor(dt.getFullYear()),ex=Math.max(0,hh.total-c);return `<div class="muted" style="margin-top:6px">Cómputo ${String(c).replace('.',',')} h · ${ex>0?`<b style="color:#d97706">${r1(ex)} h extra</b>`:`te quedan ${r1(Math.max(0,c-hh.total))} h para el cómputo`}</div>`;})()}</div>`;
   } else h+=`<div class="card"><div class="ct"><i style="background:#6366f1">👤</i><b>¿Quién eres?</b></div><p class="muted" style="margin:0 0 8px">Elígete para ver tus turnos, horas y nómina.</p><select data-a="me"><option value="">Elige tu nombre…</option>${workers(true).map(w=>`<option value="${w.id}">${esc(wname(w))}</option>`).join('')}</select></div>`;

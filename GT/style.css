@@ -353,3 +353,22 @@ button.clock-card, .month-days button, .receipt, summary { cursor:pointer; }
 .month-days button { display:grid; place-items:center; border:0; padding:5px 0; border-radius:9px; background:var(--bg); color:var(--tx); font:inherit; min-height:46px; }
 .month-days small { font-size:11px; font-weight:650; color:var(--focus); overflow-wrap:anywhere; }
 .month-days [aria-current] { outline:2px solid var(--focus); }
+
+.handover { padding: 0; border-top: 3px solid var(--focus); }
+.handover-current, .handover-next { padding: 14px 16px; }
+.handover-current > b, .handover-next > b {
+  font-size: 12px;
+  color: var(--mu);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.handover-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.handover-row strong { flex: 1 1 110px; overflow-wrap: anywhere; }
+.handover-next {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--ln);
+  border-radius: 0 0 16px 16px;
+}
+.handover-next strong { color: var(--focus); }
+.handover p { margin: 4px 0 0; }
