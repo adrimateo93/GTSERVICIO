@@ -84,15 +84,14 @@ function countdown(target, now=Date.now()){
   const days=Math.floor(seconds/86400);
   return (days?days+' d · ':'')+[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(pad).join(':');
 }
-function clockCard(label,entry,person='',embedded=false){
-  const classes=embedded?'clock-card handover-next':'card clock-card';
-  if(!entry)return `<div class="${classes}"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
+function clockCard(label,entry){
+  if(!entry)return `<div class="card clock-card"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
   const {s,date}=entry;
   const target=new Date(date+'T'+s.start).getTime();
   const day=new Date(target).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
-  return `<button class="${classes}" data-a="showdate" data-date="${date}">
+  return `<button class="card clock-card" data-a="showdate" data-date="${date}">
     <b>${label}</b><strong data-countdown="${target}">${countdown(target)}</strong>
-    <span>${person?esc(person)+' · ':''}${esc(s.name)} · ${esc(s.code)}</span>
+    <span>${esc(s.name)} · ${esc(s.code)}</span>
     <small>${day} · ${s.start}–${s.end}</small></button>`;
 }
 function tick(){
@@ -194,15 +193,26 @@ function vInicio(){
   if(S.workers.length){
     const end=w.length?Math.min(...w.map(x=>x.end)):null;
     const label=!nr||nr.at===end?'Próximo relevo':'Próxima entrada del equipo';
-    h+=`<section class="card handover">
-      <div class="handover-current">
-        <b>Ahora en servicio</b>
-        ${w.length?w.map(({w:worker,s,end})=>`<div class="handover-row">
-          <strong>${esc(wname(worker))}</strong>${pill(s.code)}
-          <span class="muted">hasta ${fmtT(end)}</span>
-        </div>`).join(''):'<p class="muted">Nadie según el cuadrante cargado.</p>'}
+    const target=nr?new Date(nr.date+'T'+nr.s.start).getTime():null;
+    h+=`<section class="card handover" aria-label="Servicio y relevo">
+      <h2>Ahora en servicio y próximo relevo</h2>
+      <div class="handover-track">
+        <div class="handover-step">
+          <small>En servicio</small>
+          ${w.length?w.map(({w:worker,s,end})=>`<div class="handover-row">
+            <strong>${esc(wname(worker))}</strong>${pill(s.code)}
+            <span>hasta ${fmtT(end)}</span>
+          </div>`).join(''):'<span>Sin vigilante en el cuadrante actual</span>'}
+        </div>
+        <div class="handover-step">
+          <small>${label}</small>
+          ${nr?`<button class="handover-row" data-a="showdate" data-date="${nr.date}">
+            <strong>${esc(wname(nr.w))}</strong>${pill(nr.s.code)}
+            <span>${nr.date===td?'':fmtD(nr.at)+' · '}${nr.s.start}–${nr.s.end}</span>
+          </button>
+          <div class="handover-time">Faltan <strong data-countdown="${target}">${countdown(target)}</strong></div>`:'<span>Sin próximas entradas registradas</span>'}
+        </div>
       </div>
-      ${clockCard(label,nr,nr?wname(nr.w):'',true)}
     </section>`;
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
   }
