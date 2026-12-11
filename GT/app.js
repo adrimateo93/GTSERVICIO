@@ -12,7 +12,7 @@ const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\
 
 let S=load();S.swaps??=[];S.alarm1??=60;S.alarm2??=0;S.icsTasks??=true;S.zoom??=1;fixPay(S);S.config.nightStart='22:00';S.config.nightEnd='06:00';S.pay.nightStart='22:00';S.pay.nightEnd='06:00';{const sv=S.services.find(s=>s.id===S.service);if(sv&&/^Servicio \d*$/.test(sv.name))sv.name='Indra As Pontes';}
 const autoMe=()=>{if(S.me&&S.workers.some(w=>w.id===S.me))return;const n=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const w=S.workers.find(w=>n(w.name)===n('Adrián Mateo Prieto'));if(w)S.me=w.id;};autoMe();if(!S.config.hol27){S.config.holidays=[...new Set([...(S.config.holidays||[]),...HOL_2027])].sort();S.config.hol27=1;}
-let tab='inicio'; const V={pt:'eq',y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
+let tab='inicio'; const V={pt:'eq',taskCategory:null,y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
 function fixPay(o){o.pay=Object.assign({...PAYDEF},o.pay||{});if(o.pay.compV!==2){o.pay.computo='auto';o.pay.compV=2;}o.payM??={};o.noResp??={};}
 function fresh(){return {v:1,services:[{id:'s1',name:'Indra As Pontes'}],service:'s1',workers:[],shifts:structuredClone(DEFAULT_SHIFTS),config:structuredClone(DEFAULT_CONFIG),plan:{},tasks:[],notes:{},history:[],me:null,pinHash:null,hide:false,cats:[...CATS],pay:{...PAYDEF},payM:{},noResp:{},swaps:[],alarm1:60,alarm2:0,icsTasks:true};}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return Object.assign(fresh(),s);}catch(e){}return fresh();}
@@ -86,6 +86,9 @@ function vInicio(){
 const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
 const mondayOf=d=>{const [y,m,dd]=d.split('-').map(Number);return addDays(d,-((dow(y,m,dd)+6)%7));};
 function hoursFor(wid,dates){let t=0,n=0,f=0;for(const d of dates){const r=breakdown(shiftBy(codeOn(wid,d)),d,S.config);t+=r.total;n+=r.night;f+=r.festive;}return {total:t/60,night:n/60,festive:f/60};}
+function sectionHeader(title,actions=''){
+  return `<header class="section-head"><h1>${title}</h1>${actions?'<div class="section-actions">'+actions+'</div>':''}</header>`;
+}
 function vCuadrante(){
   const SW=swapSet(),NOW=new Set(working().map(x=>x.w.id+'|'+x.date));V.date??=todayStr();const td=todayStr();const mode=V.mode;
   const mdates=()=>[...Array(daysInMonth(V.y,V.m))].map((_,i)=>iso(V.y,V.m,i+1));
@@ -94,8 +97,8 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=workers();if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=`<div class="qhead"><div class="row"><button class="btn sec sm" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" data-a="mm" data-d="1">›</button></div>
-  <div class="row" style="margin-top:6px"><div class="seg sp" style="margin:0">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" style="flex:1" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div>${fw?`<div class="muted" style="margin-top:6px">👤 ${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
+  let h=sectionHeader('Cuadrante')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div></div>${fw?`<div class="muted" style="margin-top:6px">👤 ${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
   if(!ws.length)return h+`<div class="card muted">No hay personal. Importa un cuadrante en Ajustes o añade vigilantes en Personal.</div>`;
   if(mode==='año'){
     const w=V.f!=='all'?ws[0]:(me()||ws[0]);
@@ -106,7 +109,7 @@ function vCuadrante(){
   if(mode==='dia'){
     h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">📝 ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
   } else {
-    h+=`<div class="grid"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n"></th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
+    h+=`<div class="grid"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n" scope="col">Personal</th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
     for(const w of ws)h+=`<tr><td class="n"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
     h+=`</table></div>`;
   }
@@ -159,27 +162,59 @@ function statsHTML(){
   return h;
 }
 function vPersonal(){
-  const ws=workers(true);let h=`<h1>Personal</h1><div class="row"><button class="btn sp" data-a="wedit" data-w="">+ Añadir vigilante</button><button class="btn g" data-a="gonomina">💶 Mi nómina</button></div><div class="card" style="margin-top:12px">`;
-  h+=ws.length?ws.map(w=>{const hh=monthHours(cells(V.y,V.m,w.id),V.y,V.m,S.shifts,S.config);return `<div class="wl" data-a="wedit" data-w="${w.id}"><span class="dot" style="background:${w.color}"></span><div><b>${esc(wname(w))}</b> ${w.responsable?'<span class="pill" style="background:#f59e0b">Resp.</span>':''}${w.archived?' <span class="muted">(archivado)</span>':''}<div class="muted">${MES[V.m-1]}: ${hh.total}h</div></div></div>`;}).join(''):'<p class="muted">Sin personal todavía.</p>';
-  const seg=`<div class="seg" style="margin:0 0 12px">${[['eq','Equipo'],['mes','Mes'],['ano','Año']].map(([k,l])=>`<button class="btn ${V.pt===k?'':'sec'} sm" style="flex:1" data-a="ptab" data-v="${k}">${l}</button>`).join('')}</div>`;
-  const mn=`<div class="row" style="margin-bottom:8px"><button class="btn sec sm" data-a="pmes" data-d="-1">‹</button><b class="sp" style="text-align:center">${MES[V.m-1]} ${V.y}</b><button class="btn sec sm" data-a="pmes" data-d="1">›</button></div>`;
-  if(V.pt==='mes')return `<h1>Personal</h1>${seg}${mn}${mesHTML()}`;
-  if(V.pt==='ano')return `<h1>Personal</h1>${seg}${statsHTML()}`;
-  return h.replace('<h1>Personal</h1>','<h1>Personal</h1>'+seg)+`</div>`;
+  const ws=workers(true);
+  const title=sectionHeader('Personal','<button class="btn" data-a="wedit" data-w="">+ Añadir vigilante</button><button class="btn sec" data-a="gonomina">Mi nómina</button>');
+  const seg=`<div class="seg segmented">${[['eq','Equipo'],['mes','Mes'],['ano','Año']].map(([key,label])=>
+    `<button class="btn ${V.pt===key?'':'sec'} sm" aria-pressed="${V.pt===key}" data-a="ptab" data-v="${key}">${label}</button>`).join('')}</div>`;
+  if(V.pt==='mes')return title+seg+`<div class="card row"><button class="btn sec sm" aria-label="Mes anterior" data-a="pmes" data-d="-1">‹</button><b class="sp period-label">${MES[V.m-1]} ${V.y}</b><button class="btn sec sm" aria-label="Mes siguiente" data-a="pmes" data-d="1">›</button></div>`+mesHTML();
+  if(V.pt==='ano')return title+seg+statsHTML();
+  const team=ws.map(w=>{
+    const hours=monthHours(cells(V.y,V.m,w.id),V.y,V.m,S.shifts,S.config).total;
+    const name=wname(w);
+    return `<button class="card team-card" data-a="wedit" data-w="${esc(w.id)}">
+      <span class="team-avatar" aria-hidden="true">${esc(name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase())}</span>
+      <span class="team-person"><strong>${esc(name)}</strong><small>${MES[V.m-1]} · ${hours} h</small>
+      ${w.responsable?'<span class="tag">Responsable</span>':''}${w.archived?'<span class="tag">Archivado</span>':''}</span>
+      <span class="team-arrow" aria-hidden="true">›</span></button>`;
+  }).join('');
+  return title+seg+(team?`<div class="team-grid">${team}</div>`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
 }
 function vTareas(){
-  const open=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1),done=S.tasks.filter(t=>t.done).slice(-15).reverse();
-  const row=t=>`<div class="wl"><input type="checkbox" ${t.done?'checked':''} data-a="tdone" data-t="${t.id}"><div class="sp" data-a="tedit" data-t="${t.id}">${t.pri==='alta'?'🔴 ':''}${esc(t.title)}<div class="muted">${esc(t.cat||'')} ${t.due?'· '+t.due:''} ${t.sub?.length?`· ${t.sub.filter(s=>s.d).length}/${t.sub.length}`:''}</div></div></div>`;
-  return `<h1>Tareas</h1><button class="btn" data-a="tedit" data-t="">+ Nueva tarea</button><div class="card" style="margin-top:12px">${open.map(row).join('')||'<p class="muted"><div style="text-align:center;padding:18px 0"><div style="font-size:38px">✅</div><b>Todo al día</b><div class="muted">No tienes tareas pendientes.</div></div></p>'}</div>${done.length?`<h2>Completadas</h2><div class="card">${done.map(row).join('')}</div>`:''}`;
+  const categories=[...new Set([...S.cats,...S.tasks.map(t=>t.cat).filter(Boolean)])];
+  const visible=S.tasks.filter(t=>V.taskCategory===null||t.cat===V.taskCategory);
+  const pending=visible.filter(t=>!t.done).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9'));
+  const done=visible.filter(t=>t.done).slice(-15).reverse();
+  const row=t=>{
+    const due=t.due?new Date(t.due):null;
+    const date=due&&!Number.isNaN(due.getTime())?due.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'';
+    return `<div class="task-row"><input type="checkbox" aria-label="${esc((t.done?'Reabrir ':'Completar ')+t.title)}" ${t.done?'checked':''} data-a="tdone" data-t="${esc(t.id)}">
+      <button class="task-open" data-a="tedit" data-t="${esc(t.id)}"><strong>${esc(t.title)}</strong><span class="task-meta">
+      ${t.cat?`<span class="tag">${esc(t.cat)}</span>`:''}${t.pri==='alta'?'<span class="tag priority">Prioridad alta</span>':''}
+      ${date?`<span>${esc(date)}</span>`:''}${t.sub?.length?`<span>${t.sub.filter(s=>s.d).length}/${t.sub.length} subtareas</span>`:''}</span></button></div>`;
+  };
+  return sectionHeader('Tareas','<button class="btn" data-a="tedit" data-t="">+ Nueva tarea</button>')+
+    `<div class="task-filters" role="group" aria-label="Categoría de tareas">${[null,...categories].map((cat,i)=>`<button class="filter-chip" data-a="taskcat" data-cat="${esc(cat??'')}" data-all="${i===0}" aria-pressed="${V.taskCategory===cat}">${esc(cat??'Todas')}</button>`).join('')}</div>
+    <h2>Pendientes <span class="count">${pending.length}</span></h2>
+    <div class="card task-list">${pending.map(row).join('')||'<p class="empty-panel">No hay tareas pendientes.</p>'}</div>
+    ${done.length?`<h2>Completadas</h2><div class="card task-list">${done.map(row).join('')}</div>`:''}`;
+}
+function shiftCategories(){
+  return [['work','Trabajo'],['off','Descansos'],['absence','Ausencias']].map(([kind,label])=>{
+    const shifts=S.shifts.filter(s=>s.kind===kind);
+    return shifts.length?`<div class="shift-category"><h3>${label}</h3><div class="shift-list">${shifts.map(s=>
+      `<button class="shift-item" data-a="sedit" data-c="${esc(s.code)}"><span class="dot" style="background:${esc(s.color)}"></span><strong>${esc(s.code)}</strong><span>${esc(s.name)}</span>${kind==='work'&&s.start&&s.end?`<small>${esc(s.start)}–${esc(s.end)}</small>`:''}</button>`).join('')}</div></div>`:'';
+  }).join('');
 }
 function vAjustes(){
-  return `<h1>Ajustes</h1>
-  <h2>Datos</h2>
+  return sectionHeader('Ajustes')+`
+  <nav class="settings-index" aria-label="Secciones de ajustes">${[['datos','Cuadrantes y archivos'],['perfil','Perfil y turnos'],['exportar','Exportar y avisos'],['copias','Copias y seguridad']].map(([id,label])=>
+    `<button class="filter-chip" data-a="settingjump" data-id="${id}">${label} <span aria-hidden="true">↓</span></button>`).join('')}</nav>
+  <h2 id="settings-datos" class="settings-heading" tabindex="-1">Cuadrantes y archivos</h2>
   <div class="card" id="stcard"><div class="ct"><i style="background:#64748b">💾</i><b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠️ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✅ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <div class="card"><div class="ct"><i style="background:#2563eb">📥</i><b>Importar cuadrante</b></div><p class="muted">PDF con texto (como el de AS PONTES 2027). Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
   <div class="card"><div class="ct"><i style="background:#0d9488">🗓️</i><b>Cuadrantes cargados</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>
   <div class="card"><div class="ct"><i style="background:#0ea5e9">🗂️</i><b>Cuadrantes guardados</b></div><div id="filelist"></div></div>
-  <h2>Perfil y reglas</h2>
+  <h2 id="settings-perfil" class="settings-heading" tabindex="-1">Perfil y turnos</h2>
   <div class="card"><div class="ct"><i style="background:#6366f1">👤</i><b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
@@ -187,8 +222,8 @@ function vAjustes(){
   <label><input type="checkbox" data-a="we" ${S.config.weekendIsFestive?'checked':''}> Sábados y domingos cuentan como festivos</label>
   <label style="display:block;margin-top:10px">Festivos (AAAA-MM-DD, separados por comas)</label><textarea data-a="hol" rows="3">${esc(S.config.holidays.join(', '))}</textarea>
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
-  <div class="card"><div class="ct"><i style="background:#ec4899">🎨</i><b>Tipos de turno</b></div><p class="muted">Toca uno para editar código, horario y color.</p><div class="sw">${S.shifts.map(s=>`<b style="background:${s.color}" data-a="sedit" data-c="${esc(s.code)}">${esc(s.code)}</b>`).join('')}<b style="background:#475569" data-a="sedit" data-c="">+ nuevo</b></div></div>
-  <h2>Compartir y avisos</h2>
+  <div class="card"><div class="ct"><i style="background:#ec4899">🎨</i><b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
+  <h2 id="settings-exportar" class="settings-heading" tabindex="-1">Exportar y avisos</h2>
   <div class="card"><div class="ct"><i style="background:#8b5cf6">📤</i><b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
   <div class="card"><div class="ct"><i style="background:#ef4444">🔔</i><b>Avisos en el Calendario de Apple</b></div><p class="muted">Genera un archivo .ics con tus turnos y alarmas. Al abrirlo, el iPhone lo añade al Calendario y te avisa aunque esta app esté cerrada. Sirve también para Outlook.</p>
@@ -196,8 +231,8 @@ function vAjustes(){
   <div class="row"><div class="sp"><label>Primer aviso</label><select data-a="al1">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm1===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="sp"><label>Segundo aviso</label><select data-a="al2">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm2===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
   <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button>
   <p class="muted">Si cambias turnos después, vuelve a generarlo y ábrelo: se actualizan los mismos eventos. Si un turno se elimina del todo, bórralo a mano en el Calendario.</p></div>
+  <h2 id="settings-copias" class="settings-heading" tabindex="-1">Copias y seguridad</h2>
   <div class="card"><div class="ct"><i style="background:#16a34a">🛟</i><b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDFs guardados. Guárdala en Archivos o iCloud.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="hist">Versiones (${S.history.length})</button></div></div>
-  <h2>Seguridad</h2>
   <div class="card"><div class="ct"><i style="background:#475569">🔒</i><b>Seguridad</b></div><div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="pin">${S.pinHash?'Cambiar / quitar código':'Poner código de acceso'}</button></div><p class="muted">Es un código local. Face ID no está disponible en una web app instalada de esta forma.</p></div>
   <div class="card"><div class="ct"><i style="background:#dc2626">⚠️</i><b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
   <p class="muted">Datos solo en este iPhone (Safari). Haz copias de seguridad con regularidad.</p>`;
@@ -210,6 +245,8 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#tabs button')){tab=e.target.closest('#tabs button').dataset.t;render();window.scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
+  else if(a==='taskcat'){V.taskCategory=t.dataset.all==='true'?null:t.dataset.cat;render();$('#view .filter-chip[aria-pressed="true"]')?.focus();}
+  else if(a==='settingjump'){const heading=$('#settings-'+t.dataset.id);heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});}
   else if(a==='clearf'){V.f='all';render();}
   else if(a==='qmenu'){sheet(`<h2>Opciones del cuadrante</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><div style="height:10px"></div><button class="btn sec" style="width:100%;margin-bottom:8px" data-x="1" data-a="swap">↔ Cambio de turno entre compañeros</button><div class="row"><button class="btn sec sm sp" data-x="1" data-a="pdf">PDF del mes</button><button class="btn sec sm sp" data-x="1" data-a="xls">Excel del año</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
   else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();window.scrollTo(0,0);} else if(a==='pgoimp'){tab='ajustes';render();} else if(a==='pback'){tab='inicio';render();} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
@@ -274,8 +311,8 @@ function editWorker(id){
   if(id){$('#wa').onclick=()=>{w.archived=!w.archived;save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Se eliminará también su historial de turnos. Para conservarlo, archívalo. ¿Eliminar?')){S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];save();closeSheet();render();}};}
 }
 function editTask(id){
-  const t=S.tasks.find(x=>x.id===id)||{title:'',cat:'Tareas pendientes',pri:'media',due:'',notes:'',sub:[]};
-  sheet(`<h2>${id?'Tarea':'Nueva tarea'}</h2><label>Título</label><input id="tt" value="${esc(t.title)}"><label>Categoría</label><select id="tc">${S.cats.map(c=>`<option ${c===t.cat?'selected':''}>${esc(c)}</option>`).join('')}</select><label>Prioridad</label><select id="tp">${['alta','media','baja'].map(p=>`<option ${p===t.pri?'selected':''}>${p}</option>`).join('')}</select><label>Fecha límite y aviso</label><input type="datetime-local" id="td" value="${t.due||''}"><label>Repetir</label><select id="tr">${['','diaria','semanal','mensual'].map(p=>`<option value="${p}" ${p===(t.rep||'')?'selected':''}>${p||'No'}</option>`).join('')}</select><label>Subtareas (una por línea)</label><textarea id="ts" rows="3">${esc((t.sub||[]).map(s=>s.t).join('\n'))}</textarea><label>Notas</label><textarea id="tn" rows="2">${esc(t.notes||'')}</textarea>
+  const t=S.tasks.find(x=>x.id===id)||{title:'',cat:V.taskCategory||'Tareas pendientes',pri:'media',due:'',notes:'',sub:[]};
+  sheet(`<h2>${id?'Tarea':'Nueva tarea'}</h2><label>Título</label><input id="tt" value="${esc(t.title)}"><label>Categoría</label><select id="tc">${[...new Set([...S.cats,...(t.cat?[t.cat]:[])])].map(c=>`<option ${c===t.cat?'selected':''}>${esc(c)}</option>`).join('')}</select><label>Prioridad</label><select id="tp">${['alta','media','baja'].map(p=>`<option ${p===t.pri?'selected':''}>${p}</option>`).join('')}</select><label>Fecha límite y aviso</label><input type="datetime-local" id="td" value="${t.due||''}"><label>Repetir</label><select id="tr">${['','diaria','semanal','mensual'].map(p=>`<option value="${p}" ${p===(t.rep||'')?'selected':''}>${p||'No'}</option>`).join('')}</select><label>Subtareas (una por línea)</label><textarea id="ts" rows="3">${esc((t.sub||[]).map(s=>s.t).join('\n'))}</textarea><label>Notas</label><textarea id="tn" rows="2">${esc(t.notes||'')}</textarea>
   <div class="row"><button class="btn" id="tsv">Guardar</button>${id?'<button class="btn bad" id="tdl">Eliminar</button>':''}<button class="btn sec" data-a="close">Cerrar</button></div>`);
   $('#tsv').onclick=()=>{const title=$('#tt').value.trim();if(!title)return;const o=id?t:{id:uid(),done:false};const old=Object.fromEntries((t.sub||[]).map(s=>[s.t,s.d]));Object.assign(o,{title,cat:$('#tc').value,pri:$('#tp').value,due:$('#td').value,rep:$('#tr').value,notes:$('#tn').value,sub:$('#ts').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>({t:s,d:!!old[s]}))});if(!id)S.tasks.push(o);save();closeSheet();render();};
   if(id)$('#tdl').onclick=()=>{S.tasks=S.tasks.filter(x=>x.id!==id);save();closeSheet();render();};
@@ -495,7 +532,7 @@ function payCalc(y,m){
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
   const {y,m}=PV,P=S.pay;
-  let h=`<div class="qhead"><div class="row"><button class="btn sec sm" data-a="pback">‹ Atrás</button><b class="sp" style="text-align:center">Mi nómina</b><button class="btn sec sm" data-a="phide">${PV.hide?'👁 Mostrar':'🙈 Ocultar'}</button></div>
+  let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="pback">‹ Atrás</button><button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`<div class="qhead period-panel">
   <div class="row" style="margin-top:6px"><button class="btn sec sm" data-a="pm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px">${PMES[m-1]} ${y}</b><button class="btn sec sm" data-a="pm" data-d="1">›</button></div></div>`;
   h+=`<div class="seg" style="margin:0 0 10px"><button class="btn ${P.venc?'sec':''} sm" style="flex:1" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" style="flex:1" data-a="pvenc" data-v="1">Mes vencido</button></div>`;
   const C=payCalc(y,m);
