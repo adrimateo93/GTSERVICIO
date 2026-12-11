@@ -1,0 +1,12 @@
+GESTIÓN DE SERVICIO - web app para iPhone (sin Mac)
+
+INSTALAR (gratis, una sola vez)
+1. En github.com crea un repositorio nuevo (público) llamado, por ejemplo, "servicio".
+2. Sube TODOS los archivos de esta carpeta (botón "Add file > Upload files"). Si vas a subir datos reales, mejor repositorio privado + GitHub Pages solo si tu plan lo permite; la app no contiene datos tuyos, los datos viven solo en el iPhone.
+3. Settings > Pages > Branch: main / (root) > Save. Tras 1-2 min tendrás una dirección https://TU-USUARIO.github.io/servicio/
+4. Abre esa dirección en SAFARI en el iPhone > Compartir > "Añadir a pantalla de inicio".
+5. Ajustes > Importar cuadrante > elige el PDF de 2027. Para diciembre de 2026 importa tambien su PDF.
+
+NOTAS
+- Los datos se guardan en el iPhone. Haz copias de seguridad (Ajustes > Exportar copia).
+- Festivos: ajústalos en Ajustes. Con el PDF de 2027, enero, febrero (9), mayo (17), octubre (12) y noviembre (1) cuadran; marzo, julio y diciembre dependen de festivos locales a confirmar.
