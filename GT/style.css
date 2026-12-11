@@ -315,3 +315,41 @@ table.q th.n { z-index: 4; }
   .section-actions .btn { flex: 1; }
   .period-actions .btn { min-height: 34px; }
 }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:#edf2f8; --card:#fff; --tx:#142138; --mu:#526379;
+  --ln:#dce5ef; --ac:#214fc2; --selection:#e3ecff; --focus:#214fc2;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0d1523; --card:#152136; --tx:#eff5ff; --mu:#b0bfd5;
+  --ln:#293950; --ac:#2456c4; --selection:#233961; --focus:#8db4ff;
+}
+.clock-card {
+  display:grid; gap:5px; width:100%; text-align:left; font:inherit;
+  color:var(--tx); border-top:3px solid var(--focus);
+}
+button.clock-card, .month-days button, .receipt, summary { cursor:pointer; }
+.clock-card strong { font-size:clamp(24px,5vw,34px); font-variant-numeric:tabular-nums; letter-spacing:-.04em; }
+.clock-card small, .balance small { color:var(--mu); }
+.clock-card span { overflow-wrap:anywhere; }
+.contacts { flex-wrap:wrap; margin-bottom:12px; }
+.contacts a { text-decoration:none; display:flex; align-items:center; }
+.contacts a:last-child { background:#087753; }
+#sheetbox .row { flex-wrap:wrap; }
+.compare { font-variant-numeric:tabular-nums; }
+.balance { padding:8px 0; }
+.balance .bar { margin-top:6px; height:7px; }
+.balance strong { overflow-wrap:anywhere; }
+.scroll-table { overflow:auto; margin:12px 0; }
+.scroll-table table { border-spacing:0; width:100%; font-size:14px; }
+.scroll-table th,.scroll-table td { padding:10px; white-space:nowrap; border-bottom:1px solid var(--ln); text-align:right; }
+.scroll-table th:first-child { position:sticky; left:0; background:var(--card); text-align:left; border-right:1px solid var(--ln); }
+.holiday,.receipt { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:12px 0; border:0; border-bottom:1px solid var(--ln); color:inherit; font:inherit; background:none; width:100%; }
+.holiday span,.receipt small { color:var(--mu); font-size:14px; }
+.month-picker summary { font-weight:600; }
+.month-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; margin-top:14px; }
+.month-days button { display:grid; place-items:center; border:0; padding:5px 0; border-radius:9px; background:var(--bg); color:var(--tx); font:inherit; min-height:46px; }
+.month-days small { font-size:11px; font-weight:650; color:var(--focus); overflow-wrap:anywhere; }
+.month-days [aria-current] { outline:2px solid var(--focus); }
