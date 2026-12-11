@@ -457,3 +457,18 @@ button { touch-action: manipulation; }
   .team-card:hover, .pay-link:hover, .filter-chip:hover { border-color: var(--focus); }
   #tabs button:not(.on):hover { background: #7792b724; }
 }
+
+.plan-menu { display:grid; gap:9px; }
+.plan-menu button {
+  display:flex; align-items:center; gap:12px; text-align:left;
+  color:var(--tx); background:var(--bg); border:1px solid var(--ln);
+  border-radius:14px; padding:14px; font:inherit; cursor:pointer;
+}
+.plan-menu span { flex:1; }
+.plan-menu small, .wa-list small { display:block; color:var(--mu); margin-top:3px; }
+.wa-list { max-height:24dvh; overflow:auto; margin-bottom:12px; }
+.wa-list label { display:flex; gap:6px; align-items:center; color:var(--tx); cursor:pointer; padding:10px 0; }
+.wa-list input { flex:none; }
+#wa-text { resize:vertical; line-height:1.45; }
+#wa-open:disabled, #wa-copy:disabled { opacity:.5; cursor:default; }
+#sheetbox:has(#wa-text) .sp { min-width:140px; }

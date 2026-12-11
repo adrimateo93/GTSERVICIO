@@ -71,7 +71,7 @@ const wname=w=>S.hide?w.name.split(' ').map(p=>p[0]).join('.'):tcase(w.name);
 const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))return 'Por determinar';return tcase(w.name).split(' ')[0];};
 const me=()=>S.workers.find(w=>w.id===S.me);
 
-function sheet(html){$('#sheetbox').innerHTML='<button class="sx" data-a="close" aria-label="Cerrar">✕</button>'+html;$('#sheet').hidden=false;}
+function sheet(html){$('#sheetbox').scrollTop=0;$('#sheetbox').innerHTML='<button class="sx" data-a="close" aria-label="Cerrar">✕</button>'+html;$('#sheet').hidden=false;}
 function closeSheet(){$('#sheet').hidden=true;}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
 
@@ -195,6 +195,7 @@ function payReview(year,month,R){
 
 
 const iconPaths={
+  message:'M4 4h16v13H9l-5 4ZM8 9h8M8 13h5',
   calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
   clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   person:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1',
@@ -315,6 +316,127 @@ async function showSnapshots(){
 function sectionHeader(title,actions=''){
   return `<header class="section-head"><h1>${title}</h1>${actions?'<div class="section-actions">'+actions+'</div>':''}</header>`;
 }
+function planningMonth(){
+  if(['dia','semana'].includes(V.mode))return V.date.slice(0,7);
+  return mkey(V.y,V.m);
+}
+function planningSheet(){
+  const [year,month]=planningMonth().split('-').map(Number);
+  const items=[
+    ['swap','relay','Cambio de turno','Intercambio, cambio cruzado o sustitución'],
+    ['review','clock','Revisar el mes','Cobertura y descansos del equipo'],
+    ['whatsapp','message','Preparar WhatsApp','Cambios de turno, aviso de cuadrante o texto libre'],
+    ['hist','backup','Versiones anteriores','Consultar o recuperar un cuadrante']
+  ];
+  sheet(`<h2>Planificación</h2><p class="muted">${MES[month-1]} ${year} · Equipo completo</p>
+    <div class="plan-menu">${items.map(([action,icon,title,detail])=>`
+      <button data-a="${action}">${uiIcon(icon)}<span><strong>${title}</strong><small>${detail}</small></span>›</button>`).join('')}</div>`);
+}
+function reviewMonth(){
+  const [year,month]=planningMonth().split('-').map(Number);
+  const team=workers();
+  const data=team.some(w=>cells(year,month,w.id).some(Boolean));
+  const gaps=data?uncovered(year,month):[];
+  const issues=team.flatMap(w=>planningIssues(w.id,year,month).map(i=>({w,...i})));
+  const coverageText=(S.config.minStaff??1)===0?'Control desactivado':gaps.length?'':'Sin huecos detectados';
+  sheet(`<h2>Revisión · ${MES[month-1]} ${year}</h2>
+    ${!data?'<p>Sin turnos cargados este mes.</p>':`
+    <h3>Cobertura</h3>${coverageText}
+    ${gaps.map(({day,gaps})=>`<div class="chg">Día ${day} · ${gaps.map(([a,b])=>hmm(a)+'–'+hmm(b)).join(', ')}</div>`).join('')}
+    <h3>Descansos y códigos</h3>
+    ${issues.map(i=>`<div class="chg">${esc(wname(i.w))} · Día ${i.day} · ${esc(i.msg)}</div>`).join('')||'Sin avisos en los turnos registrados.'}`}
+    <p><button class="btn sec sm" data-a="planning">‹ Planificación</button></p>`);
+}
+function recordEdits(changes){
+  const edits=changes.filter(c=>c.from!==c.to);
+  if(!edits.length)return;
+  S.edits??=[];
+  S.edits.unshift({ts:Date.now(),changes:edits});
+  S.edits=S.edits.slice(0,100);
+}
+function messageChanges(month){
+  const records=[...S.swaps,...(S.edits||[])].filter(r=>!r.undone).sort((a,b)=>b.ts-a.ts);
+  const latest=new Map();
+  const team=new Map(workers().map(w=>[w.id,w]));
+  for(const record of records){
+    for(const c of record.changes){
+      const key=c.date+'|'+c.wid;
+      if(!c.date.startsWith(month+'-')||latest.has(key)||!team.has(c.wid))continue;
+      latest.set(key,{...c,name:wname(team.get(c.wid)),ts:record.ts});
+    }
+  }
+  return [...latest.values()].filter(c=>codeOn(c.wid,c.date)===c.to);
+}
+function publicShift(code){
+  if(!code)return 'sin asignar';
+  const s=shiftBy(code);
+  if(!s||s.kind==='absence')return 'sin turno de servicio';
+  if(s.kind==='off')return 'libre';
+  return s.name+' ('+s.start+'–'+s.end+')';
+}
+function messageText(month,kind,changes){
+  const [y,m]=month.split('-').map(Number);
+  const period=MES[m-1].toLowerCase()+' de '+y;
+  if(kind==='free')return 'Buenas, equipo. ';
+  if(kind==='notice')return 'Buenas, equipo. Ya tenéis disponible el cuadrante de '+period+'. Echadle un ojo y avisadme si veis algún error. Gracias.';
+  if(!changes.length)return '';
+  const lines=changes.map(c=>'• '+c.name+' · '+c.date.slice(8)+'/'+pad(m)+' · '+publicShift(c.from)+' → '+publicShift(c.to));
+  return 'Buenas, equipo. Os paso los cambios del cuadrante de '+period+':\n\n'+lines.join('\n')+'\n\nRevisadlo cuando podáis. Gracias.';
+}
+function messageSheet(){
+  sheet(`<h2>Preparar WhatsApp</h2>
+    <div class="row"><label class="sp">Mes<input id="wa-month" type="month" value="${planningMonth()}"></label>
+    <label class="sp">Mensaje<select id="wa-kind"><option value="changes">Cambios</option><option value="notice">Cuadrante disponible</option><option value="free">Texto libre</option></select></label></div>
+    <div id="wa-changes"></div>
+    <label>Mensaje editable<textarea rows="7" id="wa-text"></textarea></label>
+    <div class="row"><button id="wa-open" class="btn">Abrir WhatsApp</button><button id="wa-copy" class="btn sec">Copiar</button>
+    <button class="btn sec sm" data-a="planning">‹ Volver</button></div>
+    <p id="wa-status" role="status" class="muted"></p>`);
+  const month=$('#wa-month'),kind=$('#wa-kind'),box=$('#wa-changes'),draft=$('#wa-text');
+  const open=$('#wa-open'),copy=$('#wa-copy'),status=$('#wa-status');
+  let rows=[],generated='',previousMonth=month.value,previousKind=kind.value;
+  function refresh(){
+    open.disabled=copy.disabled=!draft.value.trim();
+    status.textContent='Elige el grupo o el contacto y confirma el envío en WhatsApp.';
+  }
+  function generate(){
+    const selected=rows.filter((c,i)=>box.querySelector('[data-index="'+i+'"]')?.checked);
+    generated=messageText(month.value,kind.value,selected);
+    draft.value=generated;
+    refresh();
+  }
+  function update(event){
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month.value))month.value=previousMonth;
+    if(draft.value!==generated&&!confirm('¿Reemplazar el texto editado por el mensaje actualizado?')){
+      month.value=previousMonth;kind.value=previousKind;
+      if(event.target.type==='checkbox')event.target.checked=!event.target.checked;
+      return;
+    }
+    if(event.target.type!=='checkbox'){
+      previousMonth=month.value;previousKind=kind.value;
+      rows=kind.value==='changes'?messageChanges(month.value):[];
+      box.innerHTML=kind.value!=='changes'?'':rows.length?
+        '<p class="muted">Marca los cambios que quieras comunicar. Se muestra el último cambio vigente por persona y día.</p><div class="wa-list">'+
+        rows.map((c,i)=>`<label class="chg"><input type="checkbox" data-index="${i}" ${c.ts===rows[0].ts?'checked':''}>
+        <span><b>${esc(c.name)} · Día ${c.date.slice(8)}</b><small>${esc(publicShift(c.from))} → ${esc(publicShift(c.to))}</small></span></label>`).join('')+'</div>':
+        '<p class="muted">Sin cambios registrados este mes. Puedes elegir otro mes, avisar de que el cuadrante está disponible o escribir un mensaje.</p>';
+    }
+    generate();
+  }
+  month.onchange=kind.onchange=box.onchange=update;
+  draft.oninput=refresh;
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(draft.value);status.textContent='Mensaje copiado.';}
+    catch{draft.focus();draft.select();status.textContent='Texto seleccionado. Usa la opción Copiar del dispositivo.';}
+  };
+  open.onclick=()=>{
+    const url='https://wa.me/?text='+encodeURIComponent(draft.value.trim());
+    if(url.length>7500){status.textContent='Mensaje largo. Usa Copiar y pégalo en WhatsApp.';return;}
+    window.open(url,'_blank','noopener,noreferrer');
+  };
+  update({target:month});
+}
+
 function vCuadrante(){
   const SW=swapSet(),NOW=new Set(working().map(x=>x.w.id+'|'+x.date));V.date??=todayStr();const td=todayStr();const mode=V.mode;
   const mdates=()=>[...Array(daysInMonth(V.y,V.m))].map((_,i)=>iso(V.y,V.m,i+1));
@@ -323,7 +445,7 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=workers();if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=sectionHeader('Cuadrante')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button>')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
   <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
   if(!ws.length)return h+`<div class="card muted">No hay personal. Importa un cuadrante en Más o añade vigilantes en Equipo.</div>`;
   if(mode==='mes')h+=monthPicker();
@@ -485,6 +607,9 @@ document.addEventListener('click',e=>{
   }
   else if(a==='paymonth'){[PV.y,PV.m]=t.dataset.date.split('-').map(Number);render();window.scrollTo(0,0);}
   else if(a==='clearf'){V.f='all';render();}
+  else if(a==='planning')planningSheet();
+  else if(a==='review')reviewMonth();
+  else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones del cuadrante</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><div style="height:10px"></div><button class="btn sec" style="width:100%;margin-bottom:8px" data-x="1" data-a="swap">↔ Cambio de turno entre compañeros</button><div class="row"><button class="btn sec sm sp" data-x="1" data-a="pdf">PDF del mes</button><button class="btn sec sm sp" data-x="1" data-a="xls">Excel del año</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
   else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();window.scrollTo(0,0);} else if(a==='pgoimp'){tab='ajustes';render();$('#pdf')?.scrollIntoView({block:'center'});} else if(a==='pback'){tab='inicio';render();} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
@@ -547,8 +672,8 @@ function editCell(wid,date){
   <button class="btn sec" id="doswap">Intercambiar</button> <button class="btn sec" data-a="swapfrom" data-w="${wid}" data-date="${date}">Cambio avanzado…</button> <button class="btn sec" data-a="close">Cerrar</button>
   ${S.pay.resp&&wid===S.me&&cur&&shiftBy(cur)?.kind==='work'?`<label class="chk" style="margin-top:10px;font-size:15px;color:var(--tx)"><input type="checkbox" data-a="nr" data-k="${wid}|${date}" ${S.noResp[wid+'|'+date]?'checked':''}> Este turno NO es como responsable de equipo</label>`:''}
   <label style="display:block;margin-top:10px">Nota del día</label><textarea id="nt" rows="2">${esc(S.notes[wid+'|'+date]||'')}</textarea>`);
-  $('#sheetbox').querySelectorAll('b[data-c]').forEach(b=>b.onclick=()=>{setCell(y,m,wid,d,b.dataset.c);save();closeSheet();render();});
-  $('#doswap').onclick=()=>{const o=$('#swp').value;if(!o)return;const a=cells(y,m,wid)[d-1],b=cells(y,m,o)[d-1];setCell(y,m,wid,d,b);setCell(y,m,o,d,a);save();closeSheet();render();};
+  $('#sheetbox').querySelectorAll('b[data-c]').forEach(b=>b.onclick=()=>{const to=b.dataset.c||null;recordEdits([{wid,date,from:cur,to}]);setCell(y,m,wid,d,to);save();closeSheet();render();});
+  $('#doswap').onclick=()=>{const o=$('#swp').value;if(!o)return;const a=cells(y,m,wid)[d-1],b=cells(y,m,o)[d-1];recordEdits([{wid,date,from:a,to:b},{wid:o,date,from:b,to:a}]);setCell(y,m,wid,d,b);setCell(y,m,o,d,a);save();closeSheet();render();};
   $('#nt').onchange=e=>{const k=wid+'|'+date;if(e.target.value)S.notes[k]=e.target.value;else delete S.notes[k];save();};
 }
 function editWorker(id){
@@ -648,6 +773,7 @@ function applyImport(){
     if(!ex){ex={id:uid(),service:S.service,name:w.name,color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:norm(w.name)==='POR DETERMINAR'?'Puesto sin asignar':''};S.workers.push(ex);}
     w.cells.forEach((c,i)=>{if(i<daysInMonth(m.year,m.month)&&c&&!skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`))setCell(m.year,m.month,ex.id,i+1,c);});
   }
+  recordEdits(changes.filter(c=>c.on).map(c=>({wid:c.wid,date:iso(c.y,c.m,c.d),from:c.from,to:c.to})));
   const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=todayStr();save();closeSheet();tab='cuadrante';render();
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
