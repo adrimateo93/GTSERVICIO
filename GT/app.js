@@ -84,7 +84,7 @@ function render(){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(tab==='nomina'?'ajustes':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,tareas:vTareas,ajustes:vAjustes,nomina:vNomina})[tab]();}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='ajustes')loadFiles();if(tab==='cuadrante')scrollToday(); }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(tab==='nomina'?'ajustes':tab==='archivos'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -382,19 +382,24 @@ function vInicio(){
     </section>`;
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
   }
-  if(m)h+=forecastCard(m.id,td);
-  if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5))h+=`<div class="card warn"><div class="ct">${uiIcon('backup')}<b>Copia de seguridad</b></div><p style="margin:4px 0 8px">${S.lastBackup?'Hace más de 2 semanas de tu última copia.':'Todavía no has hecho ninguna copia.'} Guarda el archivo en iCloud Drive para llevarlo a otro dispositivo.</p><button class="btn sm" data-a="bk">Guardar copia ahora</button></div>`;
-  if(!S.workers.length){h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Empieza en 2 pasos</b></div><div class="step"><span>1</span><div><b>Importa el cuadrante</b><div class="muted">Sube el PDF del mes (o el anual). La app detecta personal y turnos.</div><button class="btn sm" style="margin-top:8px" data-a="pgoimp">Importar cuadrante</button></div></div><div class="step"><span>2</span><div><b>Elige quién eres</b><div class="muted">Así verás tus turnos, horas y nómina.</div></div></div></div>`;return h+`</div>`;}
-  if(m){const up=upcoming(m.id,dt,4);h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Mis próximos turnos</b></div>`+(up.length?up.map(u=>`<div class="wl">${pill(u.s.code)}<span>${fmtD(u.start)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join(''):'<p class="muted">Sin turnos próximos.</p>')+`</div>`;
-    const hh=monthHours(cells(dt.getFullYear(),dt.getMonth()+1,m.id),dt.getFullYear(),dt.getMonth()+1,S.shifts,S.config);h+=`<div class="card"><div class="ct">${uiIcon('clock')}<b>${MES[dt.getMonth()]}: mis horas</b></div><div class="row"><span class="big" style="font-size:26px">${hh.total}h</span><span class="muted">nocturnas ${hh.night}h · festivas ${hh.festive}h</span></div>${(()=>{const c=compFor(dt.getFullYear()),ex=Math.max(0,hh.total-c);return `<div class="muted" style="margin-top:6px">Cómputo ${String(c).replace('.',',')} h · ${ex>0?`<b style="color:#d97706">${r1(ex)} h extra</b>`:`te quedan ${r1(Math.max(0,c-hh.total))} h para el cómputo`}</div>`;})()}</div>`;
-  } else h+=`<div class="card"><div class="ct">${uiIcon('person')}<b>¿Quién eres?</b></div><p class="muted" style="margin:0 0 8px">Elígete para ver tus turnos, horas y nómina.</p><select data-a="me"><option value="">Elige tu nombre…</option>${workers(true).map(w=>`<option value="${w.id}">${esc(wname(w))}</option>`).join('')}</select></div>`;
-  const dayList=workers().map(w=>({w,c:codeOn(w.id,td)})).filter(x=>x.c);
-  if(dayList.length)h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Turnos de hoy</b></div>`+dayList.map(x=>`<div class="wl"><span class="dot" style="background:${x.w.color}"></span>${esc(wname(x.w))}<span class="sp"></span>${pill(x.c)}</div>`).join('')+`</div>`;
-  if(m){const nc=payCalc(dt.getFullYear(),dt.getMonth()+1);if(nc.R)h+=`<div class="card pay-link" data-a="gonomina"><div class="row">${uiIcon('pay')}<b class="sp">Nómina de ${PMES[dt.getMonth()]}</b><span class="muted">Ver ›</span></div><div class="big" style="font-size:26px">${PV.hide?'•••• €':eur(nc.R.liq)}</div><div class="muted">Líquido estimado · IRPF ${nc.R.tipo.toString().replace('.',',')} %</div></div>`;}
+  if(m){
+    h+=forecastCard(m.id,td);
+    const later=upcoming(m.id,dt,4,366).slice(1);
+    if(later.length)h+=`<details class="card future"><summary>Turnos después de mi próxima entrada</summary>
+      ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
+  }
+  if(!S.workers.length){
+    h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Primeros pasos</b></div>
+      <p>En <b>Cuadrante → Archivos</b>, importa tu PDF. Si prefieres empezar a mano, añade los vigilantes en <b>Equipo</b>.</p>
+      <p>Después elige tu nombre en <b>Más → Mi perfil</b>.</p></div>`;
+  }else if(!m){
+    h+='<div class="card">Selecciona tu nombre en <b>Más → Mi perfil</b> para ver tu próxima entrada y tus descansos.</div>';
+  }
   const overdue=S.tasks.filter(late).length;
   if(overdue)h+='<button class="btn sec sv-alert" data-a="overdue">'+uiIcon('warning')+' Vencidas · '+overdue+' — Ver en Servicio</button>';
-  const pend=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).slice(0,4);
-  h+=`<div class="card"><div class="ct">${uiIcon('check')}<b>Tareas pendientes</b></div>`+(pend.length?pend.map(t=>`<div class="wl"><span class="priority-marker" aria-label="Prioridad ${esc(t.pri)}" data-priority="${esc(t.pri)}"></span> ${esc(t.title)}<span class="sp"></span><span class="muted">${late(t)?'Vencida':esc((t.due||'').replace('T',' '))}</span></div>`).join(''):'<p class="muted">Nada pendiente.</p>')+`</div>`;
+  if(S.workers.length&&(!S.lastBackup||Date.now()-S.lastBackup>14*864e5)){
+    h+='<div class="card muted">Copia de seguridad pendiente. Guárdala en <b>Más → Copias y seguridad</b>.</div>';
+  }
   return h+'</div>';
 }
 const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
@@ -462,7 +467,7 @@ function planningSheet(){
     ['swap','relay','Cambio de turno','Intercambio, cambio cruzado o sustitución'],
     ['review','clock','Revisar el mes','Cobertura y descansos del equipo'],
     ['whatsapp','message','Preparar WhatsApp','Cambios de turno, aviso de cuadrante o texto libre'],
-    ['hist','backup','Versiones anteriores','Consultar o recuperar un cuadrante']
+
   ];
   sheet(`<h2>Planificación</h2><p class="muted">${MES[month-1]} ${year} · Equipo completo</p>
     <div class="plan-menu">${items.map(([action,icon,title,detail])=>`
@@ -581,9 +586,9 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=workers();if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button>')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
-  <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Más opciones">⋯</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
-  if(!ws.length)return h+`<div class="card muted">No hay personal. Importa un cuadrante en Más o añade vigilantes en Equipo.</div>`;
+  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button><button class="btn sec sm" data-a="files">Archivos</button>')+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Opciones de vista">Vista</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
+  if(!ws.length)return h+`<div class="card muted">No hay personal. Importa un PDF en Archivos o añade vigilantes en Equipo.</div>`;
   if(mode==='mes')h+=monthPicker();
   if(mode==='año'){
     const w=V.f!=='all'?ws[0]:(me()||ws[0]);
@@ -624,6 +629,9 @@ function mesHTML(){
     return {w,h:hh.total,ex:Math.max(0,hh.total-comp),nh:hh.night,noches,fh:hh.festive,fds};}).filter(r=>r.h>0&&!/^por determinar/i.test(r.w.name)).sort((a,b)=>b.ex-a.ex||b.h-a.h);
   let h=`<h2>Horas extra y reparto · ${MES[m-1]} ${y}</h2>`;
   if(!rows.length)return h+`<div class="card muted">Sin turnos cargados en este mes.</div>`;
+  const own=rows.find(r=>r.w.id===S.me);
+  if(own)h+=`<div class="card"><strong>Mi cómputo · ${n1(own.h)} de ${n1(comp)} h</strong>
+    <div class="muted">${own.ex?n1(own.ex)+' h extra':n1(comp-own.h)+' h para el cómputo'}</div></div>`;
   const tot=rows.reduce((s,r)=>s+r.ex,0),avgN=rows.reduce((s,r)=>s+r.noches,0)/rows.length,avgF=rows.reduce((s,r)=>s+r.fds,0)/rows.length;
   h+=`<div class="card"><div class="muted">Cómputo mensual: ${String(comp).replace('.',',')} h. Lo que pasa de ahí son horas extra.</div><div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px;min-width:100%"><tr class="muted"><td></td><td>Horas</td><td>Extra</td><td>Noches</td><td>FdS</td><td>Fest. h</td></tr>`
    +rows.map(r=>`<tr style="border-top:1px solid var(--ln)"><td style="padding:6px 6px 6px 0"><span class="dot" style="background:${r.w.color}"></span> ${esc(sname(r.w))}</td><td>${n1(r.h)}</td><td><b style="color:${r.ex>0?'#d97706':'inherit'}">${r.ex>0?'+'+n1(r.ex):'0'}</b></td><td>${r.noches}${r.noches-avgN>=2?' ▲':r.noches-avgN<=-2?' ▼':''}</td><td>${r.fds}${r.fds-avgF>=2?' ▲':r.fds-avgF<=-2?' ▼':''}</td><td>${n1(r.fh)}</td></tr>`).join('')
@@ -649,8 +657,8 @@ function statsHTML(){
 }
 function vPersonal(){
   const ws=workers(true);
-  const title=sectionHeader('Equipo','<button class="btn" data-a="wedit" data-w="">+ Añadir vigilante</button><button class="btn sec" data-a="gonomina">Mi nómina</button>');
-  const seg=`<div class="seg segmented">${[['eq','Equipo'],['mes','Mes'],['ano','Año']].map(([key,label])=>
+  const title=sectionHeader('Equipo',V.pt==='eq'?'<button class="btn" data-a="wedit" data-w="">+ Añadir vigilante</button>':'<strong>Estadísticas</strong>');
+  const seg=`<div class="seg segmented">${[['eq','Fichas'],['mes','Mes'],['ano','Año']].map(([key,label])=>
     `<button class="btn ${V.pt===key?'':'sec'} sm" aria-pressed="${V.pt===key}" data-a="ptab" data-v="${key}">${label}</button>`).join('')}</div>`;
   if(V.pt==='mes')return title+seg+`<div class="card row"><button class="btn sec sm" aria-label="Mes anterior" data-a="pmes" data-d="-1">‹</button><b class="sp period-label">${MES[V.m-1]} ${V.y}</b><button class="btn sec sm" aria-label="Mes siguiente" data-a="pmes" data-d="1">›</button></div>`+compareTeam(V.y,V.m)+mesHTML();
   if(V.pt==='ano')return title+seg+statsHTML();
@@ -674,50 +682,75 @@ function shiftCategories(){
       `<button class="shift-item" data-a="sedit" data-c="${esc(s.code)}"><span class="dot" style="background:${esc(s.color)}"></span><strong>${esc(s.code)}</strong><span>${esc(s.name)}</span>${kind==='work'&&s.start&&s.end?`<small>${esc(s.start)}–${esc(s.end)}</small>`:''}</button>`).join('')}</div></div>`:'';
   }).join('');
 }
+function vArchivos(){
+  return sectionHeader('Archivos','<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button>')+`
+  <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">Elige un PDF con texto. Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
+  <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
+  <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
+  <button class="card file-history" data-a="hist">${uiIcon('backup')}<span>Versiones anteriores · ${S.history.length}<small>Recuperar turnos y fichas anteriores a un cambio</small></span>›</button>
+  <div class="card"><div class="ct">${uiIcon('folder')}<b>PDF originales</b></div><div id="filelist"></div></div>
+  <div class="card"><div class="ct">${uiIcon('calendar')}<b>Meses en el cuadrante</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>`;
+}
 function vAjustes(){
-  return sectionHeader('Más','<button class="btn" data-a="gonomina">Mi nómina</button>')+`
-  <div class="card"><label>Apariencia<select data-a="appearance">${[['auto','Sistema'],['light','Claro'],['dark','Oscuro']].map(([value,label])=>`<option value="${value}" ${(S.appearance||'auto')===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
-  <nav class="settings-index" aria-label="Secciones de ajustes">${[['datos','Cuadrantes y archivos'],['perfil','Perfil y turnos'],['exportar','Exportar y avisos'],['copias','Copias y seguridad']].map(([id,label])=>
-    `<button class="filter-chip" data-a="settingjump" data-id="${id}">${label} <span aria-hidden="true">↓</span></button>`).join('')}</nav>
-  <h2 id="settings-datos" class="settings-heading" tabindex="-1">Cuadrantes y archivos</h2>
-  ${S.history.some(h=>h.desc.startsWith('Antes de importar '))?`<div class="card"><b>¿Se duplicaron las fichas?</b><p class="muted">Recupera el equipo y los turnos anteriores a la importación errónea. Después vuelve a importar el PDF desde Cuadrantes guardados.</p><button class="btn sec sm" data-a="hist">Ver versiones anteriores</button></div>`:''}
-  <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
-  <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">PDF con texto (como el de AS PONTES 2027). Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
-  <div class="card"><div class="ct">${uiIcon('calendar')}<b>Cuadrantes cargados</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>
-  <div class="card"><div class="ct">${uiIcon('folder')}<b>Cuadrantes guardados</b></div><div id="filelist"></div></div>
-  <h2 id="settings-perfil" class="settings-heading" tabindex="-1">Perfil y turnos</h2>
+  const group=(id,icon,label,detail,content)=>`
+    <details class="settings-group" data-group="${id}" ${V.settings===id?'open':''}>
+      <summary>${uiIcon(icon)}<span>${label}<small>${detail}</small></span></summary>
+      ${content}
+    </details>`;
+  return sectionHeader('Más')+`
+  <button class="card file-history" data-a="gonomina">${uiIcon('pay')}<span>Mi nómina<small>Importes, variables y configuración salarial</small></span>›</button>
+  ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
+  <div class="card"><label>Apariencia<select data-a="appearance">${[['auto','Sistema'],['light','Claro'],['dark','Oscuro']].map(([value,label])=>`<option value="${value}" ${(S.appearance||'auto')===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
+  `)}
+  ${group('turnos','shifts','Turnos y cómputo','Horarios, festivos y cobertura mínima',`
   <div class="card"><div class="ct">${uiIcon('clock')}<b>Cómputo de horas</b></div><p class="muted" style="margin:4px 0">Nocturnidad fija: 22:00–06:00.</p><label>Mínimo de personas por hora (cobertura; 0 = no avisar)</label><input type="number" min="0" max="9" data-a="minst" value="${S.config.minStaff??1}">
   <label><input type="checkbox" data-a="we" ${S.config.weekendIsFestive?'checked':''}> Sábados y domingos cuentan como festivos</label>
   <label style="display:block;margin-top:10px">Festivos (AAAA-MM-DD, separados por comas)</label><textarea data-a="hol" rows="3">${esc(S.config.holidays.join(', '))}</textarea>
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
   <div class="card"><div class="ct">${uiIcon('shifts')}<b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
-  <h2 id="settings-exportar" class="settings-heading" tabindex="-1">Exportar y avisos</h2>
-  <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
-  <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
+  `)}
+  ${group('avisos','bell','Calendario de Apple','Exportar turnos, avisos y widget',`
   <div class="card"><div class="ct">${uiIcon('bell')}<b>Avisos en el Calendario de Apple</b></div><p class="muted">Exporta tus turnos y avisos en formato .ics. Impórtalos en un calendario dedicado a los turnos y añade el widget Calendario del iPhone.</p>
   <label>Quién (por defecto, tú)</label><select data-a="calendarWorker"><option value="">Yo</option>${workers().map(w=>`<option value="${w.id}" ${V.calendarWorker===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <div class="row"><div class="sp"><label>Primer aviso</label><select data-a="al1">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm1===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="sp"><label>Segundo aviso</label><select data-a="al2">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm2===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
   <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button><details class="widget-help"><summary>Configurar el widget del iPhone</summary><p class="muted">Importa el archivo en Calendario. Mantén pulsada la pantalla de inicio y toca Editar → Añadir widget → Calendario. Elige la vista de próximos eventos.</p></details>
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
-  <h2 id="settings-copias" class="settings-heading" tabindex="-1">Copias y seguridad</h2>
-  <div class="card"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDF, teléfonos y nóminas. Guarda el archivo en iCloud Drive y pulsa Restaurar en el otro dispositivo. La restauración sustituye los datos de destino.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="snapshots">Copias automáticas</button><button class="btn sec sm" data-a="hist">Versiones (${S.history.length})</button></div></div>
+  `)}
+  ${group('copias','lock','Copias y seguridad','Guardar, restaurar y proteger los datos',`
+  <div class="card"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDF, teléfonos y nóminas. Guarda el archivo en iCloud Drive y pulsa Restaurar en el otro dispositivo. La restauración sustituye los datos de destino.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="snapshots">Copias automáticas</button></div></div>
+  <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <div class="card"><div class="ct">${uiIcon('lock')}<b>Seguridad</b></div><div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="pin">${S.pinHash?'Cambiar / quitar código':'Poner código de acceso'}</button></div><p class="muted">Es un código local. Face ID no está disponible en una web app instalada de esta forma.</p></div>
   <div class="card"><div class="ct">${uiIcon('warning')}<b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
-  <p class="muted">Datos solo en este iPhone (Safari). Haz copias de seguridad con regularidad.</p>`;
+  `)}`;
 }
+document.addEventListener('toggle',event=>{
+  const group=event.target;
+  if(!group.isConnected||!group.matches?.('.settings-group'))return;
+  if(group.open){
+    V.settings=group.dataset.group;
+    document.querySelectorAll('.settings-group[open]').forEach(other=>{if(other!==group)other.open=false;});
+    group.querySelector('summary').scrollIntoView({block:'nearest'});
+  }else if(V.settings===group.dataset.group)V.settings=null;
+},true);
 
 // ---------- acciones ----------
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-t]:not(input),[data-a]');
-  if(t&&t.dataset.x){if(t.dataset.a==='pdf'||t.dataset.a==='xls')V.xw=V.f;if(t.dataset.a!=='pdf'&&t.dataset.a!=='xls')closeSheet();}
+
   if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
   if(a==='overdue'){tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
-  else if(a==='settingjump'){const heading=$('#settings-'+t.dataset.id);heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});}
+  else if(a==='files'||a==='backgrid'){
+    if(a==='files'){
+      [V.y,V.m]=planningMonth().split('-').map(Number);
+      V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
+    }
+    tab=a==='files'?'archivos':'cuadrante';render();$('#content-scroll').scrollTop=0;
+  }
   else if(a==='snapshots')showSnapshots();
   else if(a==='pickday'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='showdate'){
@@ -731,8 +764,8 @@ document.addEventListener('click',e=>{
   else if(a==='planning')planningSheet();
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
-  else if(a==='qmenu'){sheet(`<h2>Opciones del cuadrante</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><div style="height:10px"></div><button class="btn sec" style="width:100%;margin-bottom:8px" data-x="1" data-a="swap">↔ Cambio de turno entre compañeros</button><div class="row"><button class="btn sec sm sp" data-x="1" data-a="pdf">PDF del mes</button><button class="btn sec sm sp" data-x="1" data-a="xls">Excel del año</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pgoimp'){tab='ajustes';render();$('#pdf')?.scrollIntoView({block:'center'});} else if(a==='pback'){tab='inicio';render();} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
+  else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
+  else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){tab='ajustes';render();$('#content-scroll').scrollTop=0;} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){PV.m+=+t.dataset.d;if(PV.m>12){PV.m=1;PV.y++;}if(PV.m<1){PV.m=12;PV.y--;}render();}
   else if(a==='gonomina'){const n=new Date();PV.y=n.getFullYear();PV.m=n.getMonth()+1;tab='nomina';render();$('#content-scroll').scrollTo(0,0);}
@@ -753,8 +786,8 @@ document.addEventListener('click',e=>{
   else if(['fopen','fshare','freimp','fdel'].includes(a))idbGet('files',t.dataset.id).then(f=>{if(!f)return;
     if(a==='fshare')shareFile(f.blob,f.name);
     else if(a==='fopen'){const l=document.createElement('a');l.href=URL.createObjectURL(f.blob);l.target='_blank';l.rel='noopener';l.click();}
-    else if(a==='freimp'){tab='ajustes';importPDF(new File([f.blob],f.name,{type:f.type}));}
-    else if(confirm('¿Eliminar este PDF guardado? Los turnos ya cargados se quitan aparte, en «Cuadrantes cargados».'))idbDel('files',f.id).then(loadFiles);});
+    else if(a==='freimp'){tab='archivos';importPDF(new File([f.blob],f.name,{type:f.type}));}
+    else if(confirm('¿Eliminar este PDF guardado? Los turnos ya cargados se quitan aparte, en «Meses en el cuadrante».'))idbDel('files',f.id).then(loadFiles);});
   else if(a==='mdel'||a==='mdelall'){const ks=a==='mdel'?[t.dataset.k]:Object.keys(S.plan);const txt=a==='mdel'?(()=>{const [y,m]=ks[0].split('-').map(Number);return `${MES[m-1]} ${y}`;})():'todos los meses';if(confirm(`¿Quitar el cuadrante de ${txt}? Se borrarán sus turnos.`)){S.history.unshift({ts:Date.now(),desc:`Antes de quitar ${txt}`,plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);ks.forEach(k=>{delete S.plan[k];});save();render();}}
   else if(a==='hist')showHistory(); else if(a==='pin')setPin();
   else if(a==='wipe'){if(confirm('¿Borrar TODOS los datos de este dispositivo?')&&confirm('Esta acción no se puede deshacer. ¿Seguro?')){localStorage.removeItem(KEY);idbDel('kv','state');idbDel('kv',snapshotKey);idbAll('files').then(a=>(a||[]).forEach(f=>idbDel('files',f.id)));S=fresh();render();}}
@@ -936,7 +969,7 @@ function previewImport(res,fname,file,reviewed=false){
   <p>${okTot===rows?'✓':'⚠'} Horas calculadas coinciden con las del PDF en <b>${okTot} de ${rows}</b> filas.${okTot<rows?' <span class="muted">(se comparan total y nocturnas con el criterio de la empresa, 22:00–07:00)</span>':''}</p>
   <p>${dudosas?`<span class="warn">⚠ ${dudosas} casillas dudosas</span>`:'✓ 0 casillas dudosas'}</p>
   ${newNames.size?`<p>Se crearán ${newNames.size} perfiles: ${[...newNames].map(n=>esc(tcase(n))).join(', ')}</p>`:''}
-  ${unknown.size?`<p class="warn">Códigos nuevos: ${[...unknown].map(esc).join(', ')}. Se crearán como «ausencia» gris; edítalos en Más.</p>`:''}
+  ${unknown.size?`<p class="warn">Códigos nuevos: ${[...unknown].map(esc).join(', ')}. Se crearán como «ausencia» gris; edítalos en Más → Turnos y cómputo.</p>`:''}
   <details><summary>Ver cuadrante leído por mes</summary>
   ${res.months.map(m=>`<details><summary>${MES[m.month-1]} ${m.year} · ${m.workers.length} filas</summary>
   ${(m.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join('')}
@@ -962,7 +995,7 @@ function applyImport(){
     w.cells.forEach((c,i)=>{if(i<daysInMonth(m.year,m.month)&&c&&!skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`))setCell(m.year,m.month,ex.id,i+1,c);});
   }
   recordEdits(changes.filter(c=>c.on).map(c=>({wid:c.wid,date:iso(c.y,c.m,c.d),from:c.from,to:c.to})));
-  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=todayStr();save();closeSheet();tab='cuadrante';render();
+  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.f='all';save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;autoMe();save();closeSheet();render();}});}
@@ -1060,7 +1093,7 @@ function exportPDF(){
 const SWAPS={has:k=>swapSet().has(k)};
 function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
 function exportICS(){
-  const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero «¿Quién soy yo?» en Más (o un vigilante en «Quién»).');return;}
+  const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero tu nombre en Más → Mi perfil (o un vigilante en «Quién»).');return;}
   const f=min=>{const d=new Date(min*60000);return `${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`;};
   const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',seq=Math.floor(Date.now()/1000),al=[...new Set([S.alarm1,S.alarm2].filter(x=>x>0))];
   const alarm=(min,txt)=>['BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(txt)}`,`TRIGGER:${min>0?'-':''}PT${min}M`,'END:VALARM'];
@@ -1111,12 +1144,12 @@ function vNomina(){
   <div class="row" style="margin-top:6px"><button class="btn sec sm" data-a="pm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px">${PMES[m-1]} ${y}</b><button class="btn sec sm" data-a="pm" data-d="1">›</button></div></div>`;
   h+=`<div class="seg" style="margin:0 0 10px"><button class="btn ${P.venc?'sec':''} sm" style="flex:1" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" style="flex:1" data-a="pvenc" data-v="1">Mes vencido</button></div>`;
   const C=payCalc(y,m);
-  if(C.noMe)return h+`<div class="card">Elige «¿Quién soy yo?» en Más para calcular tu nómina a partir de tu cuadrante.</div>`;
+  if(C.noMe)return h+`<div class="card">Elige tu nombre en Más → Mi perfil para calcular tu nómina a partir de tu cuadrante.</div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
   const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0;
   h+=`<div class="card" style="background:var(--navy-panel);color:#fff"><div style="opacity:.85;font-size:14px">Líquido a percibir${noData?' (sin turnos en el cuadrante)':''}</div><div class="big" style="font-size:38px">${mny(R.liq)}</div><div style="opacity:.9;font-size:14px">Bruto ${mny(R.dev)} · Seg. Social ${mny(R.ssTot)} · IRPF ${R.tipo.toString().replace('.',',')} % ${mny(R.irpf)}</div></div>`;
   h+=payReview(y,m,R);
-  if(noData)h+=`<div class="card warn"><b>Faltan datos de ${PMES[wm-1]} ${wy}</b><p style="margin:4px 0 8px">${P.venc?`Esta nómina cobra las horas variables de ${PMES[wm-1]}, y no hay turnos tuyos en ese mes. El importe mostrado es solo el sueldo fijo y queda por debajo de lo real.`:`No hay turnos tuyos en ${PMES[wm-1]} ${wy}: solo se calcula el sueldo fijo.`}</p><button class="btn sm" data-a="pgoimp">Importar cuadrante</button></div>`;
+  if(noData)h+=`<div class="card warn"><b>Faltan datos de ${PMES[wm-1]} ${wy}</b><p style="margin:4px 0 8px">${P.venc?`Esta nómina cobra las horas variables de ${PMES[wm-1]}, y no hay turnos tuyos en ese mes. El importe mostrado es solo el sueldo fijo y queda por debajo de lo real.`:`No hay turnos tuyos en ${PMES[wm-1]} ${wy}: solo se calcula el sueldo fijo.`}</p>Importa el PDF en <b>Cuadrante → Archivos</b>.</div>`;
   h+=`<div class="card"><b>Horas de ${PMES[wm-1]} ${wy} (según tu cuadrante)</b>${P.venc?`<div class="muted" style="margin:2px 0 6px">Se cobran en la nómina de ${PMES[m-1]}</div>`:''}<div class="wl"><span>Horas totales</span><span class="sp"></span><b>${r1(hTot)} h</b></div>
   <div class="wl"><span>Ordinarias / extra</span><span class="sp"></span><span>${R.ordH} h / <b>${R.otH} h</b></span></div>
   <div class="wl"><span>Nocturnas (${P.nightStart}–${P.nightEnd})</span><span class="sp"></span><span>${r1(i.night)} h</span></div>
