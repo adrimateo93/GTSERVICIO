@@ -580,3 +580,21 @@ main { padding-bottom: 20px; }
 .settings-group[open] {border-color:var(--focus)}
 .home-layout > .future {grid-column:1/-1}
 .future summary {font-weight:600}
+
+.salary-pickers { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:10px; }
+.salary-pickers label {min-width:0;margin:0;color:var(--mu);font-size:13px;font-weight:600}
+.salary-pickers select {display:block;margin:6px 0 0;padding:10px 5px;min-height:44px;font-size:16px;font-weight:600}
+.salary-pickers [data-a=payyear] {color:var(--focus);background:var(--selection)}
+.salary-nav,.salary-source {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px}
+.salary-nav {margin:12px 0}
+.salary-nav [data-a=pm] {font-size:22px;line-height:1;min-width:40px}
+.salary-nav button:disabled {opacity:.35}
+.salary-source {margin:0 0 12px;color:var(--mu)}
+.salary-source .seg {margin:0}
+.salary-table summary {font-weight:600}
+.salary-table table {font-size:13px;width:100%;border-collapse:collapse}
+.salary-table :is(td,th) {padding:8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--ln)}
+.salary-table th:first-child {text-align:left;white-space:normal;min-width:105px;position:sticky;left:0;background:var(--card)}
+.salary-table .selected-year {background:var(--selection);color:var(--focus);font-weight:600}
+.salary-table a {color:var(--focus)}
+@media(max-width:355px){.salary-pickers{grid-template-columns:1fr}}

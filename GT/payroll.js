@@ -1,6 +1,22 @@
 // Núcleo de cálculo de nómina. Tablas y fórmulas tomadas de la "Calculadora de nómina del vigilante" del usuario
 // (Convenio estatal de seguridad privada 2026-2030). Sin DOM: funciona en navegador y Node.
 export const YEARS=[2026,2027,2028,2029,2030];
+// BOE-A-2026-8569, tablas anuales. El 3 % de 2026 ya está incluido en la primera columna.
+export const INC=Object.freeze({2026:3,2027:3.5,2028:4,2029:4,2030:4.5});
+const FIXED={
+  tcond:{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01]},
+  tran:{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51]},
+  texcond:{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01]},
+  texp:{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51]},
+  expl:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[210.55,217.92,226.64,235.71,246.32],"act":[40.17,41.58,43.24,44.97,47],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.25,116.18,120.82,125.65,131.3]},
+  vig:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[24.08,24.93,25.93,26.97,28.18],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.28,116.21,120.85,125.68,131.34]},
+  guarda:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[201.13,208.17,216.5,225.17,235.31],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[116.19,120.26,125.06,130.06,135.91]},
+  esc:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[177.15,183.36,190.69,198.32,207.24],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[115.67,119.72,124.51,129.49,135.32]},
+  oper:{"base":[1139.6,1179.49,1226.67,1275.74,1333.15],"agr":[206.34,213.56,222.1,230.98,241.37]},
+  cont:{"base":[1078.17,1115.91,1160.55,1206.97,1261.28],"agr":[290.98,301.16,313.2,325.73,340.39]},
+};
+FIXED.vigarma={...FIXED.vig,peli:[179.90,186.20,193.65,201.40,210.46]};
+const fixed=(cat,id,year)=>FIXED[cat]?.[id]?.[year-2026];
 export const MEI={2026:0.15,2027:0.17,2028:0.18,2029:0.20,2030:0.20};
 export const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const PAGAS={2:'marzo',6:'julio',11:'Navidad'};
@@ -25,7 +41,7 @@ export function defaultsS(){return {year:2026,cat:'vig',month:10,contrato:'ind',
   hNoct:0,hFin:0,hArma:0,hRad:0,hAer:0,hRadA:0,hFil:0,hTot:0,hForm:0,otNoct:false,otFin:false,otArma:false,
   d1:0,d2:0,d3:0,d4:0,d5:0,d6:0,dietIrpf:false,
   irpfMode:'fix',irpfFix:15,retExtra:0,sit:'3',desc:0,desc3:0,asc:0,edad:0,disc:0,pensComp:0,movil:false,
-  ssCC:4.70,ssFP:0.10,baseMax:5101.20,ipc:0,inc:{2027:3.5,2028:4,2029:4,2030:4.5},otros:[]};}
+  ssCC:4.70,ssFP:0.10,baseMax:5101.20,ipc:0,inc:INC,otros:[]};}
 let S=defaultsS(), concepts=[];
 function scaleVal(v,year){let x=v;for(let y=2027;y<=year;y++) x=r2(x*(1+(S.inc[y]||0)/100));if(year>=2027&&S.ipc>0) x=r2(x*(1+S.ipc/100));return x;}
 function buildConcepts(){
@@ -53,7 +69,9 @@ function antigDef(year,baseVal){
   return r2(a);
 }
 function conceptDefault(c,year){
-  if(c.id==='antig'){const b=concepts.find(x=>x.id==='base');return antigDef(year,scaleVal(b.def,year));}
+  if(c.id==='antig'){const b=concepts.find(x=>x.id==='base');return antigDef(year,conceptDefault(b,year));}
+  const published=fixed(S.cat,c.id,year);
+  if(published!=null)return year>=2027&&S.ipc>0?r2(published*(1+S.ipc/100)):published;
   return scaleVal(c.def,year);
 }
 function escala(x){
@@ -83,7 +101,7 @@ function calc(year,useOv,ord){
   const cat=CATS[S.cat], f=Math.min(100,Math.max(1,S.jornada||100))/100, sc=v=>scaleVal(v,year);
   const lines=[]; let pagaAmt=0,pagaSS=0,pagaIrpf=0,hourBase=0,anexo=0;
   const add=(label,amt,ss,irpf,extra)=>{ if(amt>0) lines.push(Object.assign({label,amt:r2(amt),ssAmt:ss?r2(amt):0,irpfAmt:irpf?r2(amt):0},extra||{})); };
-  for(const it of cat.items) anexo+=sc(it[2]);
+  for(const [id,,def] of cat.items) anexo+=conceptDefault({id,def},year);
   let baseFull=0;
   for(const c of concepts){
     const a0=(useOv&&c.ov!=null)?c.ov:conceptDefault(c,year);
@@ -91,7 +109,7 @@ function calc(year,useOv,ord){
     if(!c.on) continue;
     const amt=r2(a0*f);
     add(c.label,amt,c.ss,c.irpf,{id:c.id});
-    if(c.inPaga){ pagaAmt+=amt; if(c.ss)pagaSS+=amt; if(c.irpf)pagaIrpf+=amt; hourBase+=(c.id==='peli'&&cat.hourPeli)?sc(cat.hourPeli):a0; }
+    if(c.inPaga){ pagaAmt+=amt; if(c.ss)pagaSS+=amt; if(c.irpf)pagaIrpf+=amt; hourBase+=(c.id==='peli'&&cat.hourPeli)?fixed("vig","peli",year):a0; }
   }
   const hourRate=r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
@@ -168,8 +186,13 @@ export function payroll(P,year,month,inp){
   return Object.assign(calc(year,true,false),{ordH:r2(S.computo*f),antig:antigCounts(year)});
 }
 
-export const INC={2027:3.5,2028:4,2029:4,2030:4.5};
+
 export function tablaConvenio(catId){
-  const c=CATS[catId];const rows=[...c.items.map(([,l,v])=>[l,v]),['Trienio',c.tri],['Quinquenio',c.quin],['Hora nocturna (plus)',c.noct]];
-  return rows.map(([l,v])=>{const o=[v];let x=v;for(let y=2027;y<=2030;y++){x=r2(x*(1+INC[y]/100));o.push(x);}return [l,o];});
+  const c=CATS[catId];
+  const rows=c.items.map(([id,label])=>[label,YEARS.map(y=>fixed(catId,id,y))]);
+  for(const [label,start] of [['Trienio',c.tri],['Quinquenio',c.quin],['Hora nocturna (plus)',c.noct]]){
+    let x=start;
+    rows.push([label,YEARS.map(y=>y===2026?x:(x=r2(x*(1+INC[y]/100))))]);
+  }
+  return rows;
 }

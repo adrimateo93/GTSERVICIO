@@ -1,7 +1,7 @@
 import {servicePanel,late} from './service.js?v=27';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey} from './importer.js?v=22';
-import {payroll,CATS as PCATS,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js';
+import {payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=30';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,computo:'auto',venc:true,ingreso:'2024-06-01',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'inicio',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -758,7 +758,7 @@ document.addEventListener('click',e=>{
     [V.y,V.m]=V.date.split('-').map(Number);
     V.f='all';V.mode='dia';tab='cuadrante';render();$('#content-scroll').scrollTo(0,0);
   }
-  else if(a==='paymonth'){[PV.y,PV.m]=t.dataset.date.split('-').map(Number);render();$('#content-scroll').scrollTo(0,0);}
+  else if(a==='paymonth'){payPeriod(...t.dataset.date.split('-').map(Number));}
   else if(a==='clearf'){V.f='all';render();}
   else if(a==='substitute')substituteSheet(t.dataset.date,t.dataset.w);
   else if(a==='planning')planningSheet();
@@ -767,8 +767,8 @@ document.addEventListener('click',e=>{
   else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
   else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){tab='ajustes';render();$('#content-scroll').scrollTop=0;} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
-  else if(a==='pm'){PV.m+=+t.dataset.d;if(PV.m>12){PV.m=1;PV.y++;}if(PV.m<1){PV.m=12;PV.y--;}render();}
-  else if(a==='gonomina'){const n=new Date();PV.y=n.getFullYear();PV.m=n.getMonth()+1;tab='nomina';render();$('#content-scroll').scrollTo(0,0);}
+  else if(a==='pm'){const d=new Date(PV.y,PV.m-1+Number(t.dataset.d),1);payPeriod(d.getFullYear(),d.getMonth()+1);}
+  else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
   else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render();}
   else if(a==='mode'){V.mode=t.dataset.m;if(V.mode==='mes'&&V.date){[V.y,V.m]=V.date.split('-').map(Number);}render();}
   else if(a==='ptab'){if(V.pt==='ano')V.y=V.sy;V.pt=t.dataset.v;if(V.pt==='ano')V.sy=V.y;render();} else if(a==='pmes'){let mm=V.m+(+t.dataset.d),yy=V.y;if(mm<1){mm=12;yy--;}if(mm>12){mm=1;yy++;}V.m=mm;V.y=yy;render();} else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
@@ -794,6 +794,8 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target,a=t.dataset.a;
+  if(a==='payyear')return payPeriod(Number(t.value),PV.m);
+  if(a==='payperiod')return payPeriod(PV.y,Number(t.value));
   if(a==='receipt'){
     if(!me()||!t.reportValidity())return;
     S.receipts??={};
@@ -1112,7 +1114,20 @@ function exportICS(){
 
 
 // ---------- nómina ----------
-const PV={y:new Date().getFullYear(),m:new Date().getMonth()+1,hide:false};
+const PV={y:null,m:null,hide:false,auto:true};
+const raiseLabel=y=>'+'+INC[y].toLocaleString('es-ES')+' %';
+function payPeriod(y,m,auto=false){
+  if(!auto&&(!PYEARS.includes(y)||m<1||m>12))return;
+  Object.assign(PV,{y,m,auto});
+  render();$('#content-scroll').scrollTop=0;
+}
+function currentPay(force=false){
+  const n=new Date(),y=n.getFullYear(),m=n.getMonth()+1;
+  if(force||(tab==='nomina'&&PV.auto&&(y!==PV.y||m!==PV.m)&&
+      !document.activeElement?.matches('input,textarea,select')))payPeriod(y,m,true);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)currentPay();});
+setInterval(()=>{if(!document.hidden)currentPay();},30000);
 const r1=n=>Math.round(n*100)/100;
 const compFor=y=>y>=2027?148.5:162;
 function payInputs(y,m){
@@ -1140,9 +1155,23 @@ function payCalc(y,m){
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
   const {y,m}=PV,P=S.pay;
-  let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="pback">‹ Atrás</button><button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`<div class="qhead period-panel">
-  <div class="row" style="margin-top:6px"><button class="btn sec sm" data-a="pm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px">${PMES[m-1]} ${y}</b><button class="btn sec sm" data-a="pm" data-d="1">›</button></div></div>`;
-  h+=`<div class="seg" style="margin:0 0 10px"><button class="btn ${P.venc?'sec':''} sm" style="flex:1" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" style="flex:1" data-a="pvenc" data-v="1">Mes vencido</button></div>`;
+  let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="pback">‹ Atrás</button><button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
+    <section class="card salary-period">
+      <div class="salary-pickers">
+        <label>Mes de nómina<select data-a="payperiod">${PMES.map((name,i)=>`<option value="${i+1}" ${m===i+1?'selected':''}>${name}</option>`).join('')}</select></label>
+        <label>Año del convenio<select data-a="payyear">
+          ${PYEARS.includes(y)?'':`<option selected disabled>${y} · Sin tabla</option>`}
+          ${PYEARS.map(yr=>`<option value="${yr}" ${yr===y?'selected':''}>${yr} · ${raiseLabel(yr)}</option>`).join('')}
+        </select></label>
+      </div>
+      <div class="salary-nav">
+        <button class="btn sec sm" aria-label="Mes anterior" data-a="pm" data-d="-1" ${!PYEARS.includes(y)||y===2026&&m===1?'disabled':''}>‹</button>
+        ${PV.auto?'<strong>Mes actual · Automático</strong>':'<button class="btn ol sm" data-a="paynow">Volver al mes actual</button>'}
+        <button class="btn sec sm" aria-label="Mes siguiente" data-a="pm" data-d="1" ${!PYEARS.includes(y)||y===2030&&m===12?'disabled':''}>›</button>
+      </div>
+      ${PYEARS.includes(y)?`<div class="muted">Subida de convenio respecto a ${y-1}, ya incluida en la estimación.</div>`:''}
+    </section>`;
+  h+=`<div class="salary-source"><span>Horas y pluses de</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1">Mes anterior</button></div></div>`;
   const C=payCalc(y,m);
   if(C.noMe)return h+`<div class="card">Elige tu nombre en Más → Mi perfil para calcular tu nómina a partir de tu cuadrante.</div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
@@ -1167,7 +1196,13 @@ function vNomina(){
   let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
     return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
   h+=`<div class="card"><b>Resumen ${y}</b><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Solo suma los meses con cuadrante cargado (${n} de 12).</p></div>`;
-  {const tb=tablaConvenio(P.cat);h+=`<details class="card"><summary><b style="display:inline">Tablas del convenio 2026-2030</b></summary><p class="muted">Subidas en todos los conceptos: 3 % (2026), 3,5 % (2027), 4 % (2028), 4 % (2029) y 4,5 % (2030). Importes mensuales de ${esc(PCATS[P.cat].name)}.</p><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr class="muted"><td></td>${[2026,2027,2028,2029,2030].map(y=>`<td style="text-align:right">${y}</td>`).join('')}</tr>${tb.map(([l,v])=>`<tr style="border-top:1px solid var(--ln)"><td style="padding:5px 4px 5px 0">${esc(l)}</td>${v.map(x=>`<td style="text-align:right;white-space:nowrap">${x.toFixed(2).replace('.',',')}</td>`).join('')}</tr>`).join('')}</table></div><p class="muted">Cómputo: 162 h hasta dic-2026 y 148,5 h desde ene-2027 (las horas por encima son extraordinarias).</p></details>`;}
+  const payTable=tablaConvenio(P.cat);
+  h+=`<details class="card salary-table"><summary>Tablas del convenio 2026–2030</summary>
+    <p class="muted">${esc(PCATS[P.cat].name)} · Importes de referencia a jornada completa.</p>
+    <div style="overflow:auto"><table><thead><tr><th>Concepto</th>
+    ${PYEARS.map(yr=>`<th class="${y===yr?'selected-year':''}">${yr}<br>${raiseLabel(yr)}</th>`).join('')}</tr></thead>
+    <tbody>${payTable.map(([label,values])=>`<tr><th>${esc(label)}</th>${values.map((v,i)=>`<td class="${PYEARS[i]===y?'selected-year':''}">${mny(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="muted">Subidas pactadas en el <a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569" target="_blank" rel="noopener">convenio estatal de seguridad</a>. No se anticipan posibles revisiones por IPC.</p></details>`;
   // configuración
   const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
