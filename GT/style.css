@@ -13,7 +13,7 @@ h1{font-size:26px;margin:4px 0 12px;letter-spacing:-.5px}h2{font-size:18px;margi
 input,select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:10px;font-size:16px;margin:4px 0 10px}
 input[type=checkbox]{width:auto;margin:0}input[type=color]{padding:2px;height:42px}
 label{font-size:13px;color:var(--mu)}
-#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);border-top:1px solid var(--ln);z-index:5}
 #tabs button{flex:1;background:none;border:0;color:var(--mu);padding:8px 0 6px;font-size:11px}
 #tabs button svg{display:block;margin:0 auto 2px}#tabs button.on{color:var(--ac);font-weight:600}#tabs button.on svg{stroke-width:2.2}
 .wl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}.wl:last-child{border:0}
@@ -460,16 +460,24 @@ button { touch-action: manipulation; }
 #sheetbox:has(#wa-text) .sp { min-width:140px; }
 
 #tabs {
+  position: fixed;
   inset: auto 0 0;
+  gap: 0;
   width: 100%;
   margin: 0;
-  padding: 4px max(5px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(5px,env(safe-area-inset-left));
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   justify-content: center;
   background: var(--card);
   border-radius: 0;
   box-shadow: 0 -3px 15px #0b25400a;
 }
-#tabs button { max-width: 165px; }
+#tabs button {
+  max-width: 165px;
+  margin: 0;
+  border-radius: 0;
+  padding-bottom: max(5px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+}
+#tabs button.on { background: var(--navy-panel); color: #fff; }
 main { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
 .equity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .equity-grid > div { display:grid; gap:4px; background:var(--surface-tint); padding:10px; border-radius:12px; font-size:13px; }
