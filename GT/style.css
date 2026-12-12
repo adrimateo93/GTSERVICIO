@@ -473,7 +473,8 @@ button { touch-action: manipulation; }
   gap: 3px;
   min-width: 0;
   min-height: 52px;
-  padding: 6px 0 max(5px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+  padding: 6px 0 clamp(0px, calc(env(safe-area-inset-bottom, 0px) - 18px), 16px);
+  justify-content: flex-end;
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -488,7 +489,7 @@ button { touch-action: manipulation; }
 #tabs > button.on { background: var(--navy-panel); color: #fff; font-weight: 600; }
 #tabs > button.on svg { stroke-width: 2.2; }
 @media (orientation: landscape) and (max-height: 500px) {
-  #tabs > button { flex-direction: row; min-height: 40px; gap: 5px; }
+  #tabs > button { flex-direction: row; justify-content: center; min-height: 40px; gap: 5px; }
   #tabs > button svg { width: 18px; height: 18px; }
 }
 main { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
