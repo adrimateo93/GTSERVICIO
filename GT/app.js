@@ -723,7 +723,7 @@ function vAjustes(){
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-t]:not(input),[data-a]');
   if(t&&t.dataset.x){if(t.dataset.a==='pdf'||t.dataset.a==='xls')V.xw=V.f;if(t.dataset.a!=='pdf'&&t.dataset.a!=='xls')closeSheet();}
-  if(e.target.closest('#tabs button')){tab=e.target.closest('#tabs button').dataset.t;render();window.scrollTo(0,0);return;}
+  if(e.target.closest('#tabs button')){tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
   else if(a==='taskcat'){V.taskCategory=t.dataset.all==='true'?null:t.dataset.cat;render();$('#view .filter-chip[aria-pressed="true"]')?.focus();}
@@ -733,19 +733,19 @@ document.addEventListener('click',e=>{
   else if(a==='showdate'){
     V.date=t.dataset.date;
     [V.y,V.m]=V.date.split('-').map(Number);
-    V.f='all';V.mode='dia';tab='cuadrante';render();window.scrollTo(0,0);
+    V.f='all';V.mode='dia';tab='cuadrante';render();$('#content-scroll').scrollTo(0,0);
   }
-  else if(a==='paymonth'){[PV.y,PV.m]=t.dataset.date.split('-').map(Number);render();window.scrollTo(0,0);}
+  else if(a==='paymonth'){[PV.y,PV.m]=t.dataset.date.split('-').map(Number);render();$('#content-scroll').scrollTo(0,0);}
   else if(a==='clearf'){V.f='all';render();}
   else if(a==='substitute')substituteSheet(t.dataset.date,t.dataset.w);
   else if(a==='planning')planningSheet();
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones del cuadrante</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${workers().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><div style="height:10px"></div><button class="btn sec" style="width:100%;margin-bottom:8px" data-x="1" data-a="swap">↔ Cambio de turno entre compañeros</button><div class="row"><button class="btn sec sm sp" data-x="1" data-a="pdf">PDF del mes</button><button class="btn sec sm sp" data-x="1" data-a="xls">Excel del año</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();window.scrollTo(0,0);} else if(a==='pgoimp'){tab='ajustes';render();$('#pdf')?.scrollIntoView({block:'center'});} else if(a==='pback'){tab='inicio';render();} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
+  else if(a==='bk')backup(); else if(a==='minst'){S.config.minStaff=Math.max(0,+t.value||0);save();} else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pgoimp'){tab='ajustes';render();$('#pdf')?.scrollIntoView({block:'center'});} else if(a==='pback'){tab='inicio';render();} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){PV.m+=+t.dataset.d;if(PV.m>12){PV.m=1;PV.y++;}if(PV.m<1){PV.m=12;PV.y--;}render();}
-  else if(a==='gonomina'){const n=new Date();PV.y=n.getFullYear();PV.m=n.getMonth()+1;tab='nomina';render();window.scrollTo(0,0);}
+  else if(a==='gonomina'){const n=new Date();PV.y=n.getFullYear();PV.m=n.getMonth()+1;tab='nomina';render();$('#content-scroll').scrollTo(0,0);}
   else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render();}
   else if(a==='mode'){V.mode=t.dataset.m;if(V.mode==='mes'&&V.date){[V.y,V.m]=V.date.split('-').map(Number);}render();}
   else if(a==='ptab'){if(V.pt==='ano')V.y=V.sy;V.pt=t.dataset.v;if(V.pt==='ano')V.sy=V.y;render();} else if(a==='pmes'){let mm=V.m+(+t.dataset.d),yy=V.y;if(mm<1){mm=12;yy--;}if(mm>12){mm=1;yy++;}V.m=mm;V.y=yy;render();} else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
@@ -1281,7 +1281,7 @@ setInterval(tick,1000);
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&tab==='inicio'&&$('#sheet').hidden)render();
 });
-setInterval(()=>{checkReminders();if(tab==='inicio'&&$('#sheet').hidden){const y=window.scrollY;render();window.scrollTo(0,y);}},30000);
+setInterval(()=>{checkReminders();if(tab==='inicio'&&$('#sheet').hidden){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 lockInit();render();initPersist();
 export {S,working,nextRelevo};

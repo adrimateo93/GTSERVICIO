@@ -447,10 +447,19 @@ button { touch-action: manipulation; }
 #wa-open:disabled, #wa-copy:disabled { opacity:.5; cursor:default; }
 #sheetbox:has(#wa-text) .sp { min-width:140px; }
 
-/* Una sola fila, con los cinco botones anclados al borde inferior. */
+/* Solo se desplaza el contenido. El menú ocupa su propia fila en todas las vistas. */
+html, body { overflow: hidden; height: 100%; }
+body {
+  height: 100dvh;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+#content-scroll {
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
 #tabs {
-  position: fixed;
-  inset: auto 0 0;
+  grid-row: 2;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: auto;
@@ -468,7 +477,6 @@ button { touch-action: manipulation; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   grid-row: 1;
   gap: 3px;
   min-width: 0;
@@ -492,7 +500,7 @@ button { touch-action: manipulation; }
   #tabs > button { flex-direction: row; justify-content: center; min-height: 40px; gap: 5px; }
   #tabs > button svg { width: 18px; height: 18px; }
 }
-main { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
+main { padding-bottom: 20px; }
 .equity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .equity-grid > div { display:grid; gap:4px; background:var(--surface-tint); padding:10px; border-radius:12px; font-size:13px; }
 .equity-grid strong { font-size:21px; color:var(--focus); }
