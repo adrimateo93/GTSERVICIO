@@ -515,3 +515,45 @@ main { padding-bottom: 20px; }
   .equity-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
 
 }
+
+/* El alto del menú no depende del texto ni del peso de la pestaña activa. */
+body { position: fixed; inset: 0; height: auto; }
+#content-scroll { min-height: 0; min-width: 0; overflow-x: hidden; }
+#tabs { min-width: 0; align-self: end; }
+#tabs > button { white-space: nowrap; line-height: 15px; flex-shrink: 0; }
+#tabs > button svg { flex: none; }
+@media (max-width: 700px) {
+  #view[data-page="tareas"] input, #sheetbox :is(input,textarea,select) { font-size: 16px; max-width: 100%; }
+}
+.sv-types,.sv-stats,.sv-tools,.sv-search { display:grid; gap:8px; margin-bottom:12px; }
+.sv-types,.sv-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sv-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.sv-search { grid-template-columns:minmax(0,1fr) auto; }
+.sv-search input { min-width:0; }
+.sv-stats button,.sv-types button,.sv-tools button,.sv-caption button {
+  background:var(--card); border:1px solid var(--ln); color:var(--tx); font:inherit;
+  font-weight:600; border-radius:14px; cursor:pointer; padding:10px 4px; min-height:44px;
+}
+.sv-types button,.sv-tools button,.sv-alert { display:flex; align-items:center; justify-content:center; gap:7px; }
+.sv-types button { justify-content:flex-start; padding-left:12px; font-size:14px; }
+.sv-types svg,.sv-tools svg { color:var(--focus); width:18px; height:18px; }
+.sv-stats button { font-size:clamp(10px,2.95vw,13px); }
+.sv-stats strong { display:block; font-size:24px; color:var(--focus); font-variant-numeric:tabular-nums; }
+.sv-stats button:first-child strong { color:light-dark(#ae343a,#ff9696); }
+.sv-stats button:last-child strong { color:light-dark(#087354,#66d7b1); }
+.sv-stats [aria-pressed=true],.sv-types [aria-pressed=true] { border-color:var(--focus); background:var(--selection); color:var(--focus); }
+.sv-tools button,.sv-caption button { font-size:13px; color:var(--focus); background:transparent; border:0; padding:4px 0; }
+.sv-tools { margin:-6px 0 8px; }
+.sv-caption,.sv-actions,.sv-sub { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.sv-caption h2 { margin:0; }
+.sv-actions { flex-wrap:wrap; margin-top:14px; }
+.sv-alert { width:100%; margin-bottom:12px; }
+#sv-gallery img { width:100%; display:block; margin:10px auto; max-height:50vh; object-fit:contain; }
+#sv-gallery button,#sv-note,#sv-key,#sv-confirm { margin-bottom:12px; }
+#sv-images[hidden] {display:none;}
+@media(min-width:650px){.sv-types { grid-template-columns:repeat(4,1fr); }}
+#view[data-page="tareas"] .section-actions { width:auto; }
+.sv-search { align-items:center; }
+.sv-search .btn { height:44px; }
+.sv-search input { margin:0; height:44px; }
+.forecast > div:not(.ct) > span:last-child { text-align:right; }

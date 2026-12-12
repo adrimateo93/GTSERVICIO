@@ -1,3 +1,4 @@
+import {servicePanel,late} from './service.js?v=27';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey} from './importer.js?v=22';
 import {payroll,CATS as PCATS,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js';
@@ -12,7 +13,7 @@ const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\
 
 let S=load();S.swaps??=[];S.alarm1??=60;S.alarm2??=0;S.icsTasks??=true;S.zoom??=1;fixPay(S);S.config.nightStart='22:00';S.config.nightEnd='06:00';S.pay.nightStart='22:00';S.pay.nightEnd='06:00';{const sv=S.services.find(s=>s.id===S.service);if(sv&&/^Servicio \d*$/.test(sv.name))sv.name='Indra As Pontes';}
 const autoMe=()=>{if(S.me&&S.workers.some(w=>w.id===S.me))return;const n=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const w=S.workers.find(w=>n(w.name)===n('Adrián Mateo Prieto'));if(w)S.me=w.id;};autoMe();if(!S.config.hol27){S.config.holidays=[...new Set([...(S.config.holidays||[]),...HOL_2027])].sort();S.config.hol27=1;}
-let tab='inicio'; const V={pt:'eq',taskCategory:null,y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
+let tab='inicio'; const V={pt:'eq',y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
 function fixPay(o){o.pay=Object.assign({...PAYDEF},o.pay||{});if(o.pay.compV!==2){o.pay.computo='auto';o.pay.compV=2;}o.payM??={};o.noResp??={};}
 function fresh(){return {v:1,services:[{id:'s1',name:'Indra As Pontes'}],service:'s1',workers:[],shifts:structuredClone(DEFAULT_SHIFTS),config:structuredClone(DEFAULT_CONFIG),plan:{},tasks:[],notes:{},history:[],me:null,pinHash:null,hide:false,cats:[...CATS],pay:{...PAYDEF},payM:{},noResp:{},swaps:[],alarm1:60,alarm2:0,icsTasks:true};}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return Object.assign(fresh(),s);}catch(e){}return fresh();}
@@ -26,7 +27,7 @@ const idbAll=(store)=>tx(store,'readonly',o=>o.getAll());
 const idbDel=(store,key)=>tx(store,'readwrite',o=>o.delete(key));
 function save(){S.savedAt=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(S));STORE.ls=true;}catch(e){STORE.ls=false;}
-  idbPut('kv',S,'state').then(ok=>{STORE.idb=!!ok;if(ok)storeSnapshot();});}
+  idbPut('kv',S,'state').then(ok=>{STORE.idb=!!ok;if(ok)storeSnapshot();else if(!STORE.ls)alert('No se han guardado los cambios. Exporta una copia de seguridad antes de cerrar.');});}
 async function initPersist(){
   try{localStorage.setItem('gs_probe','1');localStorage.removeItem('gs_probe');STORE.ls=true;}catch(e){STORE.ls=false;}
   const d=await idbGet('kv','state');STORE.idb=d!==undefined?true:!!(await dbp());
@@ -72,7 +73,7 @@ const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))ret
 const me=()=>S.workers.find(w=>w.id===S.me);
 
 function sheet(html){$('#sheetbox').scrollTop=0;$('#sheetbox').innerHTML='<button class="sx" data-a="close" aria-label="Cerrar">✕</button>'+html;$('#sheet').hidden=false;}
-function closeSheet(){$('#sheet').hidden=true;}
+function closeSheet(){$('#sheet').hidden=true;if($('#sv-note')||$('#sv-key'))$('#sheetbox').replaceChildren();}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
 
 // ---------- vistas ----------
@@ -138,13 +139,17 @@ function dateShort(date){
   return d+'/'+m+'/'+y;
 }
 function forecast(wid,today){
-  const kind=day=>shiftBy(codeOn(wid,day))?.kind;
+  // Solo para la previsión. Una V sigue siendo una ausencia en el resto de la app.
+  const kind=day=>{
+    const code=codeOn(wid,day);
+    return code==='V'?'off':shiftBy(code)?.kind;
+  };
   const current=kind(today);
   let streak=0;
   if(current==='work'||current==='off'){
     while(streak<366&&kind(addDays(today,-streak))===current)streak++;
   }
-  let first='',weekend='',long='',run=0,workDays=0,unknown=false;
+  let first='',weekend='',long='',run=current==='off'?streak-1:0,workDays=0,unknown=false;
   const holidays=[];
   for(let i=0;i<366;i++){
     const date=addDays(today,i),type=kind(date);
@@ -155,23 +160,23 @@ function forecast(wid,today){
     }
     run=type==='off'?run+1:0;
     if(run&&!first)first=date;
-    if(run===3&&!long)long=addDays(date,-2);
+    if(run>=3&&!long)long=addDays(date,1-run);
     if(!weekend&&run>=2&&new Date(date+'T12:00').getDay()===0)weekend=addDays(date,-1);
   }
   return {current,streak,first,weekend,long,workDays,unknown,holidays};
 }
 function forecastCard(wid,today){
   const f=forecast(wid,today);
-  const title=f.current==='off'?'Días libres seguidos':f.current==='work'?'Días de trabajo seguidos':'Hoy';
+  const title=f.current==='off'?'Días de descanso seguidos':f.current==='work'?'Días de trabajo seguidos':'Hoy';
   const dateButton=date=>date?`<button data-a="showdate" data-date="${date}">${dateShort(date)} ›</button>`:'Sin confirmar';
   const extra=f.first&&!f.unknown&&f.workDays?` · ${f.workDays} ${f.workDays===1?'turno':'turnos'} desde hoy`:'';
   return `<section class="card forecast"><div class="ct">${uiIcon('calendar')}<b>Previsión de descansos</b></div>
     <div>${title}<strong>${f.streak||esc(shiftBy(codeOn(wid,today))?.name||'Sin datos')}</strong></div>
-    <div><span>${f.current==='off'?'Descanso actual':'Primer libre registrado'}${extra}</span>${f.first===today?'Hoy':dateButton(f.first)}</div>
-    <div>Fin de semana libre desde ${dateButton(f.weekend)}</div>
-    <div>3 o más libres desde ${dateButton(f.long)}</div>
+    <div><span>${f.current==='off'?(codeOn(wid,today)==='V'?'Vacaciones':'Descanso actual'):'Primer descanso registrado'}${extra}</span>${f.first===today?'Hoy':dateButton(f.first)}</div>
+    <div><span>Fin de semana libre desde</span><span>${dateButton(f.weekend)}</span></div>
+    <div><span>3 o más días de descanso desde</span><span>${dateButton(f.long)}</span></div>
     <div>Festivos con turno <span>${f.holidays.slice(0,3).map(dateShort).join(' · ')||'Sin confirmar'}</span></div>
-    <small>Según las fechas de inicio del cuadrante. Solo cuentan los días marcados como libres.</small></section>`;
+    <small>Según las fechas de inicio del cuadrante. Se suman los días libres (L) y las vacaciones (V).</small></section>`;
 }
 function substituteOptions(owner,date){
   const [y,m]=date.split('-').map(Number);
@@ -386,8 +391,10 @@ function vInicio(){
   const dayList=workers().map(w=>({w,c:codeOn(w.id,td)})).filter(x=>x.c);
   if(dayList.length)h+=`<div class="card"><div class="ct">${uiIcon('calendar')}<b>Turnos de hoy</b></div>`+dayList.map(x=>`<div class="wl"><span class="dot" style="background:${x.w.color}"></span>${esc(wname(x.w))}<span class="sp"></span>${pill(x.c)}</div>`).join('')+`</div>`;
   if(m){const nc=payCalc(dt.getFullYear(),dt.getMonth()+1);if(nc.R)h+=`<div class="card pay-link" data-a="gonomina"><div class="row">${uiIcon('pay')}<b class="sp">Nómina de ${PMES[dt.getMonth()]}</b><span class="muted">Ver ›</span></div><div class="big" style="font-size:26px">${PV.hide?'•••• €':eur(nc.R.liq)}</div><div class="muted">Líquido estimado · IRPF ${nc.R.tipo.toString().replace('.',',')} %</div></div>`;}
+  const overdue=S.tasks.filter(late).length;
+  if(overdue)h+='<button class="btn sec sv-alert" data-a="overdue">'+uiIcon('warning')+' Vencidas · '+overdue+' — Ver en Servicio</button>';
   const pend=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1).slice(0,4);
-  h+=`<div class="card"><div class="ct">${uiIcon('check')}<b>Tareas pendientes</b></div>`+(pend.length?pend.map(t=>`<div class="wl"><span class="priority-marker" aria-label="Prioridad ${esc(t.pri)}" data-priority="${esc(t.pri)}"></span> ${esc(t.title)}<span class="sp"></span><span class="muted">${t.due||''}</span></div>`).join(''):'<p class="muted">Nada pendiente.</p>')+`</div>`;
+  h+=`<div class="card"><div class="ct">${uiIcon('check')}<b>Tareas pendientes</b></div>`+(pend.length?pend.map(t=>`<div class="wl"><span class="priority-marker" aria-label="Prioridad ${esc(t.pri)}" data-priority="${esc(t.pri)}"></span> ${esc(t.title)}<span class="sp"></span><span class="muted">${late(t)?'Vencida':esc((t.due||'').replace('T',' '))}</span></div>`).join(''):'<p class="muted">Nada pendiente.</p>')+`</div>`;
   return h+'</div>';
 }
 const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
@@ -658,25 +665,8 @@ function vPersonal(){
   }).join('');
   return title+seg+(team?`<div class="team-grid">${team}</div>`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
 }
-function vTareas(){
-  const categories=[...new Set(['Novedades','Relevos',...S.cats,...S.tasks.map(t=>t.cat).filter(Boolean)])];
-  const visible=S.tasks.filter(t=>V.taskCategory===null||t.cat===V.taskCategory);
-  const pending=visible.filter(t=>!t.done).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9'));
-  const done=visible.filter(t=>t.done).slice(-15).reverse();
-  const row=t=>{
-    const due=t.due?new Date(t.due):null;
-    const date=due&&!Number.isNaN(due.getTime())?due.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'';
-    return `<div class="task-row"><input type="checkbox" aria-label="${esc((t.done?'Reabrir ':'Completar ')+t.title)}" ${t.done?'checked':''} data-a="tdone" data-t="${esc(t.id)}">
-      <button class="task-open" data-a="tedit" data-t="${esc(t.id)}"><strong>${esc(t.title)}</strong><span class="task-meta">
-      ${t.cat?`<span class="tag">${esc(t.cat)}</span>`:''}${t.pri==='alta'?'<span class="tag priority">Prioridad alta</span>':''}
-      ${date?`<span>${esc(date)}</span>`:''}${t.sub?.length?`<span>${t.sub.filter(s=>s.d).length}/${t.sub.length} subtareas</span>`:''}</span></button></div>`;
-  };
-  return sectionHeader('Servicio','<button class="btn" data-a="tedit" data-t="">+ Nueva tarea</button>')+
-    `<div class="task-filters" role="group" aria-label="Categoría de tareas">${[null,...categories].map((cat,i)=>`<button class="filter-chip" data-a="taskcat" data-cat="${esc(cat??'')}" data-all="${i===0}" aria-pressed="${V.taskCategory===cat}">${esc(cat??'Todas')}</button>`).join('')}</div>
-    <h2>Pendientes <span class="count">${pending.length}</span></h2>
-    <div class="card task-list">${pending.map(row).join('')||'<p class="empty-panel">No hay tareas pendientes.</p>'}</div>
-    ${done.length?`<h2>Completadas</h2><div class="card task-list">${done.map(row).join('')}</div>`:''}`;
-}
+const service=servicePanel({state:()=>S,$,esc,uid,norm,todayStr,save,render,sheet,closeSheet,sectionHeader,uiIcon,shareFile});
+function vTareas(){return service.view();}
 function shiftCategories(){
   return [['work','Trabajo'],['off','Descansos'],['absence','Ausencias']].map(([kind,label])=>{
     const shifts=S.shifts.filter(s=>s.kind===kind);
@@ -723,10 +713,10 @@ function vAjustes(){
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-t]:not(input),[data-a]');
   if(t&&t.dataset.x){if(t.dataset.a==='pdf'||t.dataset.a==='xls')V.xw=V.f;if(t.dataset.a!=='pdf'&&t.dataset.a!=='xls')closeSheet();}
-  if(e.target.closest('#tabs button')){tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
+  if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='overdue'){tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
-  else if(a==='taskcat'){V.taskCategory=t.dataset.all==='true'?null:t.dataset.cat;render();$('#view .filter-chip[aria-pressed="true"]')?.focus();}
   else if(a==='settingjump'){const heading=$('#settings-'+t.dataset.id);heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});}
   else if(a==='snapshots')showSnapshots();
   else if(a==='pickday'){V.date=t.dataset.date;V.mode='dia';render();}
@@ -755,7 +745,6 @@ document.addEventListener('click',e=>{
   else if(a==='iss'){const w=S.workers.find(x=>x.id===t.dataset.w);sheet(`<h2>${esc(wname(w))}</h2>`+planningIssues(w.id,V.y,V.m).map(i=>`<div class="chg">Día ${i.day}: ${esc(i.msg)}</div>`).join('')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);}
   else if(a==='close')closeSheet();
   else if(a==='wedit')editWorker(t.dataset.w);
-  else if(a==='tedit')editTask(t.dataset.t);
   else if(a==='sedit')editShift(t.dataset.c);
   else if(a==='csv')exportCSV(); else if(a==='ics')exportICS(); else if(a==='pdf')exportPDF(); else if(a==='xls')exportXLSX();
   else if(a==='swap')swapSheet(); else if(a==='swapfrom')swapSheet(t.dataset.w,t.dataset.date);
@@ -789,7 +778,7 @@ document.addEventListener('change',e=>{
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();}
-  else if(a==='tdone'){const k=S.tasks.find(x=>x.id===t.dataset.t);k.done=t.checked;k.doneAt=Date.now();save();render();}
+  else if(a==='tdone'){const k=S.tasks.find(x=>x.id===t.dataset.t);if(k)service.complete(k,t.checked);}
   else if(t.id==='pdf'&&t.files[0]){const f=t.files[0];t.value='';importPDF(f);}
   else if(t.id==='bkf'&&t.files[0]){t.files[0].text().then(tx=>{try{const o=JSON.parse(tx);if(o.v!==1||!Array.isArray(o.workers))throw 0;if(!confirm('Se reemplazarán los datos actuales por los de la copia. ¿Continuar?'))return;Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,fresh(),o);fixPay(S);save();render();alert('Copia restaurada');}catch(e){alert('Ese archivo no es una copia válida de Gestión Indra.');}});}
   else if(t.id==='jsonq'&&t.files[0])t.files[0].text().then(x=>{try{previewImport(JSON.parse(x),t.files[0].name);}catch{alert('JSON no válido.');}});
@@ -827,13 +816,6 @@ function editWorker(id){
     else o.leave[V.y]=Number($('#leave').value);
     Object.assign(o,{name:n,color:$('#wc').value,responsable:$('#wr').checked,notes:$('#wt').value});if(!id)S.workers.push(o);save();closeSheet();render();};
   if(id){$('#wa').onclick=()=>{w.archived=!w.archived;save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Se eliminará también su historial de turnos. Para conservarlo, archívalo. ¿Eliminar?')){S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];save();closeSheet();render();}};}
-}
-function editTask(id){
-  const t=S.tasks.find(x=>x.id===id)||{title:'',cat:V.taskCategory||'Tareas pendientes',pri:'media',due:'',notes:'',sub:[]};
-  sheet(`<h2>${id?'Tarea':'Nueva tarea'}</h2><label>Título</label><input id="tt" value="${esc(t.title)}"><label>Categoría</label><select id="tc">${[...new Set(['Novedades','Relevos',...S.cats,...(t.cat?[t.cat]:[])])].map(c=>`<option ${c===t.cat?'selected':''}>${esc(c)}</option>`).join('')}</select><label>Prioridad</label><select id="tp">${['alta','media','baja'].map(p=>`<option ${p===t.pri?'selected':''}>${p}</option>`).join('')}</select><label>Fecha límite y aviso</label><input type="datetime-local" id="td" value="${t.due||''}"><label>Repetir</label><select id="tr">${['','diaria','semanal','mensual'].map(p=>`<option value="${p}" ${p===(t.rep||'')?'selected':''}>${p||'No'}</option>`).join('')}</select><label>Subtareas (una por línea)</label><textarea id="ts" rows="3">${esc((t.sub||[]).map(s=>s.t).join('\n'))}</textarea><label>Notas</label><textarea id="tn" rows="2">${esc(t.notes||'')}</textarea>
-  <div class="row"><button class="btn" id="tsv">Guardar</button>${id?'<button class="btn bad" id="tdl">Eliminar</button>':''}<button class="btn sec" data-a="close">Cerrar</button></div>`);
-  $('#tsv').onclick=()=>{const title=$('#tt').value.trim();if(!title)return;const o=id?t:{id:uid(),done:false};const old=Object.fromEntries((t.sub||[]).map(s=>[s.t,s.d]));Object.assign(o,{title,cat:$('#tc').value,pri:$('#tp').value,due:$('#td').value,rep:$('#tr').value,notes:$('#tn').value,sub:$('#ts').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>({t:s,d:!!old[s]}))});if(!id)S.tasks.push(o);if(V.taskCategory!==null)V.taskCategory=o.cat;save();closeSheet();render();};
-  if(id)$('#tdl').onclick=()=>{S.tasks=S.tasks.filter(x=>x.id!==id);save();closeSheet();render();};
 }
 function editShift(code){
   const s=shiftBy(code)||{code:'',name:'',start:'',end:'',color:'#64748b',kind:'work'};
