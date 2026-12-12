@@ -13,9 +13,6 @@ h1{font-size:26px;margin:4px 0 12px;letter-spacing:-.5px}h2{font-size:18px;margi
 input,select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:10px;font-size:16px;margin:4px 0 10px}
 input[type=checkbox]{width:auto;margin:0}input[type=color]{padding:2px;height:42px}
 label{font-size:13px;color:var(--mu)}
-#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);border-top:1px solid var(--ln);z-index:5}
-#tabs button{flex:1;background:none;border:0;color:var(--mu);padding:8px 0 6px;font-size:11px}
-#tabs button svg{display:block;margin:0 auto 2px}#tabs button.on{color:var(--ac);font-weight:600}#tabs button.on svg{stroke-width:2.2}
 .wl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}.wl:last-child{border:0}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}
 .grid{overflow:auto;border-radius:12px;background:var(--card);max-height:calc(100vh - 250px)}
@@ -148,9 +145,6 @@ h1 { font-size: clamp(24px, 4vw, 34px); letter-spacing: -.04em; }
 }
 .btn.ol { color: var(--focus); box-shadow: inset 0 0 0 1.5px currentColor; }
 .home-layout > * { min-width: 0; }
-#tabs { gap: 2px; padding-inline: max(4px, env(safe-area-inset-left)); }
-#tabs button { min-width: 0; min-height: 52px; border-radius: 12px; }
-#tabs button.on { color: var(--focus); background: var(--selection); }
 .grid { border: 1px solid var(--ln); }
 table.q th.n { z-index: 4; }
 #sheet { align-items: end; }
@@ -410,11 +404,7 @@ button { touch-action: manipulation; }
 .settings-heading { margin-top: 20px; }
 .sheetbox { box-shadow: 0 -12px 50px #06183220; }
 #sheet { background: #06152f75; }
-#tabs button { font-weight: 550; }
-#tabs button svg { width: 22px; height: 22px; }
 @media (max-width: 979px) {
-  #tabs button { border-radius: 16px; font-size: clamp(10px, 2.8vw, 12px); padding: 6px 0; }
-  #tabs button.on { background: var(--navy-panel); color: white; }
   #brand { padding-block: calc(env(safe-area-inset-top) + 7px) 7px; }
   main { padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
 }
@@ -431,8 +421,6 @@ button { touch-action: manipulation; }
 @media (orientation: landscape) and (max-height: 500px) {
   .grid { max-height: 60dvh; }
   .period-panel { position: static; }
-  #tabs button { min-height: 38px; }
-  #tabs button svg { display: inline-block; vertical-align: middle; margin-right: 5px; width: 18px; height: 18px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #tabs button, .filter-chip, .team-card { transition: background-color .16s, color .16s, border-color .16s; }
@@ -459,25 +447,50 @@ button { touch-action: manipulation; }
 #wa-open:disabled, #wa-copy:disabled { opacity:.5; cursor:default; }
 #sheetbox:has(#wa-text) .sp { min-width:140px; }
 
+/* Una sola fila, con los cinco botones anclados al borde inferior. */
 #tabs {
   position: fixed;
   inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: auto;
+  align-items: stretch;
   gap: 0;
-  width: 100%;
   margin: 0;
   padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
-  justify-content: center;
   background: var(--card);
-  border-radius: 0;
+  border-top: 1px solid var(--ln);
   box-shadow: 0 -3px 15px #0b25400a;
+  z-index: 10;
 }
-#tabs button {
-  max-width: 165px;
+#tabs > button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  grid-row: 1;
+  gap: 3px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 0 max(5px, calc(env(safe-area-inset-bottom, 0px) - 10px));
   margin: 0;
+  border: 0;
   border-radius: 0;
-  padding-bottom: max(5px, calc(env(safe-area-inset-bottom, 0px) - 10px));
+  background: transparent;
+  color: var(--mu);
+  font-size: clamp(10px, 2.8vw, 13px);
+  font-weight: 550;
+  line-height: 1.15;
+  white-space: nowrap;
 }
-#tabs button.on { background: var(--navy-panel); color: #fff; }
+#tabs > button svg { display: block; margin: 0; width: 22px; height: 22px; }
+#tabs > button.on { background: var(--navy-panel); color: #fff; font-weight: 600; }
+#tabs > button.on svg { stroke-width: 2.2; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #tabs > button { flex-direction: row; min-height: 40px; gap: 5px; }
+  #tabs > button svg { width: 18px; height: 18px; }
+}
 main { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
 .equity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .equity-grid > div { display:grid; gap:4px; background:var(--surface-tint); padding:10px; border-radius:12px; font-size:13px; }
@@ -491,5 +504,5 @@ main { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
 .candidate button { justify-self:start; }
 @media(min-width:720px){
   .equity-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
-  #tabs button { font-size:13px; }
+
 }
