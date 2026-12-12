@@ -451,6 +451,7 @@ button { touch-action: manipulation; }
 html, body { overflow: hidden; height: 100%; }
 body {
   height: 100dvh;
+  min-height: var(--app-screen, 0px);
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 }
@@ -517,7 +518,6 @@ main { padding-bottom: 20px; }
 }
 
 /* El alto del menú no depende del texto ni del peso de la pestaña activa. */
-body { position: fixed; inset: 0; height: auto; }
 #content-scroll { min-height: 0; min-width: 0; overflow-x: hidden; }
 #tabs { min-width: 0; align-self: end; }
 #tabs > button { white-space: nowrap; line-height: 15px; flex-shrink: 0; }
