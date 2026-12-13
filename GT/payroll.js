@@ -113,7 +113,7 @@ function calc(year,useOv,ord){
   }
   const hourRate=r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
-  const otH=Math.max(0,r2((S.hTot||0)-S.computo*f));
+  const otH=r2(Math.max(0,r2((S.hTot||0)-S.computo*f))+(S.simulatedExtra||0));
   const hv=(h,rate,label)=>{ if(h>0) add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true); };
   hv(S.hNoct,sc(cat.noct),'Nocturnidad');
   if(cat.vig){

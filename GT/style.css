@@ -601,3 +601,21 @@ main { padding-bottom: 20px; }
 
 .clock-card .outgoing { display:block; margin-top:5px; padding-top:10px; border-top:1px solid var(--ln); font-size:15px; color:var(--mu); }
 .clock-card .outgoing b { color:var(--tx); font-weight:600; }
+
+/* Herramientas de turno */
+.brand-home {min-width:0}
+#alerts {position:relative;display:grid;place-items:center;flex:none;margin-left:auto;border:1px solid #ffffff30;color:#fff;background:#ffffff0d;border-radius:50%;width:44px;height:44px;cursor:pointer}
+#alerts svg {width:23px;height:23px;color:inherit}
+#alerts span {position:absolute;top:-4px;right:-4px;background:#ffb74d;color:#152238;font:bold 12px/20px system-ui;min-width:20px;padding:0 4px;border-radius:12px}
+.my-end {overflow-wrap:anywhere}
+.quick-buttons,.roster-tools {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+[data-quick] {touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+table.q th.week-cell,table.q td.we {background:color-mix(in srgb,var(--focus) 17%,var(--card))}
+table.q .holiday-cell,table.q td.holiday-cell {background:color-mix(in srgb,#ffa520 28%,var(--card))}
+table.q .my-row td,.wl.my-row {border-block:2px solid var(--focus)}
+table.q .my-row td.n {background:var(--navy-panel);color:white}
+table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px}
+#differences ins,#differences del {padding:4px 8px;border-radius:8px}
+#differences ins {background:#d6f7e6;color:#105935;text-decoration:none}
+#differences del {background:#fee4df;color:#882a20}
+#differences details {margin-bottom:14px}
