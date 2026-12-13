@@ -93,7 +93,19 @@ function countdown(target, now=Date.now()){
   const days=Math.floor(seconds/86400);
   return (days?days+' d · ':'')+[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(pad).join(':');
 }
-function clockCard(label,entry){
+function outgoingLabel(entry,personId){
+  // La noche anterior puede pertenecer a otro mes o año.
+  const dates=[addDays(entry.date,-1),entry.date];
+  const outgoing=workers().filter(w=>w.id!==personId && dates.some(date=>{
+    const shift=interval(codeOn(w.id,date),date);
+    return shift && shift[1]===entry.start;
+  }));
+  if(!outgoing.length)return 'Relevo sin confirmar';
+  const names=new Intl.ListFormat('es').format(outgoing.map(wname));
+  const label=outgoing.length===1?'Relevas a':'Terminan a esa hora';
+  return `<span>${label}</span> <b>${esc(names)}</b>`;
+}
+function clockCard(label,entry,personId){
   if(!entry)return `<div class="card clock-card"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
   const {s,date}=entry;
   const target=new Date(date+'T'+s.start).getTime();
@@ -101,7 +113,8 @@ function clockCard(label,entry){
   return `<button class="card clock-card" data-a="showdate" data-date="${date}">
     <b>${uiIcon('clock')}${label}</b><strong data-countdown="${target}">${countdown(target)}</strong>
     <span>${esc(s.name)} · ${esc(s.code)}</span>
-    <small>${day} · ${s.start}–${s.end}</small></button>`;
+    <small>${day} · ${s.start}–${s.end}</small>
+    <span class="outgoing">${outgoingLabel(entry,personId)}</span></button>`;
 }
 function tick(){
   if(tab!=='inicio'||document.hidden||!$('#sheet').hidden)return;
@@ -380,7 +393,7 @@ function vInicio(){
         </div>
       </div>
     </section>`;
-    if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0]);
+    if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0],m.id);
   }
   if(m){
     h+=forecastCard(m.id,td);

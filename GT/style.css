@@ -598,3 +598,6 @@ main { padding-bottom: 20px; }
 .salary-table .selected-year {background:var(--selection);color:var(--focus);font-weight:600}
 .salary-table a {color:var(--focus)}
 @media(max-width:355px){.salary-pickers{grid-template-columns:1fr}}
+
+.clock-card .outgoing { display:block; margin-top:5px; padding-top:10px; border-top:1px solid var(--ln); font-size:15px; color:var(--mu); }
+.clock-card .outgoing b { color:var(--tx); font-weight:600; }
