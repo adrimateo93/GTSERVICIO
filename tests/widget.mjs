@@ -21,3 +21,10 @@ assert.match(view(19).ops.at(-1).text,/2 ene/);
 assert.match(view(19).ops[3].text,/1 ene – 7 ene/);
 assert.match(view(19,'semana').ops[3].text,/28 dic – 3 ene/);
 console.log('Widget OK');
+const palette={N12:{bg:'#123456',ink:'#ffffff'}};
+for(const mode of ['semana','7dias','mes']){
+  const {ops}=layout({'2027-01-01':{c:'N12',e:['09:00–11:00']}},new Date(2027,0,1,7),mode,palette);
+  assert.ok(ops.some(op=>op.text==='N12'&&op.color===palette.N12.ink));
+  assert.ok(ops.some(op=>op.r===7&&op.color===palette.N12.bg));
+  assert.ok(ops.some(op=>op.r===3&&op.color==='#56dfbe'));
+}

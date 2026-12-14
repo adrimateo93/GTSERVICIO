@@ -1,5 +1,5 @@
 import {concepts,readSlip} from './review.js?v=41';
-import {widgetSource,drawPreview} from './widget.js?v=43';
+import {widgetSource,drawPreview} from './widget.js?v=44';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=34';
@@ -134,7 +134,11 @@ function shiftInk(color){
   });
   return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2]>0.18?'#071322':'#fff';
 }
-const pill=c=>{const s=shiftBy(c);return `<span class="pill" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'}">${esc(c)}</span>`;};
+function shiftBadge(code){
+  const color=shiftBy(code)?.color;
+  return {bg:/^#[0-9a-f]{6}$/i.test(color)?color:'#64748b',ink:shiftInk(color)==='#fff'?'#ffffff':'#071322'};
+}
+const pill=c=>{const {bg,ink}=shiftBadge(c);return `<span class="pill" style="color:${ink};background:${bg}">${esc(c)}</span>`;};
 const tcase=s=>s.toLowerCase().replace(/(^|[\s-])([a-záéíóúüñ])/g,(m,p,c)=>p+c.toUpperCase());
 const wname=w=>S.hide?w.name.split(' ').map(p=>p[0]).join('.'):tcase(w.name);
 const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))return 'Por determinar';return tcase(fullName(w.name));};
@@ -1270,24 +1274,29 @@ function widgetSetup(){
   sheet(`<h2>Widget para iPhone</h2>
     <div class="job-tabs widget-modes"><button id="week-mode">Semana</button><button id="rolling-mode">7 días</button><button id="month-mode">Mes</button></div>
     <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
-    <p class="muted">Hoy aparece en azul. La línea verde marca otros servicios. «7 días» empieza hoy. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
+    <p class="muted">Hoy aparece en azul. El punto verde marca otros servicios. «7 días» empieza hoy. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
     <button class="btn" id="widget-copy">Copiar código del widget</button>
     <p id="widget-state" role="status"></p>
     <ol class="widget-help"><li>Instala <a href="https://apps.apple.com/es/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copia el código de la vista elegida.</li>
     <li>Abre Scriptable, pulsa +, pega el código y guárdalo como «Turnos Indra». Pulsa ▶ para probarlo.</li>
     <li>Mantén pulsada la pantalla de inicio y añade un widget de Scriptable de tamaño <b id="widget-size"></b>. En Editar widget, selecciona «Turnos Indra».</li>
     <li>Puedes poner dos widgets del mismo script. Escribe <b>semana</b>, <b>7dias</b> o <b>mes</b> en el parámetro de cada uno.</li></ol>
-    <p class="muted">La fecha avanza sola. Cuando cambies turnos, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
+    <p class="muted">La fecha avanza sola. Cuando cambies turnos o colores, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
+  const badges=Object.fromEntries([...new Set(Object.values(days).map(d=>d.c))].map(code=>[code,shiftBadge(code)]));
+  const icon=$('.brand-home img'),logo=document.createElement('canvas');
+  logo.width=logo.height=64;
+  if(icon.naturalWidth)logo.getContext('2d').drawImage(icon,0,0,64,64);
+  const png=icon.naturalWidth?logo.toDataURL().split(',')[1]:'';
   const select=mode=>{
     const week=mode!=='mes';
     $('#rolling-mode').setAttribute('aria-pressed',String(mode==='7dias'));
     $('#week-mode').setAttribute('aria-pressed',String(mode==='semana'));
     $('#month-mode').setAttribute('aria-pressed',String(!week));
     $('#widget-size').textContent=week?'mediano':'grande';
-    $('#widget-source').value=widgetSource(days,mode);
+    $('#widget-source').value=widgetSource(days,mode,badges,png);
     $('#widget-state').textContent='';
-    drawPreview($('#widget-demo'),days,mode);
+    drawPreview($('#widget-demo'),days,mode,badges,logo);
   };
   $('#week-mode').onclick=()=>select('semana');
   $('#rolling-mode').onclick=()=>select('7dias');
