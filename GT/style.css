@@ -449,8 +449,9 @@ button { touch-action: manipulation; }
 
 /* El menú está anclado al borde de la ventana, fuera del flujo de las vistas. */
 :root {
+  --edge-gap:0px;
   --nav-height: max(52px, calc(28px + env(safe-area-inset-bottom, 0px)));
-  --lower-edge: max(var(--nav-height), var(--keyboard, 0px));
+  --lower-edge: max(calc(var(--nav-height) - var(--edge-gap)), var(--keyboard, -100px));
 }
 html,body {overflow:hidden;height:100%;overscroll-behavior:none}
 body {position:fixed;inset:0;margin:0}
@@ -462,7 +463,7 @@ body {position:fixed;inset:0;margin:0}
 }
 #tabs {
   position:fixed;
-  inset:auto 0 0;
+  inset:auto 0 calc(-1 * var(--edge-gap));
   height:var(--nav-height);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -940,7 +941,11 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view[data-page=nomina] .pay-row b{margin-left:auto;max-width:100%;white-space:normal}
 #plan-games{margin-top:8px}
 
-#sheet{padding-bottom:var(--lower-edge)}
+#sheet{bottom:calc(-1 * var(--edge-gap));padding-bottom:calc(var(--lower-edge) + var(--edge-gap))}
 #sheetbox,#sheetbox:has(#plan-days){max-height:100%;overscroll-behavior:contain;padding-bottom:18px}
 #lock{padding-bottom:var(--keyboard,0px)}
 @media (pointer:coarse){body :is(input,textarea,select):not([type=checkbox],[type=radio]){font-size:16px}}
+
+#tabs>button{position:relative}
+#tabs>button::after{content:"";position:absolute;inset:100% 0 auto;height:80px;background:var(--card);pointer-events:none}
+#tabs>button.on::after{background:var(--card)}
