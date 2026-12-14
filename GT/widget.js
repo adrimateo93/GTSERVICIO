@@ -75,7 +75,8 @@ function layout(days,now,choice,badges={},compact=false){
   return {h,ops,refresh,cells,status,nextText,heading,month:!week,offset,rows};
 }
 function widgetLink(days,now,includeWeek){
-  const base='https://adrimateo93.github.io/GTSERVICIO/GT/index.html#widget';
+  if(includeWeek==='shortcut')return 'shortcuts://run-shortcut?name=Gestion%20Indra';
+  const base='https://adrimateo93.github.io/GTSERVICIO/GT/#widget';
   if(!includeWeek)return base;
   const rows=[];
   for(let i=0;i<7;i++){
@@ -111,6 +112,7 @@ function mediumWidget(widget,frame,png){
       for(let j=0;j<7;j++){
         if(j)line.addSpacer();
         const cell=line.addStack();
+        cell.url=widget.url;
         cell.size=new Size(38,r<0?12:height);
         cell.centerAlignContent();
         if(r<0){
@@ -146,6 +148,7 @@ function mediumWidget(widget,frame,png){
   frame.cells.forEach((v,i)=>{
     if(i)strip.addSpacer();
     const tile=strip.addStack();
+    tile.url=widget.url;
     tile.layoutVertically();
     tile.size=new Size(38,118);
     tile.setPadding(10,3,10,3);
@@ -173,7 +176,8 @@ function runWidget(days,mode,badges,png,includeWeek,previewMedium){
   const medium=week||(config.runsInWidget?config.widgetFamily==='medium':!!previewMedium);
   const frame=layout(days,now,choice,badges,medium&&!week);
   const widget=new ListWidget();
-  if(medium)mediumWidget(widget,frame,png);
+  widget.url=widgetLink(days,now,includeWeek);
+  if(medium&&png!=='image')mediumWidget(widget,frame,png);
   else{
     const ctx=new DrawContext();
     ctx.size=new Size(350,frame.h);
@@ -201,7 +205,6 @@ function runWidget(days,mode,badges,png,includeWeek,previewMedium){
     widget.backgroundImage=ctx.getImage();
   }
   widget.refreshAfterDate=frame.refresh;
-  widget.url=widgetLink(days,now,includeWeek);
   Script.setWidget(widget);
   return {week,medium,widget};
 }
@@ -229,4 +232,5 @@ export function drawPreview(canvas,days,mode,badges,logo,compact=false){
       ctx.fillText(op.text,op.x+op.w/2,op.y+op.h/2,op.w);
     }
   }
+  return frame.cells.filter(v=>v.code!=='–'||v.external).length;
 }

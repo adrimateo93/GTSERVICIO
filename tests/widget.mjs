@@ -67,3 +67,15 @@ args.widgetParameter='mensual';
 assert.equal(runWidget(days,'semana',palette,'',false).week,false);
 args.widgetParameter='semanal';
 assert.equal(runWidget(days,'mes',palette,'',false).week,true);
+assert.equal(widgetLink(days,new Date(),'shortcut'),'shortcuts://run-shortcut?name=Gestion%20Indra');
+for(const mode of ['semana','mes']){
+  const labels=[];
+  const script=widgetSource(days,mode,palette,'image',false,true);
+  const draw=Function('config','args','ListWidget','Color','Size','Font','Script','DrawContext','Rect','Path','Date',
+    script.slice(0,script.indexOf('const result='))+';return runWidget')(
+    {runsInWidget:true,widgetFamily:'medium'},{},class {setPadding(){}},class {},class {},{boldSystemFont(){}},{setWidget(){}},
+    class {setTextAlignedCenter(){} setFillColor(){} fillRect(){} addPath(){} fillPath(){} setFont(){} setTextColor(){} drawTextInRect(t){labels.push(t)} getImage(){return true}},
+    class {},class {addRoundedRect(){}},class extends Date {constructor(...a){super(...(a.length?a:[2027,0,1,12]))}});
+  const result=draw(days,mode,palette,'image',false,true);
+  assert.ok(result.widget.backgroundImage&&labels.includes('T'));
+}

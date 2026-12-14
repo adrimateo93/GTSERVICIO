@@ -1,5 +1,5 @@
 import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
-import {widgetSource,drawPreview} from './widget.js?v=52';
+import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=47';
@@ -612,7 +612,7 @@ function vInicio(){
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     h+=personalMonth(m.id,dt);
   }
-  if(widgetVisit&&!S.workers.length)return h+widgetWelcome()+'</div>';
+  if(widgetVisit&&!m)return h+widgetWelcome()+'</div>';
   if(!S.workers.length){
     h+=`<section class="card onboarding welcome">
       <h2>¿Cómo quieres empezar?</h2>
@@ -1290,7 +1290,7 @@ function widgetSetup(){
       if(x.conflict)continue;
       const d=days[x.date]??={};
       (d.e??=[]).push(x.start+'–'+x.end);
-      if(!d.c)d.c='EXT';
+      if(!d.c||d.c==='L')d.c='EXT';
     }
   }
   const dates=Object.keys(days).sort();
@@ -1301,7 +1301,11 @@ function widgetSetup(){
     <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
     <p class="muted" id="widget-caption"></p>
     <p class="muted">Hoy en azul · Otros servicios en verde · Sin turno registrado (–). Datos del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}.</p>
-    <details><summary>Opciones al tocar el widget</summary>
+    <p id="widget-check" role="status"></p>
+    <label class="chk"><input type="checkbox" id="widget-image" checked> Dibujar turnos como imagen de alta resolución</label>
+    <label>Al tocar el widget<select id="widget-target"><option value="web">Abrir Gestión Indra en la web</option><option value="shortcut">Abrir mediante Atajos</option></select></label>
+    <p class="muted" id="shortcut-help" hidden>Crea en Atajos un atajo llamado «Gestion Indra» con la acción Abrir app. Selecciona Gestión Indra si aparece y pruébalo antes de copiar. Si no aparece, usa el enlace web.</p>
+    <details id="widget-options"><summary>Opciones al tocar el widget</summary>
     <label class="chk"><input type="checkbox" id="widget-week-link"> Incluir mis próximos 7 días al tocar el widget</label>
     <p class="muted">Si el navegador se abre sin tus datos, verás tus turnos en modo consulta. Los horarios viajan en el fragmento del enlace, que puede quedar en el historial. No incluye nombres ni nóminas. No compartas el enlace.</p></details>
     <button class="btn" id="widget-copy">Copiar código del widget</button>
@@ -1328,9 +1332,15 @@ function widgetSetup(){
     $('#week-mode').setAttribute('aria-pressed',String(mode==='semana'));
     $('#month-mode').setAttribute('aria-pressed',String(!week));
     $('#widget-size').textContent=week||compact?'mediano':'grande';
-    $('#widget-source').value=widgetSource(days,mode,badges,png,$('#widget-week-link').checked,!week&&compact);
+    const shortcut=$('#widget-target').value==='shortcut';
+    $('#shortcut-help').hidden=!shortcut;
+    $('#widget-options').hidden=shortcut;
+    const target=shortcut?'shortcut':$('#widget-week-link').checked;
+    $('#widget-source').value=widgetSource(days,mode,badges,$('#widget-image').checked?'image':png,target,!week&&compact);
     $('#widget-state').textContent='';
-    drawPreview($('#widget-demo'),days,mode,badges,logo,!week&&compact);
+    const count=drawPreview($('#widget-demo'),days,mode,badges,logo,!week&&compact);
+    $('#widget-check').textContent=wname(owner)+' · '+(count?count+' días con datos en esta vista':'Sin turnos en estas fechas. Revisa Mi perfil y el cuadrante antes de copiar.');
+
   };
   $('#compact-month').onclick=()=>{compact=true;select('mes');};
   $('#large-month').onclick=()=>{compact=false;select('mes');};
@@ -1342,7 +1352,7 @@ function widgetSetup(){
     try{await navigator.clipboard.writeText(source.value);status.textContent='Copiado. Pégalo en Scriptable.';}
     catch{source.parentElement.open=true;source.focus();source.select();status.textContent='Selecciona todo el código y toca Copiar.';}
   };
-  $('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
+  $('#widget-target').onchange=$('#widget-image').onchange=$('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
   const saved=localStorage.getItem('widgetMode');
   select(['mes','7dias','semana'].includes(saved)?saved:'semana');
 }
