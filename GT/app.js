@@ -13,7 +13,7 @@ const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\
 
 let S=load();S.swaps??=[];S.alarm1??=60;S.alarm2??=0;S.icsTasks??=true;S.zoom??=1;fixPay(S);S.config.nightStart='22:00';S.config.nightEnd='06:00';S.pay.nightStart='22:00';S.pay.nightEnd='06:00';{const sv=S.services.find(s=>s.id===S.service);if(sv&&/^Servicio \d*$/.test(sv.name))sv.name='Indra As Pontes';}
 const autoMe=()=>{if(S.me&&S.workers.some(w=>w.id===S.me))return;const n=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const w=S.workers.find(w=>n(w.name)===n('Adrián Mateo Prieto'));if(w)S.me=w.id;};autoMe();if(!S.config.hol27){S.config.holidays=[...new Set([...(S.config.holidays||[]),...HOL_2027])].sort();S.config.hol27=1;}
-let tab='inicio'; const V={pt:'eq',y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
+let tab='inicio'; const V={sm:new Date().getMonth()+1,y:new Date().getFullYear(),m:new Date().getMonth()+1,f:'all',mode:'mes',date:null,sy:new Date().getFullYear(),sw:null};
 function fixPay(o){o.pay=Object.assign({...PAYDEF},o.pay||{});o.payM??={};o.noResp??={};}
 function fresh(){return {v:1,services:[{id:'s1',name:'Indra As Pontes'}],service:'s1',workers:[],shifts:structuredClone(DEFAULT_SHIFTS),config:structuredClone(DEFAULT_CONFIG),plan:{},tasks:[],notes:{},history:[],me:null,pinHash:null,hide:false,cats:[...CATS],pay:{...PAYDEF},payM:{},noResp:{},swaps:[],alarm1:60,alarm2:0,icsTasks:true};}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return Object.assign(fresh(),s);}catch(e){}return fresh();}
@@ -148,7 +148,7 @@ function render(){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(tab==='nomina'?'ajustes':tab==='archivos'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['nomina','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -354,10 +354,10 @@ function substituteSheet(initialDate,initialOwner){
 }
 
 
-function compareTeam(year,month){
+function statsRows(year,month,team){
   const months=month?[month]:Array.from({length:12},(_,i)=>i+1);
-  const rows=workers().filter(w=>!/^por determinar/i.test(w.name)).map(w=>{
-    const row={w,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0,periods:"",incomplete:false};
+  return team.map(w=>{
+    const row={w,worked:0,off:0,months:[],weekWork:0,weekOff:0,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0,periods:"",incomplete:false};
     for(const m of months){
       const codes=cells(year,m,w.id);
       if(!codes.some(Boolean))continue;
@@ -365,6 +365,7 @@ function compareTeam(year,month){
       row.periods+=m+',';
       if(codes.some(code=>!shiftBy(code)))row.incomplete=true;
       const hours=monthHours(codes,year,m,S.shifts,S.config);
+      row.months.push({m,codes,total:hours.total});
       row.total+=hours.total;
       row.extra+=Math.max(0,hours.total-compFor(year));
       row.nightHours+=hours.night;
@@ -372,6 +373,9 @@ function compareTeam(year,month){
       codes.forEach((code,i)=>{
         const date=iso(year,m,i+1);
         const shift=shiftBy(code);
+        const weekend=[0,6].includes(dow(year,m,i+1));
+        if(shift?.kind==='work'){row.worked++;if(weekend)row.weekWork++;}
+        else if(shift?.kind==='off'){row.off++;if(weekend)row.weekOff++;}
         if(code==='V'){
           row.vac++;
           if(date<=todayStr())row.used++;
@@ -389,17 +393,18 @@ function compareTeam(year,month){
     }
     return row;
   }).filter(r=>r.known);
-  if(!rows.length)return '';
+}
+function compareTeam(year,month,rows){
   const avg=rows.reduce((sum,r)=>sum+r.total,0)/rows.length;
   const max=Math.max(1,...rows.map(r=>r.total));
   const days=[[1,1,'Año Nuevo'],[1,6,'Reyes'],[12,24,'Nochebuena'],[12,25,'Navidad'],[12,31,'Nochevieja']].filter(([m])=>!month||month===m);
-  const head=['Persona','Ordinarias','Extra','Noches','H noct.','H fest.','Finde libre','Trabajado','Parcial','Sin clasificar','Vac. hasta hoy','Vac. previstas'];
+  const head=['Persona','Total h','Ordinarias','Extra','Noches','H noct.','H fest.','Finde libre','Trabajado','Parcial','Sin clasificar','Días trabajados','Descansos','Días trabajados en fin de semana','Días libres en fin de semana','Vac. hasta hoy','Vac. previstas'];
   return `<h2>Equilibrio del equipo</h2><div class="card compare">${equityPanel(rows)}
     <p class="muted">Media de ${n1(avg)} h por persona · ${month?MES[month-1]:'Año '+year}</p>
     ${rows.map(r=>`<div class="balance"><div class="row"><strong class="sp">${esc(wname(r.w))}</strong><span>${n1(r.total)} h</span><small>${r.total>avg?'+':''}${n1(r.total-avg)} h</small></div>
     <div class="bar"><i style="width:${r.total/max*100}%"></i></div></div>`).join('')}
     <div class="scroll-table"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>
-    ${rows.map(r=>`<tr><th>${esc(wname(r.w))}</th>${[r.total-r.extra,r.extra,r.nights,r.nightHours,r.festive,r.free,r.both,r.split,r.missing,r.used,r.vac-r.used].map(n=>`<td>${n1(n)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${rows.map(r=>`<tr><th>${esc(wname(r.w))}</th>${[r.total,r.total-r.extra,r.extra,r.nights,r.nightHours,r.festive,r.free,r.both,r.split,r.missing,r.worked,r.off,r.weekWork,r.weekOff,r.used,r.vac-r.used].map(n=>`<td>${n1(n)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="muted">Según los meses cargados. Extra estimada sobre ${n1(compFor(year))} h al mes. El fin de semana se asigna al sábado, por fecha de inicio. Dos libres cuentan como libre, un turno como parcial. Las ausencias sin trabajo y los datos incompletos quedan sin clasificar.</p>
     ${month?'':annualRuns(year,rows)}
     ${month?'':`<h2>Vacaciones de ${year}</h2>${rows.map(r=>{
@@ -491,17 +496,17 @@ function vInicio(){
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0],m.id);
   }
   if(m){
-    h+=personalMonth(m.id,dt);
     const later=upcoming(m.id,dt,4,366).slice(1);
-    if(later.length)h+=`<details class="card future"><summary>Turnos después de mi próxima entrada</summary>
+    if(later.length)h+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
+    h+=personalMonth(m.id,dt);
   }
   if(!S.workers.length){
     h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Primeros pasos</b></div>
-      <p>En <b>Cuadrante → Archivos</b>, importa tu PDF. Si prefieres empezar a mano, añade los vigilantes en <b>Equipo</b>.</p>
-      <p>Después elige tu nombre en <b>Más → Mi perfil</b>.</p></div>`;
+      <p>En <b>Ajustes → Archivos</b>, importa tu PDF. Si prefieres empezar a mano, añade los vigilantes en <b>Cuadrante → Equipo</b>.</p>
+      <p>Después elige tu nombre en <b>Ajustes → Mi perfil</b>.</p></div>`;
   }else if(!m){
-    h+='<div class="card">Selecciona tu nombre en <b>Más → Mi perfil</b> para ver tu próxima entrada y tu resumen mensual.</div>';
+    h+='<div class="card">Selecciona tu nombre en <b>Ajustes → Mi perfil</b> para ver tu próxima entrada y tu resumen mensual.</div>';
   }
 
   return h+'</div>';
@@ -778,7 +783,7 @@ function outsideMonth(y,m){
 function outsideView(){
   const {y,m}=V,owner=me();
   const head=sectionHeader('Cuadrante',owner?'<button class="btn sm" data-a="outside-edit">+ Turno</button>':'')+serviceTabs();
-  if(!owner)return head+'<div class="card">Selecciona tu ficha en Más → Mi perfil para registrar tus servicios extraordinarios.</div>';
+  if(!owner)return head+'<div class="card">Selecciona tu ficha en Ajustes → Mi perfil para registrar tus servicios extraordinarios.</div>';
   const rows=outsideMonth(y,m),valid=rows.filter(x=>!x.conflict);
   const sum=k=>n1(valid.reduce((s,x)=>s+x[k],0));
   const payDate=addDays(iso(y,m,daysInMonth(y,m)),S.pay.venc?1:0).slice(0,7);
@@ -846,10 +851,10 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=rosterForView();if(!ws.some(w=>w.id===V.f))V.f='all';if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button><button class="btn sec sm" data-a="files">Archivos</button>')+serviceTabs()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button><button class="btn sec sm" data-a="team">Equipo</button>')+serviceTabs()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
   <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Opciones de vista">Vista</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
   if(!ws.length&&workers().length)return h+`<div class="card">Sin vigilantes seleccionados para este periodo.<p><button class="btn" data-a="roster">Vigilantes por mes</button></p></div>`;
-  if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Archivos.</div>`;
+  if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Ajustes → Archivos.</div>`;
   if(mode==='mes')h+=monthPicker();
   if(mode==='año'){
     V.pair=false;V.pick=null;
@@ -874,32 +879,10 @@ function vCuadrante(){
   return h;
 }
 // ---------- estadísticas ----------
-function yearStats(wid,y){
-  const r={hours:Array(12).fill(0),night:0,festive:0,worked:0,off:0,vac:0,baja:0,form:0,wkWorked:0,wkFree:0,ot:0,known:false};
-  for(let m=1;m<=12;m++){const c=cells(y,m,wid);c.forEach((code,i)=>{if(!code)return;r.known=true;const date=iso(y,m,i+1),s=shiftBy(code),b=breakdown(s,date,S.config),w=dow(y,m,i+1);
-    r.hours[m-1]+=b.total/60;r.night+=b.night/60;r.festive+=b.festive/60;
-    if(s?.kind==='work')r.worked++;else if(s?.kind==='off')r.off++;
-    if(code==='V')r.vac++;if(code==='B')r.baja++;if(code==='F'||code==='FO')r.form++;
-    if(w===0||w===6){if(s?.kind==='work')r.wkWorked++;else r.wkFree++;}});}
-  r.total=r.hours.reduce((a,b)=>a+b,0);return r;
-}
-
 const hmm=min=>String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');
 const n1=x=>String(r1(x)).replace('.',',');
-function mesHTML(){
-  const y=V.y,m=V.m,ws=workers(),comp=compFor(y);
-  const rows=ws.map(w=>{const c=cells(y,m,w.id),hh=monthHours(c,y,m,S.shifts,S.config);
-    let noches=0,fds=0;c.forEach((code,i)=>{const s=shiftBy(code);if(!s||s.kind!=='work')return;const b=breakdown(s,iso(y,m,i+1),S.config);if(b.total>0&&b.night>=b.total/2)noches++;if([0,6].includes(dow(y,m,i+1)))fds++;});
-    return {w,h:hh.total,ex:Math.max(0,hh.total-comp),nh:hh.night,noches,fh:hh.festive,fds};}).filter(r=>r.h>0&&!/^por determinar/i.test(r.w.name)).sort((a,b)=>b.ex-a.ex||b.h-a.h);
-  let h=`<h2>Horas extra y reparto · ${MES[m-1]} ${y}</h2>`;
-  if(!rows.length)return h+`<div class="card muted">Sin turnos cargados en este mes.</div>`;
-  const own=rows.find(r=>r.w.id===S.me);
-  if(own)h+=`<div class="card"><strong>Mi cómputo · ${n1(own.h)} de ${n1(comp)} h</strong>
-    <div class="muted">${own.ex?n1(own.ex)+' h extra':n1(comp-own.h)+' h para el cómputo'}</div></div>`;
-  const tot=rows.reduce((s,r)=>s+r.ex,0),avgN=rows.reduce((s,r)=>s+r.noches,0)/rows.length,avgF=rows.reduce((s,r)=>s+r.fds,0)/rows.length;
-  h+=`<div class="card"><div class="muted">Cómputo mensual: ${String(comp).replace('.',',')} h. Lo que pasa de ahí son horas extra.</div><div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px;min-width:100%"><tr class="muted"><td></td><td>Horas</td><td>Extra</td><td>Noches</td><td>FdS</td><td>Fest. h</td></tr>`
-   +rows.map(r=>`<tr style="border-top:1px solid var(--ln)"><td style="padding:6px 6px 6px 0"><span class="dot" style="background:${r.w.color}"></span> ${esc(sname(r.w))}</td><td>${n1(r.h)}</td><td><b style="color:${r.ex>0?'#d97706':'inherit'}">${r.ex>0?'+'+n1(r.ex):'0'}</b></td><td>${r.noches}${r.noches-avgN>=2?' ▲':r.noches-avgN<=-2?' ▼':''}</td><td>${r.fds}${r.fds-avgF>=2?' ▲':r.fds-avgF<=-2?' ▼':''}</td><td>${n1(r.fh)}</td></tr>`).join('')
-   +`</table></div><p class="muted" style="margin:8px 0 0">Extras totales del equipo: <b>${n1(tot)} h</b>. ▲/▼ = 2 o más por encima/debajo de la media (${avgN.toFixed(1).replace('.',',')} noches, ${avgF.toFixed(1).replace('.',',')} fines de semana).</p></div>`;
+function coverageStats(y,m){
+  let h='';
   const mc=S.config.minStaff??1;
   if(mc>0){
     const cov=uncovered(y,m);
@@ -907,24 +890,61 @@ function mesHTML(){
   }
   return h;
 }
-function statsHTML(){
-  const y=V.sy,ws=workers(),st=ws.map(w=>({w,s:yearStats(w.id,y)})).filter(x=>x.s.known);
-  let h=`<h2>Estadísticas</h2><div class="row"><button class="btn sec sm" data-a="sy" data-d="-1">‹</button><b class="sp" style="text-align:center">Año ${y}</b><button class="btn sec sm" data-a="sy" data-d="1">›</button></div><div style="height:8px"></div>`;
-  if(!st.length)return h+`<div class="card muted">Sin datos para ${y}.</div>`;
-  h+=compareTeam(y);
-
-  h+=`<div class="card"><b>Detalle</b><div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px;min-width:100%"><tr class="muted"><td></td><td>Noct.</td><td>Fest.</td><td>Trab.</td><td>Libres</td><td>Vac.</td><td>Días de fin de semana trabajados</td><td>Días sin turno en fin de semana</td></tr>`+st.map(({w,s})=>`<tr><td style="padding:6px 6px 6px 0">${esc(wname(w))}</td><td>${s.night}</td><td>${s.festive}</td><td>${s.worked}</td><td>${s.off}</td><td>${s.vac}</td><td>${s.wkWorked}</td><td>${s.wkFree}</td></tr>`).join('')+`</table></div><p class="muted">Horas planificadas. Esta tabla cuenta días individuales de fin de semana.</p></div>`;
-  const sel=st.find(x=>x.w.id===V.sw)||st[0],hs=sel.s.hours,mx=Math.max(...hs,1);
-  h+=`<div class="card"><select data-a="sw">${st.map(x=>`<option value="${x.w.id}" ${x.w.id===sel.w.id?'selected':''}>${esc(wname(x.w))}</option>`).join('')}</select><svg viewBox="0 0 360 150" width="100%">`+hs.map((v,i)=>{const bh=v/mx*100;return `<rect x="${i*30+6}" y="${115-bh}" width="22" height="${bh}" rx="4" fill="${sel.w.color}"/><text x="${i*30+17}" y="${109-bh}" font-size="9" text-anchor="middle" fill="currentColor">${v?Math.round(v):''}</text><text x="${i*30+17}" y="135" font-size="9" text-anchor="middle" fill="#8a98b3">${MES[i].slice(0,3)}</text>`;}).join('')+`</svg><div class="muted">Horas por mes</div></div>`;
-  return h;
+function statsPage(){
+  const y=V.sy,m=V.sm;
+  const team=workers().filter(w=>!/^por determinar/i.test(w.name));
+  const person=team.find(w=>w.id===V.sw);
+  if(!person)V.sw='';
+  const period=m?MES[m-1]+' '+y:'Año '+y;
+  let html=sectionHeader('Estadísticas')+`<section class="card stats-picker">
+    <label>Vigilante<select data-a="sw"><option value="">Todo el personal</option>
+    ${team.map(w=>`<option value="${esc(w.id)}" ${w===person?'selected':''}>${esc(wname(w))}</option>`).join('')}</select></label>
+    <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
+    <select aria-label="Periodo" data-a="stats-month"><option value="0">Todo ${y}</option>${MES.map((name,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${name} ${y}</option>`).join('')}</select>
+    <button class="btn sec" data-a="stats-step" data-d="1" aria-label="Periodo siguiente">›</button></div>
+    <small>Indra · Horas planificadas · Cómputo de ${n1(compFor(y))} h al mes</small></section>`;
+  if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Ajustes → Archivos.</div>';
+  if(person&&m&&!included(person,mkey(y,m)))return html+`<div class="card">${esc(wname(person))} está fuera del cuadrante de ${period}.</div>`;
+  const rows=statsRows(y,m,person?[person]:team);
+  if(!rows.length)return html+`<div class="card">Sin datos de Indra para ${period}.</div>`;
+  const sum=key=>rows.reduce((n,r)=>n+r[key],0);
+  const metric=(title,val)=>`<div><span>${title}</span><strong>${val}</strong></div>`;
+  const line=(label,val)=>`<div class="pay-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`;
+  const hours=n=>n1(n)+' h';
+  html+=`<section class="card stats-summary"><div class="ct">${uiIcon('clock')}<b>${person?esc(wname(person)):rows.length+' de '+team.length+' VS con datos'}</b></div>
+    <div class="equity-grid">
+      ${metric('Horas totales',hours(sum('total')))}${metric('Horas extra',hours(sum('extra')))}
+      ${metric('Nocturnas',hours(sum('nightHours')))}${metric('Festivas y fin de semana',hours(sum('festive')))}
+    </div>
+    ${line('Horas ordinarias',hours(sum('total')-sum('extra')))}
+    ${line('Días trabajados',sum('worked'))}${line('Turnos de noche',sum('nights'))}
+    ${line('Descansos',sum('off'))}${line('Vacaciones',sum('vac'))}
+    ${person&&m?line('Hasta el cómputo',hours(Math.max(0,compFor(y)-sum('total')))):''}
+    ${person&&!m?line('Meses con datos',rows[0].known):''}
+    ${rows.some(r=>r.incomplete)?'<p class="muted">Hay días sin datos. Solo se cuentan los turnos registrados.</p>':''}</section>`;
+  if(!person)return html+compareTeam(y,m,rows)+(m?coverageStats(y,m):'');
+  const r=rows[0];
+  const counts=new Map();
+  for(const entry of r.months)for(const code of entry.codes)if(code)counts.set(code,(counts.get(code)||0)+1);
+  html+=`<section class="card"><h3>Turnos y ausencias</h3>${[...counts].map(([code,n])=>line(code+' · '+(shiftBy(code)?.name||'Sin clasificar'),n)).join('')}</section>
+    <section class="card"><h3>Fines de semana</h3>
+    ${line('Días trabajados',r.weekWork)}${line('Días libres',r.weekOff)}
+    ${line('Libres',r.free)}${line('Trabajados completos',r.both)}${line('Trabajados en parte',r.split)}${line('Sin clasificar',r.missing)}
+    <small class="muted">Cada fin de semana se asigna al mes del sábado. Las vacaciones y otros permisos se muestran aparte de los días libres.</small></section>`;
+  if(!m){
+    const peak=Math.max(1,...r.months.map(x=>x.total));
+    html+=`<section class="card"><h3>Horas por mes</h3>${r.months.map(x=>`
+      <button class="stats-bar" data-a="stats-open" data-m="${x.m}"><span>${MES[x.m-1].slice(0,3)}</span>
+      <span class="bar"><i style="width:${100*x.total/peak}%"></i></span><b>${hours(x.total)} ›</b></button>`).join('')}
+      ${annualRuns(y,rows)}
+      <h3>Vacaciones</h3>${line('Programadas hasta hoy',r.used)}${line('Previstas después de hoy',r.vac-r.used)}
+      ${person.leave?.[y]!=null?line('Por asignar',n1(person.leave[y]-r.vac)):''}</section>`;
+  }
+  return html;
 }
 function vPersonal(){
   const ws=workers(true);
-  const title=sectionHeader('Equipo',V.pt==='eq'?'<button class="btn" data-a="wedit" data-w="">+ Añadir vigilante</button>':'<strong>Estadísticas</strong>');
-  const seg=`<div class="seg segmented">${[['eq','Fichas'],['mes','Mes'],['ano','Año']].map(([key,label])=>
-    `<button class="btn ${V.pt===key?'':'sec'} sm" aria-pressed="${V.pt===key}" data-a="ptab" data-v="${key}">${label}</button>`).join('')}</div>`;
-  if(V.pt==='mes')return title+seg+`<div class="card row"><button class="btn sec sm" aria-label="Mes anterior" data-a="pmes" data-d="-1">‹</button><b class="sp period-label">${MES[V.m-1]} ${V.y}</b><button class="btn sec sm" aria-label="Mes siguiente" data-a="pmes" data-d="1">›</button></div>`+compareTeam(V.y,V.m)+mesHTML();
-  if(V.pt==='ano')return title+seg+statsHTML();
+  const title=sectionHeader('Equipo','<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button><button class="btn sm" data-a="wedit" data-w="">+ Añadir vigilante</button>');
   const team=ws.map(w=>{
     const hours=monthHours(cells(V.y,V.m,w.id),V.y,V.m,S.shifts,S.config).total;
     const name=wname(w);
@@ -934,7 +954,7 @@ function vPersonal(){
       ${w.responsable?'<span class="tag">Responsable</span>':''}${w.archived?'<span class="tag">Archivado</span>':''}</span>
       <span class="team-arrow" aria-hidden="true">›</span></button>`;
   }).join('');
-  return title+seg+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>${ws.length>1?'<button class="btn sec sm" data-a="mergeProfiles">Unir fichas duplicadas</button>':''}`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
+  return title+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>${ws.length>1?'<button class="btn sec sm" data-a="mergeProfiles">Unir fichas duplicadas</button>':''}`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
 }
 const service=servicePanel({state:()=>S,$,esc,uid,norm,todayStr,save,render,sheet,closeSheet,sectionHeader,uiIcon,shareFile});
 function vTareas(){return service.view();}
@@ -946,7 +966,7 @@ function shiftCategories(){
   }).join('');
 }
 function vArchivos(){
-  return sectionHeader('Archivos','<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button>')+`
+  return sectionHeader('Archivos','<button class="btn sec sm" data-a="pback">‹ Ajustes</button>')+`
   <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">Elige un PDF con texto. Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
   <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
@@ -960,7 +980,8 @@ function vAjustes(){
       <summary>${uiIcon(icon)}<span>${label}<small>${detail}</small></span></summary>
       ${content}
     </details>`;
-  return sectionHeader('Más')+`
+  return sectionHeader('Ajustes')+`
+  <button class="card file-history" data-a="files">${uiIcon('folder')}<span>Archivos<small>Importar, exportar y recuperar cuadrantes</small></span>›</button>
   <button class="card file-history" data-a="gonomina">${uiIcon('pay')}<span>Mi nómina<small>Importes, variables y configuración salarial</small></span>›</button>
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
@@ -991,6 +1012,7 @@ function vAjustes(){
 }
 document.addEventListener('toggle',event=>{
   const group=event.target;
+  if(group.isConnected&&group.matches?.('.future'))V.futureOpen=group.open;
   if(!group.isConnected||!group.matches?.('.settings-group'))return;
   if(group.open){
     V.settings=group.dataset.group;
@@ -1040,12 +1062,13 @@ document.addEventListener('click',e=>{
   if(a==='pair'){V.pair=!V.pair;V.pick=null;render();return;}
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
-  else if(a==='files'||a==='backgrid'){
-    if(a==='files'){
+  else if(a==='files'||a==='team'||a==='backgrid'){
+    if(a!=='backgrid'){
       [V.y,V.m]=planningMonth().split('-').map(Number);
       V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
     }
-    tab=a==='files'?'archivos':'cuadrante';render();$('#content-scroll').scrollTop=0;
+    tab={files:'archivos',team:'personal',backgrid:'cuadrante'}[a];
+    render();$('#content-scroll').scrollTop=0;
   }
   else if(a==='snapshots')showSnapshots();
   else if(a==='pickday'){V.date=t.dataset.date;V.mode='dia';render();}
@@ -1072,8 +1095,16 @@ document.addEventListener('click',e=>{
   else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
   else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render();}
   else if(a==='mode'){V.mode=t.dataset.m;if(V.mode==='mes'&&V.date){[V.y,V.m]=V.date.split('-').map(Number);}render();}
-  else if(a==='ptab'){if(V.pt==='ano')V.y=V.sy;V.pt=t.dataset.v;if(V.pt==='ano')V.sy=V.y;render();} else if(a==='pmes'){let mm=V.m+(+t.dataset.d),yy=V.y;if(mm<1){mm=12;yy--;}if(mm>12){mm=1;yy++;}V.m=mm;V.y=yy;render();} else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
-  else if(a==='sy'){V.sy+=+t.dataset.d;render();}
+  else if(a==='stats-step'){
+    if(!V.sm)V.sy+=+t.dataset.d;
+    else{
+      const d=new Date(V.sy,V.sm-1+Number(t.dataset.d),1);
+      V.sm=d.getMonth()+1;V.sy=d.getFullYear();
+    }
+    render();
+  }
+  else if(a==='stats-open'){V.sm=+t.dataset.m;render();$('#content-scroll').scrollTop=0;}
+  else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
   else if(a==='cell')(V.pair?pickCell:editCell)(t.dataset.w,t.dataset.date);
   else if(a==='day'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='iss'){const w=S.workers.find(x=>x.id===t.dataset.w);sheet(`<h2>${esc(wname(w))}</h2>`+planningIssues(w.id,V.y,V.m).map(i=>`<div class="chg">Día ${i.day}: ${esc(i.msg)}</div>`).join('')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);}
@@ -1116,7 +1147,7 @@ document.addEventListener('change',e=>{
   }
   else if(a==='appearance'){S.appearance=t.value;save();render();}
   else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);S.payM[kk]=Object.assign(S.payM[kk]||{},{[t.dataset.k]:t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
-  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;save();render();} else if(a==='hide'){S.hide=t.checked;save();}
+  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;save();render();} else if(a==='hide'){S.hide=t.checked;save();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();updateBell();}
@@ -1154,7 +1185,7 @@ function editWorker(id,assign=false){
   $('#ws').onclick=()=>{
     if(!$('#leave').reportValidity())return;
     const n=fullName($('#wn').value);if(!n)return;
-    if((!id||personKey(n)!==personKey(w.name))&&workers(true).some(other=>other.id!==id&&personKey(other.name)===personKey(n)))return alert('Ya existe una ficha con ese nombre. Revisa Equipo antes de crear otra.');
+    if((!id||personKey(n)!==personKey(w.name))&&workers(true).some(other=>other.id!==id&&personKey(other.name)===personKey(n)))return alert('Ya existe una ficha con ese nombre. Revisa Cuadrante → Equipo antes de crear otra.');
     const o=id?w:{id:uid(),service:S.service};o.phone=$('#phone').value.trim();
     if($('#forget-aliases')?.checked)delete o.importAliases;
     o.leave??={};
@@ -1336,7 +1367,7 @@ function reviewPeople(res,fname,file){
         <button type="button" class="btn sec sm link-toggle" aria-expanded="${!compact}">${compact?'Cambiar':'Listo'}</button></div>
         <div class="link-form" ${compact?'hidden':''}>
         ${!selected&&suggest.length?`<div class="link-picks">${suggest.map(w=>`<button type="button" class="btn ol sm" data-suggest="${esc(w.id)}">${esc(w.name)}${team.filter(x=>personKey(x.name)===personKey(w.name)).length>1?' · ficha '+(team.indexOf(w)+1):''}</button>`).join('')}</div>`:''}
-        ${!suggest.length&&candidates.length?'<p class="warn">Ficha archivada. Reactívala en Equipo.</p>':''}
+        ${!suggest.length&&candidates.length?'<p class="warn">Ficha archivada. Reactívala en Cuadrante → Equipo.</p>':''}
         <select data-person="${i}" aria-label="Ficha de ${esc(name)}">
           <option value="">Elegir ficha…</option>
           ${ordered.map(w=>`<option value="id:${esc(w.id)}" ${choice==='id:'+w.id?'selected':''}>${suggest.includes(w)?'★ ':''}${esc(w.name)}${team.filter(x=>personKey(x.name)===personKey(w.name)).length>1?' · ficha '+(team.indexOf(w)+1):''}</option>`).join('')}
@@ -1381,7 +1412,7 @@ function reviewPeople(res,fname,file){
         if(!key){pending++;return;}
         const same=matchPerson(full,all);
         if(same.selected||all.some(w=>personKey(w.name)===key)){
-          error='Ya existe una ficha para '+full+'. Selecciónala o reactívala en Equipo.';return;
+          error='Ya existe una ficha para '+full+'. Selecciónala o reactívala en Cuadrante → Equipo.';return;
         }
         const equivalent=matchPerson(full,[...added.values()]).selected;
         if(!equivalent)added.set(key,{name:full,id:uid()});
@@ -1473,7 +1504,7 @@ function previewImport(res,fname,file,reviewed=false){
   <p>${dudosas?`<span class="warn">⚠ ${dudosas} casillas dudosas</span>`:'✓ 0 casillas dudosas'}</p>
   ${[...new Set(res.months.flatMap(m=>m.workers.map(w=>w.rename).filter(Boolean)))].map(n=>`<p>Se completará el nombre de la ficha · ${esc(n)}</p>`).join('')}
   ${newNames.size?`<p>Se crearán ${newNames.size} perfiles: ${[...newNames].map(n=>esc(tcase(n))).join(', ')}</p>`:''}
-  ${unknown.size?`<p class="warn">Códigos nuevos: ${[...unknown].map(esc).join(', ')}. Se crearán como «ausencia» gris; edítalos en Más → Turnos y cómputo.</p>`:''}
+  ${unknown.size?`<p class="warn">Códigos nuevos: ${[...unknown].map(esc).join(', ')}. Se crearán como «ausencia» gris; edítalos en Ajustes → Turnos y cómputo.</p>`:''}
   ${res.months.some(m=>m.workers.some(w=>!enrolled(w.profileId,mkey(m.year,m.month))))?'<p class="warn">Hay vigilantes desmarcados en esos meses. Sus turnos se guardarán sin activarlos. Puedes recuperarlos en Planificación → Vigilantes por mes.</p>':''}
   <details><summary>Ver cuadrante leído por mes</summary>
   ${res.months.map(m=>`<details><summary>${MES[m.month-1]} ${m.year} · ${m.workers.length} filas</summary>
@@ -1507,7 +1538,7 @@ function applyImport(){
   }
   recordEdits(changes.filter(c=>c.on).map(c=>({wid:c.wid,date:iso(c.y,c.m,c.d),from:c.from,to:c.to})));
   S.lastAction={type:'version',ts:S.history[0].ts};
-  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.f='all';autoMe();save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
+  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.external=false;V.f='all';autoMe();save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<button class="btn sm" data-a="compare">Comparar versiones</button>':''}`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;autoMe();save();closeSheet();render();}});}
@@ -1606,7 +1637,7 @@ function exportPDF(){
 const SWAPS={has:k=>swapSet().has(k)};
 function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
 function exportICS(){
-  const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero tu nombre en Más → Mi perfil (o un vigilante en «Quién»).');return;}
+  const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero tu nombre en Ajustes → Mi perfil (o un vigilante en «Quién»).');return;}
   const f=min=>{const d=new Date(min*60000);return `${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`;};
   const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',seq=Math.floor(Date.now()/1000),al=[...new Set([S.alarm1,S.alarm2].filter(x=>x>0))];
   const alarm=(min,txt)=>['BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(txt)}`,`TRIGGER:${min>0?'-':''}PT${min}M`,'END:VALARM'];
@@ -1731,7 +1762,7 @@ function vNomina(){
     </section>`;
   h+=`<div class="salary-source"><span>Horas y pluses de</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1">Mes anterior</button></div></div>`;
   const C=payCalc(y,m);
-  if(C.noMe)return h+`<div class="card">Elige tu nombre en Más → Mi perfil para calcular tu nómina a partir de tu cuadrante.</div>`;
+  if(C.noMe)return h+`<div class="card">Elige tu nombre en Ajustes → Mi perfil para calcular tu nómina a partir de tu cuadrante.</div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
   const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0&&!i.ext;
   const {base}=C,rate=KM[wy-2026]||KM[y-2026];

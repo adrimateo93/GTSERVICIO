@@ -708,3 +708,17 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 .month-choices input:focus-visible+span {outline:2px solid var(--focus)}
 .roster-save {position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--ln);padding:10px 0}
 .inactive-day {color:var(--mu);background:var(--ln);text-align:center}
+
+/* Estadísticas */
+#tabs > [data-t="stats"] {font-size:clamp(10px,2.7vw,13px)}
+.stats-picker .roster-pick {gap:10px;margin:6px 0 10px}
+.stats-picker select {min-width:0;margin:4px 0;font-size:16px}
+.stats-picker .roster-pick select {text-align:center;flex:1}
+.stats-picker small {color:var(--mu);display:block}
+.stats-summary .equity-grid {margin:14px 0}
+.stats-summary .equity-grid div {align-content:space-between}
+.stats-summary .equity-grid div:nth-child(2) strong {color:light-dark(#087354,#74e2b9)}
+.stats-bar {cursor:pointer;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;width:100%;gap:12px;padding:12px 0;color:var(--tx);background:transparent;border:none;font:inherit;text-align:left}
+.stats-bar .bar {height:8px}
+.stats-bar b {font-variant-numeric:tabular-nums}
+#view[data-page="stats"] .scroll-table th:first-child {white-space:normal;min-width:92px;max-width:145px;overflow-wrap:anywhere}
