@@ -155,46 +155,74 @@ function dateShort(date){
   const [y,m,d]=date.split('-');
   return d+'/'+m+'/'+y;
 }
-function forecast(wid,today){
-  // Solo para la previsión. Una V sigue siendo una ausencia en el resto de la app.
-  const kind=day=>{
-    const code=codeOn(wid,day);
-    return code==='V'?'off':shiftBy(code)?.kind;
-  };
-  const current=kind(today);
-  let streak=0;
-  if(current==='work'||current==='off'){
-    while(streak<366&&kind(addDays(today,-streak))===current)streak++;
-  }
-  let first='',weekend='',long='',run=current==='off'?streak-1:0,workDays=0,unknown=false;
-  const holidays=[];
-  for(let i=0;i<366;i++){
-    const date=addDays(today,i),type=kind(date);
-    if(type==='work'&&S.config.holidays.includes(date))holidays.push(date);
-    if(!first){
-      if(!type)unknown=true;
-      if(type==='work')workDays++;
+function personalMonth(wid,now){
+  const current=todayStr(now).slice(0,7),period=V.summaryMonth||current;
+  const [y,m]=period.split('-').map(Number),today=todayStr(now);
+  const external=outsideMonth(y,m),valid=external.filter(x=>!x.conflict);
+  const outsideDays=new Set(valid.map(x=>x.date));
+  const table=cells(y,m,wid),cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
+  const adjustment=+S.payM[period]?.extraH||0;
+  const threshold=(+S.pay.computo||compFor(y))*Math.min(100,Math.max(1,S.pay.jornada||100))/100;
+  const sites=new Map();
+  for(const x of valid)if(!sites.has(norm(x.name)))sites.set(norm(x.name),x.name);
+  function count(full){
+    const data={indra:0,external:0,night:0,fin:0,off:0,vac:0,turns:0,bySite:new Map()};
+    const dates=new Set();
+    function add(s,date,site){
+      const start=new Date(date+'T'+s.start);
+      const finish=new Date(date+'T'+s.end);
+      if(finish<=start)finish.setDate(finish.getDate()+1);
+      if(!full&&finish>now)return;
+      const b=breakdown(s,date,cfg),hours=b.total/60;
+      if(site){
+        data.external+=hours;
+        data.bySite.set(site,(data.bySite.get(site)||0)+hours);
+      }else data.indra+=hours;
+      data.night+=b.night/60;
+      data.fin+=(S.pay.festCrit==='natural'?b.festiveNat:b.festive)/60;
+      data.turns++;dates.add(date);
     }
-    run=type==='off'?run+1:0;
-    if(run&&!first)first=date;
-    if(run>=3&&!long)long=addDays(date,1-run);
-    if(!weekend&&run>=2&&new Date(date+'T12:00').getDay()===0)weekend=addDays(date,-1);
+    table.forEach((code,i)=>{
+      const date=iso(y,m,i+1),s=shiftBy(code);
+      if(s?.kind==='work'&&s.start&&s.end)add(s,date);
+      else if(full||date<=today){
+        if(code==='V')data.vac++;
+        else if(s?.kind==='off'&&!outsideDays.has(date))data.off++;
+      }
+    });
+    for(const x of valid)add(x,x.date,norm(x.name));
+    data.days=dates.size;
+    data.adjust=full||period<current?adjustment:0;
+    data.total=data.indra+data.external+data.adjust;
+    data.extra=Math.max(0,r1(r1(data.indra+data.adjust)-threshold))+data.external;
+    return data;
   }
-  return {current,streak,first,weekend,long,workDays,unknown,holidays};
-}
-function forecastCard(wid,today){
-  const f=forecast(wid,today);
-  const title=f.current==='off'?'Días de descanso seguidos':f.current==='work'?'Días de trabajo seguidos':'Hoy';
-  const dateButton=date=>date?`<button data-a="showdate" data-date="${date}">${dateShort(date)} ›</button>`:'Sin confirmar';
-  const extra=f.first&&!f.unknown&&f.workDays?` · ${f.workDays} ${f.workDays===1?'turno':'turnos'} desde hoy`:'';
-  return `<section class="card forecast"><div class="ct">${uiIcon('calendar')}<b>Previsión de descansos</b></div>
-    <div>${title}<strong>${f.streak||esc(shiftBy(codeOn(wid,today))?.name||'Sin datos')}</strong></div>
-    <div><span>${f.current==='off'?(codeOn(wid,today)==='V'?'Vacaciones':'Descanso actual'):'Primer descanso registrado'}${extra}</span>${f.first===today?'Hoy':dateButton(f.first)}</div>
-    <div><span>Fin de semana libre desde</span><span>${dateButton(f.weekend)}</span></div>
-    <div><span>3 o más días de descanso desde</span><span>${dateButton(f.long)}</span></div>
-    <div>Festivos con turno <span>${f.holidays.slice(0,3).map(dateShort).join(' · ')||'Sin confirmar'}</span></div>
-    ${holidayBlock(wid,today)}
-    <small>Según las fechas de inicio del cuadrante. Se suman los días libres (L) y las vacaciones (V).</small></section>`;
+  const done=count(false),all=count(true);
+  const amount=(n,unit)=>n1(n)+(unit===' días'&&n===1?' día':unit);
+  const line=(label,a,b,unit=' h',cls='')=>`<div class="summary-line ${cls}"><span>${esc(label)}</span><b>${amount(a,unit)}</b><b>${amount(b,unit)}</b></div>`;
+  const metric=(label,k,unit,cls)=>line(label,done[k],all[k],unit,cls);
+  return `<section class="card personal-month" aria-label="Mi resumen mensual">
+    <div class="ct">${uiIcon('calendar')}<b>Mi resumen mensual</b></div>
+    <div class="roster-pick"><button class="btn sec" data-a="summary-period" data-d="-1" aria-label="Mes anterior">‹</button>
+    <strong>${MES[m-1]} ${y}</strong><button class="btn sec" data-a="summary-period" data-d="1" aria-label="Mes siguiente">›</button></div>
+    <div class="summary-line summary-head"><span>Concepto</span><span>Hasta hoy</span><span>Mes entero</span></div>
+    ${metric('Horas totales','total',' h','sum-total')}
+    ${metric('Indra','indra')}
+    ${metric('Otros servicios','external')}
+    ${[...sites].map(([key,name])=>line(name,done.bySite.get(key)||0,all.bySite.get(key)||0,' h','sum-site')).join('')}
+    ${adjustment?metric('Ajuste manual','adjust'):''}
+    ${metric('Extras totales','extra',' h','sum-extra')}
+    ${metric('Nocturnas','night')}
+    ${metric('Festivas y fin de semana','fin')}
+    ${metric('Turnos','turns','')}
+    ${metric('Días trabajados','days','')}
+    ${metric('Descansos','off',' días')}
+    ${metric('Vacaciones','vac',' días')}
+    ${external.length>valid.length?'<p class="warn">Hay turnos externos solapados. No se incluyen en el cálculo.</p>':''}
+    ${!table.some(Boolean)?'<p class="muted">Sin cuadrante de Indra para este mes.</p>':''}
+    <p class="muted">Hasta hoy se cuentan turnos terminados según el horario. El mes entero incluye lo previsto. Las extras suman los otros servicios y las horas de Indra por encima de ${n1(threshold)} h${adjustment?' con el ajuste mensual':''}.</p>
+    <div class="row">${period!==current?'<button class="btn sec sm" data-a="summary-period" data-d="0">Mes actual</button>':''}
+    <button class="btn sec sm" data-a="show-jobs" data-date="${period}">Otros servicios ›</button></div></section>`;
 }
 function substituteOptions(owner,date){
   const [y,m]=date.split('-').map(Number);
@@ -403,7 +431,7 @@ function vInicio(){
     if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0],m.id);
   }
   if(m){
-    h+=forecastCard(m.id,td);
+    h+=personalMonth(m.id,dt);
     const later=upcoming(m.id,dt,4,366).slice(1);
     if(later.length)h+=`<details class="card future"><summary>Turnos después de mi próxima entrada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
@@ -413,7 +441,7 @@ function vInicio(){
       <p>En <b>Cuadrante → Archivos</b>, importa tu PDF. Si prefieres empezar a mano, añade los vigilantes en <b>Equipo</b>.</p>
       <p>Después elige tu nombre en <b>Más → Mi perfil</b>.</p></div>`;
   }else if(!m){
-    h+='<div class="card">Selecciona tu nombre en <b>Más → Mi perfil</b> para ver tu próxima entrada y tus descansos.</div>';
+    h+='<div class="card">Selecciona tu nombre en <b>Más → Mi perfil</b> para ver tu próxima entrada y tu resumen mensual.</div>';
   }
 
   return h+'</div>';
@@ -914,6 +942,13 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='summary-period'){
+    const [y,m]=(V.summaryMonth||todayStr().slice(0,7)).split('-').map(Number);
+    const date=new Date(y,m-1+Number(t.dataset.d),1);
+    const key=mkey(date.getFullYear(),date.getMonth()+1);
+    V.summaryMonth=+t.dataset.d&&key!==todayStr().slice(0,7)?key:null;
+    render();return;
+  }
   if(a==='job-view'){
     [V.y,V.m]=planningMonth().split('-').map(Number);
     Object.assign(V,{external:t.dataset.job==='1',mode:'mes',pair:false,pick:null,date:iso(V.y,V.m,1)});
@@ -1810,16 +1845,6 @@ function myFinish(current,person){
   return `<div class="my-end"><small>Fin de tu turno · ${fmtT(job.end)}</small>
     <button class="handover-row" data-a="showdate" data-date="${endDay}"><strong>${label}${esc(new Intl.ListFormat('es').format(names))}</strong></button>
     <div class="handover-time">Faltan <strong data-countdown="${end}">${countdown(end)}</strong></div></div>`;
-}
-function holidayBlock(id,today){
-  let start=today;
-  for(let i=0;i<366&&codeOn(id,start)!=='V';i++)start=addDays(start,1);
-  if(codeOn(id,start)!=='V')return '';
-  const active=start===today;
-  for(let i=0;i<365&&codeOn(id,addDays(start,-1))==='V';i++)start=addDays(start,-1);
-  let stop=start,n=0;
-  while(n<730&&codeOn(id,stop)==='V'){n++;stop=addDays(stop,1);}
-  return `<div><span>${active?'Vacaciones en curso':'Próximas vacaciones'} · ${n} día${n===1?'':'s'}</span><button data-a="showdate" data-date="${start}">${dateShort(start)}${n>1?' – '+dateShort(addDays(stop,-1)):''} ›</button></div>`;
 }
 const restLimit=()=>S.config.minRest??12;
 function alertGroups(){

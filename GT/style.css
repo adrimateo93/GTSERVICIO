@@ -505,10 +505,7 @@ main { padding-bottom: 20px; }
 .equity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .equity-grid > div { display:grid; gap:4px; background:var(--surface-tint); padding:10px; border-radius:12px; font-size:13px; }
 .equity-grid strong { font-size:21px; color:var(--focus); }
-.equity-grid small,.forecast small,.candidate small { color:var(--mu); }
-.forecast { grid-column:1/-1; }
-.forecast > div:not(.ct) { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; padding:8px 0; border-top:1px solid var(--ln); }
-.forecast button { background:none; color:var(--focus); border:0; font:inherit; font-weight:600; padding:4px 0; white-space:nowrap; cursor:pointer; }
+.equity-grid small,.candidate small { color:var(--mu); }
 .candidate { display:grid; gap:5px; padding:12px 0; border-top:1px solid var(--ln); }
 .candidate span { font-size:14px; }
 .candidate button { justify-self:start; }
@@ -556,7 +553,6 @@ main { padding-bottom: 20px; }
 .sv-search { align-items:center; }
 .sv-search .btn { height:44px; }
 .sv-search input { margin:0; height:44px; }
-.forecast > div:not(.ct) > span:last-child { text-align:right; }
 
 /* Un único destino para cada herramienta. */
 .settings-group,.file-history {
@@ -687,3 +683,15 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 #view[data-page="nomina"] summary {cursor:pointer;font-weight:650}
 #view[data-page="nomina"] .card .card {box-shadow:none;padding:8px 0;border:none}
 #view[data-page="nomina"] [data-a="show-jobs"] {margin-top:12px}
+
+.personal-month {grid-column:1/-1;font-variant-numeric:tabular-nums}
+.personal-month .roster-pick {margin-top:12px}
+.summary-line {display:grid;grid-template-columns:minmax(0,1.55fr) repeat(2,minmax(0,1fr));gap:5px;padding:10px 0;align-items:center;font-size:clamp(13px,3.55vw,16px);border-bottom:1px solid var(--ln)}
+.summary-line>:not(:first-child) {text-align:right}
+.summary-line span {overflow-wrap:anywhere}
+.summary-head {font-size:12px;color:var(--mu);font-weight:600}
+.sum-total,.sum-extra {font-weight:700;color:var(--focus);background:color-mix(in srgb,var(--ac) 9%,transparent);margin:0 -6px;padding:12px 6px;border-radius:8px}
+.sum-extra {color:light-dark(#087354,#74e2b9);background:#10b98112}
+.sum-site {font-size:13px;color:var(--mu)}
+.sum-site span {padding-left:12px;border-left:2px solid var(--ac)}
+.personal-month p {line-height:1.45;font-size:13px}
