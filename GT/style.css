@@ -922,3 +922,17 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #brushes button[aria-pressed=true]{border-color:var(--ac);background:var(--selection)}
 #plan-base,#month-base{margin:10px 0}
 .changed-list summary{color:var(--mu)}
+.pay-split details{margin:0;border-bottom:1px solid var(--ln)}
+.pay-split details>summary,.pay-split footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 0}
+.pay-split summary span{flex:1 1 124px;font-weight:650;min-width:0}
+.pay-split summary span:before{content:'› ';color:var(--focus)}
+.pay-split details[open] summary span:before{content:'⌄ '}
+.pay-split summary::after{display:none}
+.pay-split summary small{display:block;font-size:12px;font-weight:400;letter-spacing:0;margin-top:5px}
+.pay-split summary b,.pay-split footer strong{margin-left:auto;font-variant-numeric:tabular-nums;color:light-dark(#087354,#74e2b9);font-size:clamp(16px,4.7vw,21px)}
+.pay-split footer{padding-bottom:0;font-weight:700}
+.pay-split footer strong{font-size:clamp(22px,6.6vw,32px)}
+#view[data-page=nomina] .pay-row{flex-wrap:wrap;gap:5px}
+#view[data-page=nomina] .pay-row span{flex:1 1 130px;overflow-wrap:anywhere}
+#view[data-page=nomina] .pay-row b{margin-left:auto;max-width:100%;white-space:normal}
+#plan-games{margin-top:8px}

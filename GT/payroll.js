@@ -181,7 +181,7 @@ function calc(year,useOv,ord){
   }
   const nPro=Object.values(PK).filter(k=>S[k]==='pro').length;
   if(nPro>0&&pagaAmt>0) lines.push({label:`Prorrata de pagas extra (${nPro} paga${nPro>1?'s':''} ÷ 12)`,amt:r2(nPro*pagaAmt/12),ssAmt:r2(nPro*pagaSS/12),irpfAmt:r2(nPro*pagaIrpf/12),paga:true});
-  if(!ord&&(S.month in PK)&&S[PK[S.month]]==='int'&&pagaAmt>0) lines.push({label:`Paga extra de ${PAGAS[S.month]}`,amt:r2(pagaAmt),ssAmt:0,irpfAmt:r2(pagaIrpf),paga:true});
+  if(!ord&&(S.month in PK)&&S[PK[S.month]]==='int'&&pagaAmt>0) lines.push({label:`Paga extra de ${PAGAS[S.month]}`,amt:r2(pagaAmt),ssAmt:0,irpfAmt:r2(pagaIrpf),paga:true,separatePay:true});
   const ssBase=lines.reduce((s,l)=>s+l.ssAmt,0)+(3-nPro)*pagaSS/12;
   const overtime=lines.reduce((n,l)=>n+(l.overtime?l.ssAmt:0),0);
   const common=Math.min(ssBase-overtime,S.baseMax);
