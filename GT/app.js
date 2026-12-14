@@ -830,7 +830,7 @@ function planningSheet(){
     ]],
     ['Comunicación',[['whatsapp','message','Preparar WhatsApp','Cambios, aviso de cuadrante o texto libre']]]
   ];
-  sheet(`<h2>Planificación</h2>${me()&&!monthTeam(planningMonth()).length?`<button class="btn sec" data-a="games" data-date="${planningMonth()}">Mis partidos de fútbol</button>`:''}<p class="muted">${MES[month-1]} ${year} · ${monthTeam(planningMonth()).length} VS · ${hoursSettings(year)}</p>${monthTarget(year,month)}
+  sheet(`<h2>Planificación</h2>${me()&&!monthTeam(planningMonth()).length?`<button class="btn sec" data-a="games" data-date="${planningMonth()}">Mis partidos de fútbol</button>`:''}<p class="muted">${MES[month-1]} ${year} · ${monthTeam(planningMonth()).length} VS · Cómputo de ${n1(compFor(year,month))} h</p>
     ${groups.map(([label,items])=>`<h3>${label}</h3><div class="plan-menu">${items.map(([action,icon,title,detail])=>`
       <button data-a="${action}">${uiIcon(icon)}<span><strong>${title}</strong><small>${detail}</small></span>›</button>`).join('')}</div>`).join('')}`);
 }
@@ -1120,7 +1120,7 @@ function footballEditor(key){
     mm.matches??={};
     mm.matches[owner]=data;
     delete mm.pFer;delete mm.pRia;
-    Object.assign(V,{y,m,mode:'mes',date:iso(y,m,1),external:false});
+    Object.assign(V,{y,m,mode:'mes',date:iso(y,m,1),external:!!V.external});
     save();closeSheet();render();
   };
 }
@@ -1129,6 +1129,7 @@ function outsideView(){
   const head=sectionHeader('Cuadrante',owner?'<button class="btn sm" data-a="outside-edit">+ Turno</button>':'')+serviceTabs();
   if(!owner)return head+'<div class="card">Selecciona tu ficha en Ajustes → Mi perfil para registrar tus servicios extraordinarios.</div>';
 
+  const f=football(mkey(y,m)),count=f.pFer+f.pRia;
   const rows=outsideMonth(y,m),valid=rows.filter(x=>!x.conflict);
   const sum=k=>n1(valid.reduce((s,x)=>s+x[k],0));
   const payDate=addDays(iso(y,m,daysInMonth(y,m)),S.pay.venc?1:0).slice(0,7);
@@ -1137,7 +1138,13 @@ function outsideView(){
     return `<button data-a="${matches.length===1?'outside-edit':'outside-day'}" data-id="${esc(matches[0]?.id)}" data-date="${date}" class="${matches.length?'modified':''}" style="${i?'':'grid-column:'+((dow(y,m,1)+6)%7+1)}">${i+1}<strong>${matches.some(x=>x.conflict)?'⚠':matches.length?n1(matches.reduce((s,x)=>s+x.hours,0))+'h':'·'}</strong></button>`;
   }).join('');
   return head+`<section class="card"><div class="roster-pick"><button class="btn sec" data-a="mm" data-d="-1" aria-label="Mes anterior">‹</button><b>${MES[m-1]} ${y}</b><button class="btn sec" data-a="mm" data-d="1" aria-label="Mes siguiente">›</button></div>
-  <b>${esc(wname(owner))}</b><p class="muted">Toca un día para añadir o editar un turno. Usa + Turno para añadir otro el mismo día.</p>
+  <p class="muted">${esc(wname(owner))}</p>
+  <h3>Partidos de fútbol</h3>
+  ${count?`<div class="pay-row"><span>Ferrol · ${f.pFer} × ${eur(f.rateFer)}</span><b>${eur(f.pFer*f.rateFer)}</b></div>
+  <div class="pay-row"><span>Riazor · ${f.pRia} × ${eur(f.rateRia)}</span><b>${eur(f.pRia*f.rateRia)}</b></div>`:''}
+  <button class="btn" data-a="games" data-date="${mkey(y,m)}">${count?'Editar partidos · '+eur(f.pFer*f.rateFer+f.pRia*f.rateRia):'Añadir partidos'}</button>
+  <p class="muted">Solo plus económico. No añadas estos partidos al calendario.</p></section>
+  <section class="card"><h3>Turnos por horas</h3><p class="muted">Toca un día para añadir o editar un turno.</p>
   <div class="plan-days">${[...'LMXJVSD'].map(x=>'<b>'+x+'</b>').join('')}${days}</div>
   <b>${sum('hours')} h extra · ${sum('night')} h nocturnas · ${sum('fin')} h festivas</b>
   <p class="muted">Se pagan como extras desde la primera hora. No repitas estas horas en los ajustes de nómina.</p>
@@ -2415,14 +2422,19 @@ function vNomina(){
     </details>
     <footer><span>Total neto</span><strong>${mny(R.liq)}</strong></footer>
     </section>
-    <div class="pay-metrics">${[['Indra',i.tot],['Otros servicios',i.ext],['Extras totales',R.otH]].map(([label,hours])=>`<div><small>${label}</small><b>${n1(hours)} h</b></div>`).join('')}</div>
     <section class="card pay-target">${monthTarget(wy,wm)}
-    ${row('Indra con ajustes',n1(r1(i.tot+i.extra))+' h')}
+    ${row('Indra',n1(i.tot)+' h')}
+    ${i.extra?row('Ajuste de horas',n1(i.extra)+' h'):''}
     ${row('Cómputo aplicado · '+P.jornada+' %',n1(R.ordH)+' h')}
     ${row('Extras de Indra',n1(base.otH)+' h','earned')}
     ${i.ext?row('Extras de otros servicios',n1(i.ext)+' h','earned')+row('Total extras',n1(R.otH)+' h','earned'):''}
+    ${row('Horas totales',n1(hTot)+' h')}
+    <details><summary>Horas con pluses</summary>
+      ${row('Nocturnas trabajadas',n1(i.night+i.extNight)+' h')}${row('Horas con plus nocturno',n1(i.payableNight+i.extPaidNight)+' h')}${row('Festivas y fin de semana',n1(i.fin+i.extFin)+' h')}
+      ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
+      <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     </section>
-    ${noData?'<p class="card warn">Sin turnos en el mes de trabajo. Revisa los conceptos fijos y los ajustes.</p>':''}
+    ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
     ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
     <h2>Detalle del mes</h2>
     <details class="card"><summary>Bruto y descuentos conjuntos</summary>
@@ -2438,12 +2450,6 @@ function vNomina(){
         row('Total bruto',eur(rows.reduce((n,x)=>n+x.gross,0)),'earned')+
         row('Neto adicional estimado',eur(rows.reduce((n,x)=>n+x.net,0)),'earned');
     })():'<p>Sin horas por encima del cómputo.</p>'}</details>`:''}
-    <details class="card"><summary>Horas · ${n1(hTot)} h en total</summary>
-      ${row('Indra',n1(i.tot)+' h')}${row('Ajuste de horas',n1(i.extra)+' h')}${row('Otros servicios',n1(i.ext)+' h')}
-      ${row('Cómputo ordinario',n1(R.ordH)+' h')}${row('Horas extra totales',n1(R.otH)+' h')}
-      ${row('Nocturnas trabajadas',n1(i.night+i.extNight)+' h')}${row('Horas con plus nocturno',n1(i.payableNight+i.extPaidNight)+' h')}${row('Festivas y fin de semana',n1(i.fin+i.extFin)+' h')}
-      ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
-      <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     <h2>Ajustes del mes</h2>
     <details class="card"><summary>Horas, formación y otros pluses</summary>
       ${PV.hide?'Muestra los importes para editar.':`<p class="muted">${PMES[wm-1]} ${wy} · No repitas turnos ni pluses ya registrados en otros servicios.</p>
@@ -2488,7 +2494,7 @@ function vNomina(){
   h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><div style="margin-top:8px">
 
   <div class="row"><div class="sp"><label>Jornada (%)</label><input type="number" min="1" max="100" data-a="pc" data-k="jornada" data-n="1" value="${P.jornada}"></div><div class="sp"><label>Tipo de IRPF (%)</label><input type="number" step="0.01" min="0" max="47" data-a="pc" data-k="irpfFix" data-n="1" value="${P.irpfFix}"></div></div>
-  <p>${hoursSettings(wy)}</p>
+
   <label>Fecha de antigüedad</label><input type="date" data-a="pc" data-k="ingreso" value="${P.ingreso}">
   <div class="row">${pg('pgMar','Paga de marzo')}${pg('pgJul','Paga de julio')}${pg('pgNav','Paga de Navidad')}</div>
   <label class="chk" style="color:var(--tx);font-size:15px"><input type="checkbox" data-a="pcb" data-k="resp" ${P.resp?'checked':''}> Aplicar el plus de responsable en las horas del cuadrante</label><label>Plus de responsable</label><select data-a="pc" data-k="respMode"><option value="hora" ${P.respMode==='hora'?'selected':''}>Tarifa por hora del convenio</option><option value="pct" ${P.respMode==='pct'?'selected':''}>10 % del salario base</option></select>
