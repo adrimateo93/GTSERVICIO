@@ -135,8 +135,9 @@ function calc(year,useOv,ord){
     if(S.respMode==='pct') add(`Responsable de equipo (10 % del salario base, ${r2(hRes)} h)`,(fixed(S.cat,"base",workYear)||baseFull)*0.10*Math.min(f,hRes/S.computo),true,true);
     else { const rate=[0.72,0.74,0.77,0.80,0.84][workYear-2026]; add(`Responsable de equipo (${r2(hRes)} h × ${fmt(rate)})`,hRes*rate,true,true); }
   }
-  if(S.pFer>0) add(`Plus fútbol (${S.pFer} × ${fmt(70)})`,S.pFer*70,true,true);
-  if(S.pRia>0) add(`Plus fútbol (${S.pRia} × ${fmt(90)})`,S.pRia*90,true,true);
+  for(const [place,count,rate] of [['Ferrol',S.pFer,S.rateFer??70],['Riazor',S.pRia,S.rateRia??90]]){
+    if(count>0)add(`Fútbol · ${place} (${count} × ${fmt(rate)})`,count*rate,true,true,{football:true});
+  }
   let otRate=hourRate;
   if(S.otNoct) otRate+=fixed(S.cat,'noct',workYear);
   if(cat.vig&&S.otFin) otRate+=variable(1.02);

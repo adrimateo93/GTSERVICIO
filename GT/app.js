@@ -3,7 +3,7 @@ import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=51';
+import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=57';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -1053,10 +1053,42 @@ function outsideMonth(y,m,owner=S.me){
     return {...r,conflict:outsideConflict(r,rows),hours:t.total/60,night:t.night/60,fin:(S.pay.festCrit==='natural'?t.festiveNat:t.festive)/60};
   });
 }
+function football(key){
+  const mm=S.payM[key]||{};
+  const data=mm.matches?.[S.me]||mm;
+  return {pFer:+data.pFer||0,pRia:+data.pRia||0,rateFer:data.rateFer??70,rateRia:data.rateRia??90};
+}
+function footballEditor(key){
+  const [y,m]=key.split('-').map(Number),f=football(key),owner=S.me;
+  const plus=outsideMonth(y,m).filter(x=>!x.conflict&&x.plus>0);
+  sheet(`<h2>Partidos · ${MES[m-1]} ${y}</h2><form id="games">
+    ${['Fer','Ria'].map(k=>`<h3>${k==='Fer'?'Ferrol':'Riazor'}</h3>
+    <div class="job-pair"><label>Partidos<input type="number" inputmode="numeric" name="p${k}" min="0" max="999" step="1" value="${f['p'+k]}"></label>
+    <label>€ por partido<input type="number" inputmode="decimal" name="rate${k}" required min="0" max="99999" step=".01" value="${f['rate'+k]}"></label></div>`).join('')}
+    <h3 class="earned" id="game-total"></h3>
+    <p class="muted">Solo añade el plus de este mes. Registra las horas en el calendario y deja su plus a cero si ya lo incluyes aquí.</p>
+    ${plus.length?`<p class="warn">Ya hay pluses en turnos. Comprueba que sean distintos.</p>${plus.map(x=>`<p>${dateShort(x.date)} · ${esc(x.name)} · ${eur(x.plus)}</p>`).join('')}`:''}
+    <button class="btn">Guardar partidos</button></form>`);
+  const form=$('#games');
+  const read=()=>Object.fromEntries([...new FormData(form)].map(([key,v])=>[key,Number(v)]));
+  form.oninput=()=>{const v=read();$('#game-total').textContent='Plus bruto · '+eur(v.pFer*v.rateFer+v.pRia*v.rateRia);};
+  form.oninput();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const data=read();
+    if(plus.length&&(data.pFer||data.pRia)&&!confirm('¿Confirmas que los pluses de los turnos no incluyen estos partidos?'))return;
+    const mm=S.payM[key]??={};
+    mm.matches??={};
+    mm.matches[owner]=data;
+    delete mm.pFer;delete mm.pRia;
+    save();closeSheet();render();
+  };
+}
 function outsideView(){
   const {y,m}=V,owner=me();
   const head=sectionHeader('Cuadrante',owner?'<button class="btn sm" data-a="outside-edit">+ Turno</button>':'')+serviceTabs();
   if(!owner)return head+'<div class="card">Selecciona tu ficha en Ajustes → Mi perfil para registrar tus servicios extraordinarios.</div>';
+  const f=football(mkey(y,m));
   const rows=outsideMonth(y,m),valid=rows.filter(x=>!x.conflict);
   const sum=k=>n1(valid.reduce((s,x)=>s+x[k],0));
   const payDate=addDays(iso(y,m,daysInMonth(y,m)),S.pay.venc?1:0).slice(0,7);
@@ -1069,8 +1101,12 @@ function outsideView(){
   <div class="plan-days">${[...'LMXJVSD'].map(x=>'<b>'+x+'</b>').join('')}${days}</div>
   <b>${sum('hours')} h extra · ${sum('night')} h nocturnas · ${sum('fin')} h festivas</b>
   <p class="muted">Se pagan como extras desde la primera hora. No repitas estas horas en los ajustes de nómina.</p>
+  <h3>Partidos · ${MES[m-1]}</h3>
+  <div class="pay-row"><span>Ferrol · ${f.pFer} × ${eur(f.rateFer)}</span><b>${eur(f.pFer*f.rateFer)}</b></div>
+  <div class="pay-row"><span>Riazor · ${f.pRia} × ${eur(f.rateRia)}</span><b>${eur(f.pRia*f.rateRia)}</b></div>
+  <button class="btn" data-a="games" data-date="${mkey(y,m)}">Editar partidos · ${eur(f.pFer*f.rateFer+f.pRia*f.rateRia)}</button>
   ${PYEARS.includes(+payDate.slice(0,4))?`<button class="btn sec sm" data-a="outside-pay" data-date="${payDate}">Ver nómina de ${MES[+payDate.slice(5)-1]} ${payDate.slice(0,4)} ›</button>`:'Sin tabla para el mes de cobro.'}</section>
-  ${rows.map(r=>`<button class="card job-row" data-a="outside-edit" data-id="${esc(r.id)}"><span class="sp"><b>${+r.date.slice(8)} · ${esc(r.name)}</b><small>${r.start}–${r.end}${r.end<r.start?' (+1 día)':''} · ${r.km} km</small>${r.conflict?`<small class="warn">${r.conflict}. Excluido de nómina.</small>`:''}</span><b>${n1(r.hours)} h ›</b></button>`).join('')||'<p class="muted">Sin servicios extraordinarios este mes.</p>'}`;
+  ${rows.map(r=>`<button class="card job-row" data-a="outside-edit" data-id="${esc(r.id)}"><span class="sp"><b>${+r.date.slice(8)} · ${esc(r.name)}</b><small>${r.start}–${r.end}${r.end<r.start?' (+1 día)':''} · ${r.km} km</small>${r.conflict?`<small class="warn">${r.conflict}. Excluido de nómina.</small>`:''}</span><b>${n1(r.hours)} h ›</b></button>`).join('')||'<p class="muted">Sin turnos externos con horario este mes.</p>'}`;
 }
 function outsideEdit(id,date){
   const rows=S.external??=[],owner=S.me;
@@ -1084,7 +1120,7 @@ function outsideEdit(id,date){
     <label>Fecha de inicio<input required type="date" id="job-date" value="${x.date}"></label>
     <label>Horario<select id="job-preset"><option value="">Personalizado</option>${presets.map((s,i)=>`<option value="${i}" ${x.start===s.start&&x.end===s.end?'selected':''}>${esc(s.code)} · ${s.start}–${s.end}</option>`).join('')}</select></label>
     <div class="job-pair"><label>Entrada<input required type="time" id="job-start" value="${x.start}"></label><label>Salida<input required type="time" id="job-end" value="${x.end}"></label></div>
-    <div class="job-pair"><label>Km a abonar<input type="number" step="0.01" min="0" inputmode="decimal" id="job-km" value="${x.km||''}"></label><label>Plus bruto (€)<input type="number" step="0.01" min="0" inputmode="decimal" id="job-plus" value="${x.plus||''}"></label></div>
+    <div class="job-pair"><label>Km a abonar<input type="number" step="0.01" min="0" inputmode="decimal" id="job-km" value="${x.km||''}"></label><label>Otro plus sin fútbol (€)<input type="number" step="0.01" min="0" inputmode="decimal" id="job-plus" value="${x.plus||''}"></label></div>
     <p id="job-info" class="muted"></p><div class="row"><button class="btn sp">Guardar turno</button>${old?'<button type="button" class="btn bad" id="job-delete">Eliminar</button>':''}</div></form>`);
   const field=k=>$('#job-'+k);
   function read(){
@@ -1501,6 +1537,7 @@ document.addEventListener('click',e=>{
     Object.assign(V,{date:iso(V.y,V.m,1),mode:'mes',external:true});
     tab='cuadrante';render();$('#content-scroll').scrollTop=0;return;
   }
+  if(a==='games')return footballEditor(t.dataset.date);
   if(a==='outside-pay'){tab='nomina';payPeriod(...t.dataset.date.split('-').map(Number));return;}
   if(a==='mergeProfiles')return mergeSheet();
   if(a==='alerts')return showAlerts();
@@ -1585,7 +1622,7 @@ document.addEventListener('change',e=>{
   if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
   if(a==='ics-external'){S.icsExternal=t.checked;save();return;}
   if(a==='appearance'){S.appearance=t.value;save();render();}
-  else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);S.payM[kk]=Object.assign(S.payM[kk]||{},{[t.dataset.k]:t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
+  else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);S.payM[kk]=Object.assign(S.payM[kk]||{},{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
   else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();render();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
@@ -2249,8 +2286,8 @@ function payCalc(y,m){
   const i0=payInputs(y,m);if(!i0)return {noMe:true};
   if(y<2026||y>2030)return {range:true,i:i0};
   const P=S.pay,[wy,wm]=P.venc?prevYM(y,m):[y,m],i=P.venc?payInputs(wy,wm):i0,mm=i.mm,mc=i0.mm,hTot=r1(i.tot+i.extra),respOn=!!P.resp&&i.resp>0;
-  const otros=[];if(+mc.plus>0)otros.push({name:'Otro plus',type:'dev',mode:'fijo',amt:+mc.plus,ss:true,irpf:true});if(+mc.ded>0)otros.push({name:'Otro descuento',type:'ded',amt:+mc.ded});
-  const inp={hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,pFer:+mm.pFer||0,pRia:+mm.pRia||0,otros};
+  const otros=[];if(+mc.plus>0)otros.push({name:mc.plusName||'Otro plus',type:'dev',mode:'fijo',amt:+mc.plus,ss:true,irpf:true});if(+mc.ded>0)otros.push({name:'Otro descuento',type:'ded',amt:+mc.ded});
+  const inp={hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,...football(mkey(wy,wm)),otros};
   const comp=compFor(wy,wm);
   const params={...P,computo:comp,otros:[]};
   inp.kmRate=+P.kmRate||KM[wy-2026]||KM[y-2026];
@@ -2284,7 +2321,8 @@ function payCalc(y,m){
     const workRate=year!==workYear&&PYEARS.includes(workYear)?payroll(settings,workYear,wm-1,{}).hourRate:null;
     return payroll(settings,year,m-1,{...inp,outside:i.outside,workYear,workRate,kmRate:+P.kmRate||KM[workYear-2026]||KM[year-2026]});
   }
-  return {R,projection,base,i,i0,contribution,hTot:r1(hTot+i.ext),wy,wm,mc};
+  const ordinary=payroll(params,y,m-1,{...inp,hTot:0,pFer:0,pRia:0});
+  return {R,ordinary,projection,base,i,i0,contribution,hTot:r1(hTot+i.ext),wy,wm,mc};
 }
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
@@ -2314,12 +2352,38 @@ function vNomina(){
   const row=(label,value,cls='')=>`<div class="pay-row ${cls}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const income=l=>row(PV.hide?l.label.split(' (')[0]:l.label,mny(l.amt),'earned');
   const deduct=l=>row(l.label,'−'+mny(l.amt),'withheld');
-  const extGross=r1(R.dev-base.dev);
+  const cents=v=>Math.round(v*100)/100;
+  const extGross=cents(R.dev-base.dev),games=R.lines.filter(l=>l.football);
+  const ball=cents(games.reduce((sum,l)=>sum+l.amt,0)),salary=C.ordinary;
+  const extraNet=cents(R.liq-salary.liq);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
   h+=`<section class="card net-card"><small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small><div>${mny(R.liq)}</div>
-    ${row('Bruto',mny(R.dev),'earned')}
-    ${row('Cotizaciones y descuentos','−'+mny(r1(R.ded-R.irpf)),'withheld')}
+    ${row('Salario neto estimado',mny(salary.liq),'earned')}
+    ${row('Extras y servicios · Neto adicional',mny(extraNet),'earned')}
+    <p class="muted">El neto adicional es la diferencia al incluir horas extra, servicios externos y partidos. Las pagas extraordinarias se incluyen en el salario.</p></section>
+    <section class="card"><h3>Cómo se calcula el bruto</h3>
+    ${row('Salario, pluses de Indra y pagas',mny(salary.dev),'earned')}
+    ${row('Horas extra de Indra · '+n1(base.otH)+' h',mny(cents(base.dev-salary.dev-ball)),'earned')}
+    ${row('Otros servicios · '+n1(i.ext)+' h y complementos',mny(extGross),'earned')}
+    ${games.map(income).join('')}
+    ${row('Bruto conjunto',mny(R.dev),'earned')}
+    ${row('Cotizaciones y descuentos','−'+mny(cents(R.ded-R.irpf)),'withheld')}
     ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(R.irpf),'taxed')}</section>
+    <h2>Pluses y ajustes · ${MES[wm-1]} ${wy}</h2>
+    ${PV.hide?'':'<button class="btn sec" data-a="games" data-date="'+mkey(wy,wm)+'">Partidos de fútbol · '+eur(ball)+' ›</button>'}
+    <details class="card"><summary>Horas, formación y otros pluses</summary>
+      ${PV.hide?'Muestra los importes para editar.':`<p class="muted">${PMES[wm-1]} ${wy} · No repitas turnos ni pluses ya registrados en otros servicios.</p>
+      ${wm===12?`<label>Noches del 24 y 31 con compensación económica<input data-a="pmm" data-k="special" type="number" step="1" min="0" max="2" value="${mm.special||0}"></label>`:''}
+      ${fields([['extraH','Horas a sumar al cómputo'],['hForm','Formación fuera de jornada (h)'],])}<details><summary>Aeropuerto y radioscopia</summary>${fields([['hRad','Radioscopia (h)'],['hAer','Aeropuerto (h)'],['hRadA','Radioscopia aeroportuaria (h)'],['hFil','Filtro de rotación (h)']])}</details>
+      <p class="muted">Ajustes de la nómina de ${PMES[m-1]} ${y}</p><label>Concepto del plus<input data-a="pmm" data-k="plusName" maxlength="50" placeholder="Ej. EZ" value="${esc(mc.plusName||'')}"></label>${fields([['plus' ,'Otro plus bruto (€)'],['ded','Otro descuento (€)']],mc)}`}</details>
+    <details class="card"><summary>Locomoción y dietas</summary>
+      ${PV.hide?'Muestra los importes para editar.':`<p class="muted">Km de ${PMES[wm-1]} · ${n1(i.outside.reduce((n,g)=>n+g.km,0))} ya registrados en otros servicios. Añade solo lo que falte, en kilómetros o en importe fijo.</p>
+      ${fields([['km','Km adicionales a abonar'],['locomotion','Locomoción fija (€ brutos)']])}
+      <div class="job-pair"><label>Tarifa fija (€/km)<input data-a="pc" data-k="kmRate" data-n="1" type="number" step="0.01" min="0" inputmode="decimal" value="${P.kmRate||''}" placeholder="${n1(rate)}"></label>
+      <label>Parte exenta (€/km)<input type="number" min="0" step="0.01" inputmode="decimal" data-a="pc" data-k="kmExempt" data-n="1" value="${P.kmExempt||''}" placeholder="0"></label></div>
+      <p class="muted">Tarifa vacía = convenio del año trabajado (${eur(rate)}/km). Tarifa fija y exenciones se aplican a todos los meses. Por defecto todo cotiza y tributa en esta estimación. Indica solo exenciones verificadas en tu nómina.</p>
+      ${fields(DIETS.map(([label,...rates],j)=>['d'+(j+1),label+' · '+eur(rates[wy-2026]??rates[y-2026]),1]))}
+      <label><input type="checkbox" data-a="pcb" data-k="dietExempt" ${P.dietExempt?'checked':''}> Dietas exentas de IRPF y cotización</label>`}</details>
     <div class="pay-metrics">${[['Indra',i.tot],['Otros servicios',i.ext],['Extras totales',R.otH]].map(([label,hours])=>`<div><small>${label}</small><b>${n1(hours)} h</b></div>`).join('')}</div>
     <section class="card pay-target">${monthTarget(wy,wm)}
     ${row('Indra con ajustes',n1(r1(i.tot+i.extra))+' h')}
@@ -2331,13 +2395,13 @@ function vNomina(){
     ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
     <h2>Detalle del recibo</h2><section class="card"><div class="ct">${uiIcon('shifts')}<b>Desglose por servicio</b></div>
     <p class="muted">Trabajo de ${PMES[wm-1]} ${wy} · Importes brutos</p>
-    ${row('Indra · '+n1(i.tot)+' h + ajustes y pagas',mny(base.dev),'earned')}
+    ${row('Indra · '+n1(i.tot)+' h + ajustes y pagas',mny(cents(base.dev-ball)),'earned')}
     ${i.outside.map(g=>{
       const lines=R.lines.filter(l=>l.site===g.name);
       return `<details class="site-pay"><summary>${esc(g.name)} · ${n1(g.hours)} h <b class="earned">${mny(lines.reduce((s,l)=>s+l.amt,0))}</b></summary>${lines.map(income).join('')}</details>`;
     }).join('')}
     ${i.ext?row('Subtotal externo · '+n1(i.ext)+' h extra',mny(extGross),'earned'):''}
-    ${i.ext?row('Aumento del neto por otros servicios',mny(r1(R.liq-base.liq)),'earned'):''}
+    ${i.ext?row('Aumento del neto por otros servicios',mny(cents(R.liq-base.liq)),'earned'):''}
     ${(i.jobs.length||i.localJobs.length)&&!PV.hide?`<details class="site-pay"><summary>Bruto y neto adicional por turno</summary>
     <p class="muted">Diferencia al quitar cada turno por separado. El salario fijo se mantiene. No sumes las filas, ya que el umbral de extras puede cambiar.</p>
     ${[...i.localJobs,...i.jobs].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).map(job=>{
@@ -2358,25 +2422,11 @@ function vNomina(){
       ${row('Nocturnas trabajadas',n1(i.night+i.extNight)+' h')}${row('Horas con plus nocturno',n1(i.payableNight+i.extPaidNight)+' h')}${row('Festivas y fin de semana',n1(i.fin+i.extFin)+' h')}
       ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
-    <h2>Variables del mes</h2>
-    <details class="card"><summary>Locomoción y dietas</summary>
-      ${PV.hide?'Muestra los importes para editar.':`<p class="muted">Km de ${PMES[wm-1]} · ${n1(i.outside.reduce((n,g)=>n+g.km,0))} ya registrados en otros servicios. Añade solo lo que falte, en kilómetros o en importe fijo.</p>
-      ${fields([['km','Km adicionales a abonar'],['locomotion','Locomoción fija (€ brutos)']])}
-      <div class="job-pair"><label>Tarifa fija (€/km)<input data-a="pc" data-k="kmRate" data-n="1" type="number" step="0.01" min="0" inputmode="decimal" value="${P.kmRate||''}" placeholder="${n1(rate)}"></label>
-      <label>Parte exenta (€/km)<input type="number" min="0" step="0.01" inputmode="decimal" data-a="pc" data-k="kmExempt" data-n="1" value="${P.kmExempt||''}" placeholder="0"></label></div>
-      <p class="muted">Tarifa vacía = convenio del año trabajado (${eur(rate)}/km). Tarifa fija y exenciones se aplican a todos los meses. Por defecto todo cotiza y tributa en esta estimación. Indica solo exenciones verificadas en tu nómina.</p>
-      ${fields(DIETS.map(([label,...rates],j)=>['d'+(j+1),label+' · '+eur(rates[wy-2026]??rates[y-2026]),1]))}
-      <label><input type="checkbox" data-a="pcb" data-k="dietExempt" ${P.dietExempt?'checked':''}> Dietas exentas de IRPF y cotización</label>`}</details>
-    <details class="card"><summary>Pluses y ajustes manuales</summary>
-      ${PV.hide?'Muestra los importes para editar.':`<p class="muted">${PMES[wm-1]} ${wy} · No repitas turnos ni pluses ya registrados en otros servicios.</p>
-      ${wm===12?`<label>Noches del 24 y 31 con compensación económica<input data-a="pmm" data-k="special" type="number" step="1" min="0" max="2" value="${mm.special||0}"></label>`:''}
-      ${fields([['extraH','Horas a sumar al cómputo'],['hForm','Formación fuera de jornada (h)'],['pFer','Partidos · 70 €',1],['pRia','Partidos · 90 €',1],['hRad','Radioscopia (h)'],['hAer','Aeropuerto (h)'],['hRadA','Radioscopia aeroportuaria (h)'],['hFil','Filtro de rotación (h)']])}
-      <p class="muted">Ajustes de la nómina de ${PMES[m-1]} ${y}</p>${fields([['plus','Otro plus bruto (€)'],['ded','Otro descuento (€)']],mc)}`}</details>
     <h2>Historial y ajustes</h2>`;
   // resumen del año
-  let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
+  let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext&&!cc.R.lines.some(l=>l.football)))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
     return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
-  h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Solo suma los meses con cuadrante cargado (${n} de 12).</p></details>`;
+  h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Suma los meses con turnos o partidos (${n} de 12).</p></details>`;
   const payTable=tablaConvenio(P.cat);
   const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
   h+=`<details class="card salary-table"><summary>Convenio · 2026–2030</summary>

@@ -23,3 +23,7 @@ assert.deepEqual(extract(['TOTAL DEVENGADO 1.910,22','Líquido a percibir 1.466,
 assert.deepEqual(extract(['Nocturnidad 12,00','Nocturnidad 13,00']),{});
 assert.equal(payroll({},2027,0,{workYear:2026,hNoct:8}).lines.find(l=>l.label.startsWith('Nocturnidad')).amt,10.08);
 assert.equal(payroll({},2027,0,{workYear:2026,special:1}).lines.find(l=>l.label.startsWith('Nochebuena')).amt,83.48);
+const games=inputs=>payroll({cat:'vig',computo:162},2026,10,{hTot:172,...inputs});
+assert.equal(round(games({pFer:2,pRia:1}).dev-games({}).dev),230);
+assert.equal(round(games({pFer:2,pRia:1,rateFer:75.25}).dev-games({}).dev),240.50);
+assert.equal(games({pFer:2,pRia:1}).otH,10);
