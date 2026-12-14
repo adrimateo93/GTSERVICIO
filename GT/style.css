@@ -447,22 +447,33 @@ button { touch-action: manipulation; }
 #wa-open:disabled, #wa-copy:disabled { opacity:.5; cursor:default; }
 #sheetbox:has(#wa-text) .sp { min-width:140px; }
 
-/* El menú está anclado al borde de la ventana, fuera del flujo de las vistas. */
+/* La ventana no se desplaza. Solo la primera fila tiene scroll. */
 :root {
   --nav-height: max(52px, calc(28px + env(safe-area-inset-bottom, 0px)));
   --lower-edge: max(var(--nav-height), var(--keyboard, 0px));
 }
 html,body {overflow:hidden;height:100%;overscroll-behavior:none}
-body {position:fixed;inset:0;margin:0}
+html {background:var(--card)}
+body {
+  margin:0;
+  display:grid;
+  height:100dvh;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) var(--nav-height);
+}
+html.installed body {
+  height:max(100%,100dvh,var(--visible-height,0px));
+}
+
 #content-scroll {
-  position:absolute;
-  inset:0 0 var(--lower-edge);
+  grid-area:1 / 1;
+  margin-bottom:calc(var(--lower-edge) - var(--nav-height));
   overflow:auto;
   overscroll-behavior-y:contain;
 }
 #tabs {
-  position:fixed;
-  inset:auto 0 0;
+  position:relative;
+  grid-area:2 / 1;
   height:var(--nav-height);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -866,7 +877,7 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .handover{background:radial-gradient(ellipse at 98% 0,#2366ae,transparent 65%),linear-gradient(120deg,#0d2547,#11416c);border-radius:20px}
 .today-strip time {font-size:14px;background:var(--card);border-radius:12px;padding:6px 9px;color:var(--focus)}
 .week-preview button[aria-current]{box-shadow:inset 0 0 0 1px var(--focus)}
-#tabs {box-shadow:0 -4px 15px #041e4210,0 80px 0 var(--card)}
+#tabs {box-shadow:0 -4px 15px #041e4210}
 #tabs>button.on {background:linear-gradient(180deg,var(--selection),var(--card));color:var(--focus);font-weight:750}
 #tabs>button.on:before {background:currentColor;inset-inline:25%}
 #view .sv-types button[aria-pressed=true]{border-color:var(--focus);background:var(--selection)}
