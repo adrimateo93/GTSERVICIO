@@ -7,7 +7,7 @@ function layout(days,now,choice,badges={}){
   const first=new Date(y,m,week?now.getDate():1,12);
   const offset=rolling?0:(first.getDay()+6)%7;
   const n=new Date(y,m+1,0).getDate(),rows=week?1:Math.ceil((n+offset)/7);
-  const h=week?164:354,ops=[];
+  const h=week?164:354,ops=[],cells=[];
   const box=(x,y,w,h,color,r=0)=>ops.push({x,y,w,h,color,r});
   const label=(x,y,w,text,size,color)=>ops.push({x,y,w,h:size+4,text:String(text),size,color});
   const at=i=>new Date(y,m,first.getDate()-offset+i,12);
@@ -32,7 +32,8 @@ function layout(days,now,choice,badges={}){
   box(0,0,350,h,'#0c182b');
   box(0,0,350,31,'#162e50');
   label(35,6,54,'INDRA',13,'#99c5ff');
-  label(90,6,252,week?(rolling?'7 días · ':'')+short(at(0))+' – '+short(at(6)):months[m]+' '+y,14,'#f4f8ff');
+  const heading=week?(rolling?'7 días · ':'')+short(at(0))+' – '+short(at(6)):months[m]+' '+y;
+  label(90,6,252,heading,14,'#f4f8ff');
   const dy=week?58:Math.floor(248/rows);
   for(let i=0;i<7;i++){
     const index=(at(i).getDay()+6)%7;
@@ -49,6 +50,8 @@ function layout(days,now,choice,badges={}){
     label(x,t+(week?4:1),44,d.getDate(),week?16:12,active?'#98bcff':'#edf2fa');
     const top=t+(week?26:Math.floor(dy/2)-3),height=week?22:17;
     const badge=badges[code]||{};
+    cells.push({number:d.getDate(),weekday:['D','L','M','X','J','V','S'][d.getDay()],active,code,
+      external:!!v.e,bg:v.c?badge.bg||'#64748b':'#172235',ink:badge.ink||'#ffffff'});
     if(v.c)box(x+4,top,36,height,badge.bg||'#64748b',7);
     const size=Math.max(7,Math.min(week?13:11,Math.floor(43/code.length)));
     label(x+4,top+(height-size-4)/2,36,code,size,badge.ink||'#ffffff');
@@ -58,47 +61,117 @@ function layout(days,now,choice,badges={}){
   label(6,h-28,338,nextText,13,'#f4f8ff');
   const midnight=new Date(y,m,now.getDate()+1,0,1);
   const refresh=new Date(Math.min(+midnight,current?+current.end:Infinity,next?+next.start:Infinity));
-  return {h,ops,refresh};
+  return {h,ops,refresh,cells,status,nextText,heading};
 }
-function runWidget(days,mode,badges,png){
+function widgetLink(days,now,includeWeek){
+  const base='https://adrimateo93.github.io/GTSERVICIO/GT/index.html#widget';
+  if(!includeWeek)return base;
+  const rows=[];
+  for(let i=0;i<7;i++){
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i,12);
+    const key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    const v=days[key]||{};
+    rows.push([key,v.c||'',v.t||'',...(v.e||[])]);
+  }
+  return base+'='+encodeURIComponent(JSON.stringify(rows));
+}
+function mediumWidget(widget,frame,png){
+  const color=hex=>new Color(hex);
+  function text(parent,value,size,ink){
+    const t=parent.addText(String(value));
+    t.font=Font.boldSystemFont(size);
+    t.textColor=color(ink);
+    t.lineLimit=1;
+    t.minimumScaleFactor=0.72;
+    return t;
+  }
+  function centered(parent,value,size,ink){
+    const row=parent.addStack();
+    row.addSpacer();text(row,value,size,ink);row.addSpacer();
+  }
+  widget.backgroundColor=color('#0c182b');
+  widget.setPadding(9,12,9,12);
+  const title=widget.addStack();
+  title.centerAlignContent();
+  if(png){
+    const logo=title.addImage(Image.fromData(Data.fromBase64String(png)));
+    logo.imageSize=new Size(19,19);
+    logo.cornerRadius=5;
+    title.addSpacer(5);
+  }
+  text(title,'INDRA',12,'#99c5ff');
+  title.addSpacer();
+  text(title,frame.heading,13,'#f4f8ff');
+  widget.addSpacer();
+  const strip=widget.addStack();
+  frame.cells.forEach((v,i)=>{
+    if(i)strip.addSpacer();
+    const tile=strip.addStack();
+    tile.layoutVertically();
+    tile.size=new Size(35,63);
+    tile.setPadding(3,2,3,2);
+    tile.cornerRadius=9;
+    tile.backgroundColor=color(v.active?'#233961':'#172235');
+    if(v.active){tile.borderWidth=1;tile.borderColor=color('#8db4ff');}
+    centered(tile,v.weekday+(v.external?' •':''),10,v.external?'#56dfbe':'#c6d6ee');
+    tile.addSpacer();
+    centered(tile,v.number,15,v.active?'#98bcff':'#edf2fa');
+    tile.addSpacer();
+    const badge=tile.addStack();
+    badge.size=new Size(31,19);
+    badge.centerAlignContent();
+    badge.cornerRadius=6;
+    badge.backgroundColor=color(v.bg);
+    badge.addSpacer();text(badge,v.code,12,v.ink);badge.addSpacer();
+  });
+  widget.addSpacer();
+  centered(widget,frame.status,12,'#8de6d4');
+  centered(widget,frame.nextText,13,'#f4f8ff');
+}
+function runWidget(days,mode,badges,png,includeWeek){
   const now=new Date();
   const param=String(args.widgetParameter||mode).trim().toLowerCase().replace(/í/g,'i').replace(/ /g,'');
-  const choice=['semana','7dias','mes'].includes(param)?param:mode;
+  const requested=['semana','7dias','mes'].includes(param)?param:mode;
+  const choice=config.runsInWidget&&config.widgetFamily==='medium'&&requested==='mes'?'7dias':requested;
   const week=choice!=='mes';
-  const frame=layout(days,now,choice,badges),ctx=new DrawContext();
-  ctx.size=new Size(350,frame.h);
-  ctx.respectScreenScale=true;
-  ctx.opaque=true;
-  ctx.setTextAlignedCenter();
-  for(const op of frame.ops){
-    const rect=new Rect(op.x,op.y,op.w,op.h);
-    if(op.text==null){
-      ctx.setFillColor(new Color(op.color));
-      if(op.r){
-        const path=new Path();
-        path.addRoundedRect(rect,op.r,op.r);
-        ctx.addPath(path);
-        ctx.fillPath();
-      }else ctx.fillRect(rect);
-    }
-    else{
-      ctx.setFont(Font.boldSystemFont(op.size));
-      ctx.setTextColor(new Color(op.color));
-      ctx.drawTextInRect(op.text,rect);
-    }
-  }
-  if(png)ctx.drawImageInRect(Image.fromData(Data.fromBase64String(png)),new Rect(11,4,23,23));
+  const frame=layout(days,now,choice,badges);
   const widget=new ListWidget();
-  widget.setPadding(0,0,0,0);
-  widget.backgroundImage=ctx.getImage();
+  if(week)mediumWidget(widget,frame,png);
+  else{
+    const ctx=new DrawContext();
+    ctx.size=new Size(350,frame.h);
+    ctx.respectScreenScale=true;
+    ctx.opaque=true;
+    ctx.setTextAlignedCenter();
+    for(const op of frame.ops){
+      const rect=new Rect(op.x,op.y,op.w,op.h);
+      if(op.text==null){
+        ctx.setFillColor(new Color(op.color));
+        if(op.r){
+          const path=new Path();
+          path.addRoundedRect(rect,op.r,op.r);
+          ctx.addPath(path);
+          ctx.fillPath();
+        }else ctx.fillRect(rect);
+      }
+      else{
+        ctx.setFont(Font.boldSystemFont(op.size));
+        ctx.setTextColor(new Color(op.color));
+        ctx.drawTextInRect(op.text,rect);
+      }
+    }
+    if(png)ctx.drawImageInRect(Image.fromData(Data.fromBase64String(png)),new Rect(11,4,23,23));
+    widget.setPadding(0,0,0,0);
+    widget.backgroundImage=ctx.getImage();
+  }
   widget.refreshAfterDate=frame.refresh;
-  widget.url='https://adrimateo93.github.io/GTSERVICIO/GT/';
+  widget.url=widgetLink(days,now,includeWeek);
   Script.setWidget(widget);
   return {week,widget};
 }
-export function widgetSource(days,mode,badges={},png=''){
-  return '// Gestión Indra · copia personal de turnos\n'+layout.toString()+'\n'+runWidget.toString()+
-    '\nconst result=runWidget('+JSON.stringify(days)+','+JSON.stringify(mode)+','+JSON.stringify(badges)+','+JSON.stringify(png)+');\n'+
+export function widgetSource(days,mode,badges={},png='',includeWeek=false){
+  return '// Gestión Indra · copia personal de turnos\n'+layout.toString()+'\n'+widgetLink.toString()+'\n'+mediumWidget.toString()+'\n'+runWidget.toString()+
+    '\nconst result=runWidget('+JSON.stringify(days)+','+JSON.stringify(mode)+','+JSON.stringify(badges)+','+JSON.stringify(png)+','+JSON.stringify(includeWeek)+');\n'+
     'if(!config.runsInWidget){if(result.week)await result.widget.presentMedium();else await result.widget.presentLarge();}\nScript.complete();';
 }
 export function drawPreview(canvas,days,mode,badges,logo){

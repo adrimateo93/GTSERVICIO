@@ -28,3 +28,22 @@ for(const mode of ['semana','7dias','mes']){
   assert.ok(ops.some(op=>op.r===7&&op.color===palette.N12.bg));
   assert.ok(ops.some(op=>op.r===3&&op.color==='#56dfbe'));
 }
+
+// El mediano debe funcionar sin rasterizar texto ni usar DrawContext.
+const {runWidget,widgetLink}=Function('config','args','ListWidget','Color','Size','Font','Script',
+  source.slice(0,source.indexOf('const result='))+';return {runWidget,widgetLink}')(
+  {runsInWidget:true,widgetFamily:'medium'},{},
+  class Stack {
+    addStack(){return new Stack()}
+    addText(){return {}}
+    setPadding(){} addSpacer(){} layoutVertically(){} centerAlignContent(){}
+  },class {},class {},{boldSystemFont(){}},{setWidget(){}});
+const medium=runWidget(days,'mes',palette,'',false);
+assert.ok(medium.week);
+assert.equal(new URL(medium.widget.url).hash,'#widget');
+const link=new URL(widgetLink(days,new Date(2026,11,31),true));
+assert.equal(link.search,'');
+const week=JSON.parse(decodeURIComponent(link.hash.slice(8)));
+assert.equal(week.length,7);
+assert.equal(week[1][0],'2027-01-01');
+assert.equal(week[1][4],'17:00–19:00');

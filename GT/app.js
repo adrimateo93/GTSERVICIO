@@ -1,5 +1,5 @@
 import {concepts,readSlip} from './review.js?v=41';
-import {widgetSource,drawPreview} from './widget.js?v=44';
+import {widgetSource,drawPreview} from './widget.js?v=45';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=34';
@@ -591,6 +591,35 @@ function jumpTo(key){
   if(key==='planning')planningSheet();
   if(tab==='ajustes')$('.settings-group[open] summary')?.scrollIntoView({block:'start'});
 }
+let widgetVisit=null;
+function readWidget(){
+  const hash=location.hash;
+  if(hash!=='#widget'&&!hash.startsWith('#widget='))return false;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  widgetVisit=[];
+  try{
+    if(hash.length<=4096&&hash.startsWith('#widget=')){
+      const rows=JSON.parse(decodeURIComponent(hash.slice(8)));
+      if(Array.isArray(rows)&&rows.length===7&&rows.every(row=>Array.isArray(row)&&row.length>=3&&
+        row.every(s=>typeof s==='string'&&s.length<=24)&&/^\d{4}-\d{2}-\d{2}$/.test(row[0])&&
+        row.slice(2).every(t=>!t||/^\d\d:\d\d–\d\d:\d\d$/.test(t))))widgetVisit=rows;
+    }
+  }catch{}
+  return true;
+}
+function widgetWelcome(){
+  const list=widgetVisit.map(([day,code,time,...other])=>`<div class="pay-row">
+    <span>${esc(dateShort(day))} ${code?pill(code):'–'}</span>
+    <span style="text-align:right">${esc(time)}${other.map(t=>'<br>Otro · '+esc(t)).join('')}</span>
+  </div>`).join('');
+  return `<section class="card"><div class="ct">${uiIcon('calendar')}<b>${list?'Mis turnos · Copia del widget':'Abrir mis datos'}</b></div>
+    ${list}<p class="muted">${list?'Vista de consulta. ':''}Este navegador no tiene tu cuadrante. En el iPhone, abre el icono original de Gestión Indra para ver todos tus datos.</p>
+    <details><summary>Usar una copia en este navegador</summary>
+      <p>En la app original, ve a Ajustes → Copias y seguridad → Guardar copia. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
+      <p class="muted">Restaurar sustituye los datos de este navegador. Las dos copias no se sincronizan. Conserva el icono original.</p>
+      <label class="btn sec">Restaurar copia<input id="rest" type="file" accept="application/json" hidden></label>
+    </details></section>`;
+}
 function vInicio(){
   const dt=new Date(),w=working(dt),nr=nextRelevo(dt),m=me(),td=todayStr(dt);
   const mc=m?codeOn(m.id,td):null,ms=mc?shiftBy(mc):null;
@@ -634,6 +663,7 @@ function vInicio(){
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     h+=personalMonth(m.id,dt);
   }
+  if(widgetVisit&&!S.workers.length)return h+widgetWelcome()+'</div>';
   if(!S.workers.length){
     h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Primeros pasos</b></div>
       <p>Importa tu cuadrante o crea el equipo a mano. Después podrás elegir tu nombre para ver tus turnos.</p>
@@ -1275,6 +1305,9 @@ function widgetSetup(){
     <div class="job-tabs widget-modes"><button id="week-mode">Semana</button><button id="rolling-mode">7 días</button><button id="month-mode">Mes</button></div>
     <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
     <p class="muted">Hoy aparece en azul. El punto verde marca otros servicios. «7 días» empieza hoy. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
+    <p class="muted">El tamaño mediano usa texto nativo y muestra una semana. Elige el tamaño grande para ver el mes.</p>
+    <label class="chk"><input type="checkbox" id="widget-week-link"> Incluir mis próximos 7 días al tocar el widget</label>
+    <p class="muted">Si el navegador se abre sin tus datos, verás tus turnos en modo consulta. Los horarios viajan en el fragmento del enlace, que puede quedar en el historial. No incluye nombres ni nóminas. No compartas el enlace.</p>
     <button class="btn" id="widget-copy">Copiar código del widget</button>
     <p id="widget-state" role="status"></p>
     <ol class="widget-help"><li>Instala <a href="https://apps.apple.com/es/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copia el código de la vista elegida.</li>
@@ -1285,8 +1318,8 @@ function widgetSetup(){
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
   const badges=Object.fromEntries([...new Set(Object.values(days).map(d=>d.c))].map(code=>[code,shiftBadge(code)]));
   const icon=$('.brand-home img'),logo=document.createElement('canvas');
-  logo.width=logo.height=64;
-  if(icon.naturalWidth)logo.getContext('2d').drawImage(icon,0,0,64,64);
+  logo.width=logo.height=96;
+  if(icon.naturalWidth)logo.getContext('2d').drawImage(icon,0,0,96,96);
   const png=icon.naturalWidth?logo.toDataURL().split(',')[1]:'';
   const select=mode=>{
     const week=mode!=='mes';
@@ -1294,7 +1327,7 @@ function widgetSetup(){
     $('#week-mode').setAttribute('aria-pressed',String(mode==='semana'));
     $('#month-mode').setAttribute('aria-pressed',String(!week));
     $('#widget-size').textContent=week?'mediano':'grande';
-    $('#widget-source').value=widgetSource(days,mode,badges,png);
+    $('#widget-source').value=widgetSource(days,mode,badges,png,$('#widget-week-link').checked);
     $('#widget-state').textContent='';
     drawPreview($('#widget-demo'),days,mode,badges,logo);
   };
@@ -1306,7 +1339,8 @@ function widgetSetup(){
     try{await navigator.clipboard.writeText(source.value);status.textContent='Copiado. Pégalo en Scriptable.';}
     catch{source.parentElement.open=true;source.focus();source.select();status.textContent='Selecciona todo el código y toca Copiar.';}
   };
-  select('mes');
+  $('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
+  select('7dias');
 }
 function vAjustes(){
   const group=(id,icon,label,detail,content)=>`
@@ -1927,7 +1961,7 @@ async function restoreBackup(file){
         }catch(e){t.abort();reject(e);}
       });
     }
-    S=restored;save();render();
+    S=restored;widgetVisit=null;save();lockInit();render();
   }catch(e){alert('No se pudo restaurar la copia: '+e.message);}
 }
 async function shareFile(blob,name){
@@ -2543,5 +2577,10 @@ document.addEventListener('visibilitychange',()=>{
 });
 setInterval(()=>{checkReminders();if(!document.hidden&&tab!=="inicio")updateBell();if(tab==='inicio'&&$('#sheet').hidden){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+readWidget();
+window.addEventListener('hashchange',()=>{
+  if(!readWidget()||!$('#sheet').hidden)return;
+  tab='inicio';render();$('#content-scroll').scrollTop=0;
+});
 lockInit();render();initPersist();
 export {S,working,nextRelevo};
