@@ -39,7 +39,7 @@ const {runWidget,widgetLink}=Function('config','args','ListWidget','Color','Size
     setPadding(){} addSpacer(){} layoutVertically(){} centerAlignContent(){}
   },class {},class {},{boldSystemFont(){}},{setWidget(){}});
 const medium=runWidget(days,'mes',palette,'',false);
-assert.ok(medium.week);
+assert.ok(medium.medium&&!medium.week);
 assert.equal(new URL(medium.widget.url).hash,'#widget');
 const link=new URL(widgetLink(days,new Date(2026,11,31),true));
 assert.equal(link.search,'');
@@ -47,3 +47,17 @@ const week=JSON.parse(decodeURIComponent(link.hash.slice(8)));
 assert.equal(week.length,7);
 assert.equal(week[1][0],'2027-01-01');
 assert.equal(week[1][4],'17:00–19:00');
+for(let year=2026;year<=2030;year++){
+  for(let m=0;m<12;m++){
+    const f=layout(days,new Date(year,m,1),'mes',palette,true);
+    const count=new Date(year,m+1,0).getDate();
+    assert.equal(f.h,164);
+    assert.equal(f.cells.length,count);
+    assert.equal(f.rows,Math.ceil((count+f.offset)/7));
+    assert.deepEqual(f.cells.map(c=>c.number),Array.from({length:count},(_,i)=>i+1));
+    assert.ok(f.ops.every(o=>o.x>=0&&o.x+o.w<=350&&o.y>=0&&o.y+o.h<=164));
+  }
+}
+assert.equal(layout({},new Date(2026,7,1),'mes',{},true).rows,6);
+assert.ok(runWidget(days,'7dias',palette,'',false).week);
+console.log('60 meses y semana OK');
