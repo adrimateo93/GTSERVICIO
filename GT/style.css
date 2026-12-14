@@ -461,8 +461,14 @@ body {
   grid-template-columns:minmax(0,1fr);
   grid-template-rows:minmax(0,1fr) var(--nav-height);
 }
-html.installed body {
-  height:max(100%,100dvh,var(--visible-height,0px));
+/* iOS instalado puede descontar el alto de la barra de estado en dvh y %. */
+html.installed, html.installed body {height:100vh}
+@media (display-mode:standalone) {
+  html,body {height:100vh}
+}
+#view[data-page="ajustes"]::after{
+  content:"Gestión Indra · v66";display:block;text-align:center;
+  padding:12px 0;color:var(--mu);font-size:13px;
 }
 
 #content-scroll {

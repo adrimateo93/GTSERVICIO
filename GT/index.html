@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>Gestión Indra</title>
-<link rel="stylesheet" href="style.css?v=65">
+<link rel="stylesheet" href="style.css?v=66">
 <script>
 // El teclado solo reduce el espacio de los formularios y del contenido desplazable.
 (() => {
@@ -23,10 +23,6 @@
     const keyboard = viewport && viewport.scale === 1 && innerHeight - viewport.height > 100;
     root.style.setProperty('--keyboard', keyboard ? Math.ceil(innerHeight - viewport.height) + 'px' : '0px');
     if (viewport && viewport.scale !== 1) return;
-    if (installed && !keyboard) {
-      const height = Math.round(viewport?.height || innerHeight);
-      if (height > 0) root.style.setProperty('--visible-height',height+'px');
-    }
     if (scrollY || scrollX) window.scrollTo(0,0);
     const field = document.activeElement;
     if (!keyboard || !field?.matches('input,textarea,select')) return;
