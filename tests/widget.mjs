@@ -1,0 +1,23 @@
+import {widgetSource} from '../GT/widget.js';
+import assert from 'node:assert/strict';
+const source=widgetSource({},'7dias');
+const layout=Function(source.slice(0,source.indexOf('const result='))+';return layout')();
+const days={
+  '2026-12-31':{c:'N',t:'23:00–07:00'},
+  '2027-01-01':{c:'L',e:['13:00–15:00','17:00–19:00']},
+  '2027-01-02':{c:'T',t:'15:00–23:00'}
+};
+const view=(hour,mode='7dias')=>layout(days,new Date(2027,0,1,hour),mode);
+for(const mode of ['7dias','semana','mes']){
+  const {ops,refresh}=view(3,mode);
+  assert.equal(refresh.getHours(),7);
+  assert.match(ops.at(-2).text,/N hasta 07:00/);
+  assert.match(ops.at(-1).text,/EXT · 13:00/);
+  assert.ok(ops.every(o=>o.x>=0&&o.x+o.w<=350&&o.y>=0&&o.y+o.h<=(mode==='mes'?354:164)));
+}
+assert.match(view(7).ops.at(-2).text,/Libre/);
+assert.match(view(15).ops.at(-1).text,/17:00/);
+assert.match(view(19).ops.at(-1).text,/2 ene/);
+assert.match(view(19).ops[3].text,/1 ene – 7 ene/);
+assert.match(view(19,'semana').ops[3].text,/28 dic – 3 ene/);
+console.log('Widget OK');

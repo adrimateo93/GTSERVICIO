@@ -1,5 +1,5 @@
 import {concepts,readSlip} from './review.js?v=41';
-import {widgetSource,drawPreview} from './widget.js?v=40';
+import {widgetSource,drawPreview} from './widget.js?v=43';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=34';
@@ -230,7 +230,7 @@ function personalMonth(wid,now){
   const outsideDays=new Set(valid.map(x=>x.date));
   const table=cells(y,m,wid),cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
   const adjustment=+S.payM[period]?.extraH||0;
-  const threshold=compFor(y)*Math.min(100,Math.max(1,S.pay.jornada||100))/100;
+  const threshold=compFor(y,m)*Math.min(100,Math.max(1,S.pay.jornada||100))/100;
   const sites=new Map();
   for(const x of valid)if(!sites.has(norm(x.name)))sites.set(norm(x.name),x.name);
   function count(full){
@@ -375,7 +375,7 @@ function statsRows(year,month,team){
       const hours=monthHours(codes,year,m,S.shifts,S.config);
       row.months.push({m,codes,total:hours.total});
       row.total+=hours.total;
-      row.extra+=Math.max(0,hours.total-compFor(year));
+      row.extra+=Math.max(0,hours.total-compFor(year,m));
       row.nightHours+=hours.night;
       row.festive+=hours.festive;
       codes.forEach((code,i)=>{
@@ -413,7 +413,7 @@ function compareTeam(year,month,rows){
     <div class="bar"><i style="width:${r.total/max*100}%"></i></div></div>`).join('')}
     <div class="scroll-table"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>
     ${rows.map(r=>`<tr><th>${esc(wname(r.w))}</th>${[r.total,r.total-r.extra,r.extra,r.nights,r.nightHours,r.festive,r.free,r.both,r.split,r.missing,r.worked,r.off,r.weekWork,r.weekOff,r.used,r.vac-r.used].map(n=>`<td>${n1(n)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="muted">Según los meses cargados. Extra estimada sobre ${n1(compFor(year))} h al mes. El fin de semana se asigna al sábado, por fecha de inicio. Dos libres cuentan como libre, un turno como parcial. Las ausencias sin trabajo y los datos incompletos quedan sin clasificar.</p>
+    <p class="muted">Según los meses cargados. Extras estimadas según el cómputo de cada mes. El fin de semana se asigna al sábado, por fecha de inicio. Dos libres cuentan como libre, un turno como parcial. Las ausencias sin trabajo y los datos incompletos quedan sin clasificar.</p>
     ${month?'':annualRuns(year,rows)}
     ${month?'':`<h2>Vacaciones de ${year}</h2>${rows.map(r=>{
       const allowance=r.w.leave?.[year];
@@ -804,7 +804,7 @@ function planningSheet(){
     ]],
     ['Comunicación',[['whatsapp','message','Preparar WhatsApp','Cambios, aviso de cuadrante o texto libre']]]
   ];
-  sheet(`<h2>Planificación</h2><p class="muted">${MES[month-1]} ${year} · ${monthTeam(planningMonth()).length} VS · ${hoursSettings(year)}</p>
+  sheet(`<h2>Planificación</h2><p class="muted">${MES[month-1]} ${year} · ${monthTeam(planningMonth()).length} VS · ${hoursSettings(year)}</p>${monthTarget(year,month)}
     ${groups.map(([label,items])=>`<h3>${label}</h3><div class="plan-menu">${items.map(([action,icon,title,detail])=>`
       <button data-a="${action}">${uiIcon(icon)}<span><strong>${title}</strong><small>${detail}</small></span>›</button>`).join('')}</div>`).join('')}`);
 }
@@ -1174,7 +1174,7 @@ function statsPage(){
     <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
     <select aria-label="Periodo" data-a="stats-month"><option value="0">Todo ${y}</option>${MES.map((name,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${name} ${y}</option>`).join('')}</select>
     <button class="btn sec" data-a="stats-step" data-d="1" aria-label="Periodo siguiente">›</button></div>
-    <small>Horas planificadas · Cómputo de ${n1(compFor(y))} h al mes</small></section>`;
+    <small>Horas planificadas · ${m?'Cómputo de '+n1(compFor(y,m))+' h':'Cómputo según cada mes'}</small></section>`;
   if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Ajustes → Archivos.</div>';
   const selected=person?[person]:team;
   const rows=statsRows(y,m,selected);
@@ -1193,7 +1193,7 @@ function statsPage(){
     ${line('Horas ordinarias',hours(sum('total')-sum('extra')))}
     ${line('Días trabajados',sum('worked'))}${line('Turnos de noche',sum('nights'))}
     ${line('Descansos',sum('off'))}${line('Vacaciones',sum('vac'))}
-    ${person&&m?line('Hasta el cómputo',hours(Math.max(0,compFor(y)-sum('total')))):''}
+    ${person&&m?line('Hasta el cómputo',hours(Math.max(0,compFor(y,m)-sum('total')))):''}
     ${person&&!m?line('Meses con datos',rows[0].known):''}
     ${rows.some(r=>r.incomplete)?'<p class="muted">Hay días sin datos. Solo se cuentan los turnos registrados.</p>':''}</section>`;
   if(!person)return html+compareTeam(y,m,rows)+(m?coverageStats(y,m):'');
@@ -1254,34 +1254,35 @@ function widgetSetup(){
     cells(y,m,owner.id).forEach((code,i)=>{
       if(!code)return;
       const s=shiftBy(code);
-      days[iso(y,m,i+1)]={c:code,t:s?.start&&s?.end?s.start+'–'+s.end:''};
+      days[iso(y,m,i+1)]={c:code,t:s?.kind==='work'&&s.start&&s.end?s.start+'–'+s.end:''};
     });
   }
   for(const key of new Set((S.external||[]).filter(r=>r.owner===owner.id).map(r=>r.date.slice(0,7)))){
     for(const x of outsideMonth(...key.split('-').map(Number))){
       if(x.conflict)continue;
       const d=days[x.date]??={};
-      d.e=d.e?'Varios servicios':x.start+'–'+x.end+' · Externo';
+      (d.e??=[]).push(x.start+'–'+x.end);
       if(!d.c)d.c='EXT';
     }
   }
   const dates=Object.keys(days).sort();
   if(!dates.length)return sheet('<h2>Widget para iPhone</h2><p>No hay turnos registrados para tu perfil. Añádelos en Cuadrante.</p>');
   sheet(`<h2>Widget para iPhone</h2>
-    <div class="job-tabs"><button id="week-mode">Semana</button><button id="month-mode">Mes</button></div>
+    <div class="job-tabs widget-modes"><button id="week-mode">Semana</button><button id="rolling-mode">7 días</button><button id="month-mode">Mes</button></div>
     <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
-    <p class="muted">Línea verde para otros servicios. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
+    <p class="muted">Hoy aparece en azul. La línea verde marca otros servicios. «7 días» empieza hoy. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
     <button class="btn" id="widget-copy">Copiar código del widget</button>
     <p id="widget-state" role="status"></p>
     <ol class="widget-help"><li>Instala <a href="https://apps.apple.com/es/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copia el código de la vista elegida.</li>
     <li>Abre Scriptable, pulsa +, pega el código y guárdalo como «Turnos Indra». Pulsa ▶ para probarlo.</li>
     <li>Mantén pulsada la pantalla de inicio y añade un widget de Scriptable de tamaño <b id="widget-size"></b>. En Editar widget, selecciona «Turnos Indra».</li>
-    <li>Puedes poner dos widgets del mismo script. Escribe <b>semana</b> o <b>mes</b> en el parámetro de cada uno.</li></ol>
+    <li>Puedes poner dos widgets del mismo script. Escribe <b>semana</b>, <b>7dias</b> o <b>mes</b> en el parámetro de cada uno.</li></ol>
     <p class="muted">La fecha avanza sola. Cuando cambies turnos, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
   const select=mode=>{
-    const week=mode==='semana';
-    $('#week-mode').setAttribute('aria-pressed',String(week));
+    const week=mode!=='mes';
+    $('#rolling-mode').setAttribute('aria-pressed',String(mode==='7dias'));
+    $('#week-mode').setAttribute('aria-pressed',String(mode==='semana'));
     $('#month-mode').setAttribute('aria-pressed',String(!week));
     $('#widget-size').textContent=week?'mediano':'grande';
     $('#widget-source').value=widgetSource(days,mode);
@@ -1289,6 +1290,7 @@ function widgetSetup(){
     drawPreview($('#widget-demo'),days,mode);
   };
   $('#week-mode').onclick=()=>select('semana');
+  $('#rolling-mode').onclick=()=>select('7dias');
   $('#month-mode').onclick=()=>select('mes');
   $('#widget-copy').onclick=async()=>{
     const source=$('#widget-source'),status=$('#widget-state');
@@ -1319,7 +1321,7 @@ function vAjustes(){
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
   <div class="card"><div class="ct">${uiIcon('shifts')}<b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
   `)}
-  ${group('avisos','calendar','Widget y Calendario de Apple','Turnos semanales o mensuales en el iPhone',`
+  ${group('avisos','calendar','Widget y Calendario de Apple','Semana, próximos 7 días o mes en el iPhone',`
   <div class="card"><div class="ct">${uiIcon('calendar')}<b>Widget para iPhone</b></div>
   <p class="muted">Consulta tus turnos del mes o de lunes a domingo con Scriptable.</p>
   <button class="btn" data-a="widget-setup">Preparar widget</button></div>
@@ -1358,6 +1360,14 @@ document.addEventListener('click',e=>{
   if(a==='series')return seriesSheet();
   if(a==='slip')return receiptSheet();
   if(a==='widget-setup')return widgetSetup();
+  if(a==='month-target'){
+    const {period,limit}=t.dataset;
+    const table=S.config.hoursByMonth??={};
+    if(+limit)table[period]=+limit;else delete table[period];
+    save();render();
+    if(!$('#sheet').hidden)planningSheet();
+    return;
+  }
   if(a==='hours-year')return editTarget(+t.dataset.year);
   if(a==='roster')return rosterSelection(...planningMonth().split('-').map(Number));
   if(a==='summary-period'){
@@ -1991,16 +2001,23 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#sheet
 setInterval(()=>{if(!document.hidden&&$('#sheet').hidden)currentPay();},30000);
 const r1=n=>Math.round(n*100)/100;
 const defaultHours=y=>y>=2027?148.5:162;
-const compFor=y=>+S.config.hoursByYear?.[y]||defaultHours(y);
+const compFor=(y,m)=>+(m&&S.config.hoursByMonth?.[mkey(y,m)])||+S.config.hoursByYear?.[y]||defaultHours(y);
+function monthTarget(y,m){
+  const key=mkey(y,m),value=S.config.hoursByMonth?.[key]||0;
+  return `<div class="month-target"><b>Cómputo · ${MES[m-1]} ${y}</b>
+    <div class="job-tabs" role="group" aria-label="Cómputo a jornada completa">
+    ${[0,162,148.5].map(h=>`<button data-a="month-target" data-period="${key}" data-limit="${h}" aria-pressed="${value===h}">${h?n1(h)+' h':'Auto'}</button>`).join('')}</div>
+    <small>Auto usa ${n1(compFor(y))} h. La selección solo afecta a este mes.</small></div>`;
+}
 function hoursSettings(year){
-  return `<button class="btn sec sm" data-a="hours-year" data-year="${year}">Cómputo ${year} · ${n1(compFor(year))} h/mes ›</button>`;
+  return `<button class="btn sec sm" data-a="hours-year" data-year="${year}">Base de ${year} · ${n1(compFor(year))} h/mes ›</button>`;
 }
 function editTarget(y){
   sheet(`<h2>Cómputo mensual</h2>
     <div class="roster-pick"><button class="btn sec" id="year-less" aria-label="Año anterior">‹</button><b>${y}</b><button class="btn sec" id="year-more" aria-label="Año siguiente">›</button></div>
     <label>Horas al mes a jornada completa<input type="number" step="0.01" min="0.01" max="744" inputmode="decimal" required id="target-hours" value="${compFor(y)}"></label>
     <div class="row">${[162,148.5].map(n=>`<button class="btn sec sm" data-hours="${n}">${n1(n)} h</button>`).join('')}</div>
-    <p class="muted">Solo cambia ${y}. El resumen, las estadísticas y la nómina usan el año trabajado, aunque cobres al mes siguiente. El porcentaje de jornada se aplica en tu resumen y nómina.</p>
+    <p class="muted">Se aplica a los meses de ${y} en modo automático. Los meses ajustados a mano conservan su valor. El porcentaje de jornada se aplica en tu resumen y nómina.</p>
     <div class="row"><button class="btn" id="target-save">Guardar ${y}</button><button class="btn sec" id="target-reset">Restablecer ${n1(defaultHours(y))} h</button></div>`);
   const input=$('#target-hours');
   document.querySelectorAll('[data-hours]').forEach(b=>b.onclick=()=>input.value=b.dataset.hours);
@@ -2048,7 +2065,7 @@ function payCalc(y,m,scenario=null){
   const P=S.pay,[wy,wm]=P.venc?prevYM(y,m):[y,m],i=P.venc?payInputs(wy,wm):i0,mm=i.mm,mc=i0.mm,hTot=r1(i.tot+i.extra),respOn=!!P.resp&&i.resp>0;
   const otros=[];if(+mc.plus>0)otros.push({name:'Otro plus',type:'dev',mode:'fijo',amt:+mc.plus,ss:true,irpf:true});if(+mc.ded>0)otros.push({name:'Otro descuento',type:'ded',amt:+mc.ded});
   const inp={hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,pFer:+mm.pFer||0,pRia:+mm.pRia||0,otros};
-  const comp=compFor(wy);
+  const comp=compFor(wy,wm);
   const params={...P,computo:comp,otros:[]};
   if(scenario){
     Object.assign(params,{irpfFix:scenario.tax,irpfMode:'fix',retExtra:0});
@@ -2110,7 +2127,12 @@ function vNomina(){
   const deduct=l=>row(l.label,'−'+mny(l.amt),'withheld');
   const extGross=r1(R.dev-base.dev);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
-  h+=`<section class="card net-card"><small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small><div>${mny(R.liq)}</div>
+  h+=`<section class="card pay-target">${monthTarget(wy,wm)}
+    ${row('Indra con ajustes',n1(r1(i.tot+i.extra))+' h')}
+    ${row('Cómputo aplicado · '+P.jornada+' %',n1(R.ordH)+' h')}
+    ${row('Extras de Indra',n1(base.otH)+' h','earned')}
+    ${i.ext?row('Extras de otros servicios',n1(i.ext)+' h','earned')+row('Total extras',n1(R.otH)+' h','earned'):''}
+    </section><section class="card net-card"><small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small><div>${mny(R.liq)}</div>
     ${row('Bruto',mny(R.dev),'earned')}
     ${row('Cotizaciones y descuentos','−'+mny(r1(R.ded-R.irpf)),'withheld')}
     ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(R.irpf),'taxed')}</section>

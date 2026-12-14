@@ -834,3 +834,8 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
   #view .section-actions button:has(svg) {font-size:12px;gap:4px;padding-inline:5px}
   .week-preview {gap:2px}
 }
+.month-target .job-tabs,.widget-modes {grid-template-columns:repeat(3,minmax(0,1fr))}
+.month-target .job-tabs {margin:9px 0 5px}
+.month-target small {display:block;color:var(--mu);margin-bottom:9px}
+.month-target button,.widget-modes button {cursor:pointer}
+.pay-target .pay-row {padding:4px 0;font-size:14px}

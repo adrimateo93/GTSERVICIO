@@ -1,10 +1,11 @@
 // La misma composición se dibuja en el navegador y en Scriptable.
-function layout(days,now,week){
+function layout(days,now,choice){
+  const week=choice!=='mes',rolling=choice==='7dias';
   const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const date=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   const y=now.getFullYear(),m=now.getMonth(),today=date(now);
   const first=new Date(y,m,week?now.getDate():1,12);
-  const offset=(first.getDay()+6)%7;
+  const offset=rolling?0:(first.getDay()+6)%7;
   const n=new Date(y,m+1,0).getDate(),rows=week?1:Math.ceil((n+offset)/7);
   const h=week?164:354,ops=[];
   const box=(x,y,w,h,color)=>ops.push({x,y,w,h,color});
@@ -12,30 +13,54 @@ function layout(days,now,week){
   const colors={M:'#ffca61',T:'#78baff',N:'#c4a4ff',N12:'#c4a4ff',D12:'#ffca61',V:'#52dfb6',L:'#a3b2ca'};
   const at=i=>new Date(y,m,first.getDate()-offset+i,12);
   const short=d=>d.getDate()+' '+months[d.getMonth()].slice(0,3).toLowerCase();
-  box(0,0,350,h,'#101c33');
-  label(12,13,57,'INDRA',13,'#94b9ff');
-  label(79,11,259,week?short(at(0))+' – '+short(at(6)):months[m]+' '+y,16,'#f4f8ff');
-  const dy=week?63:Math.floor(263/rows);
-  for(let i=0;i<7;i++)label(9+i*48,39,44,['L','M','X','J','V','S','D'][i],12,i>4?'#ffbf7e':'#acbdd8');
+  // Los tramos se ordenan por hora local, incluidos los que terminan al día siguiente.
+  const shifts=[];
+  for(const k of Object.keys(days)){
+    const v=days[k];
+    for(const time of [v.t,...(v.e||[])]){
+      if(!time)continue;
+      const [a,b]=time.split('–'),start=new Date(k+'T'+a+':00'),end=new Date(k+'T'+b+':00');
+      if(end<=start)end.setDate(end.getDate()+1);
+      if(end>now)shifts.push({start,end,k,time,code:time===v.t?v.c:'EXT',until:b});
+    }
+  }
+  shifts.sort((a,b)=>a.start-b.start);
+  const current=shifts.find(s=>s.start<=now),next=shifts.find(s=>s.start>now);
+  const names={M:'Mañana',T:'Tarde',N:'Noche',D12:'Día · 12 h',N12:'Noche · 12 h',L:'Libre',V:'Vacaciones',EXT:'Otro servicio'};
+  const v=days[today]||{},status=current?'En turno · '+current.code+' hasta '+current.until:
+    v.c?'Hoy · '+(names[v.c]||v.c):'Hoy · Sin datos';
+  const nextText=next?(next.k===today?'Entras hoy':'Entrada · '+short(next.start))+' · '+next.code+' · '+next.time:'Sin próximas entradas en la copia';
+  box(0,0,350,h,'#0c182b');
+  box(0,0,350,31,'#162e50');
+  label(7,6,63,'INDRA',13,'#99c5ff');
+  label(72,6,270,week?(rolling?'7 días · ':'')+short(at(0))+' – '+short(at(6)):months[m]+' '+y,14,'#f4f8ff');
+  const dy=week?58:Math.floor(248/rows);
+  for(let i=0;i<7;i++){
+    const index=(at(i).getDay()+6)%7;
+    label(9+i*48,34,44,['L','M','X','J','V','S','D'][index],11,index>4?'#ffbf7e':'#acbdd8');
+  }
   for(let i=0;i<rows*7;i++){
     const d=at(i);
     if(!week&&d.getMonth()!==m)continue;
-    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=59+Math.floor(i/7)*dy;
+    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=51+Math.floor(i/7)*dy;
     const active=k===today,code=v.c||'–';
-    box(x,t,44,dy-4,active?'#2955a4':'#1b2c47');
-    label(x,t+(week?6:1),44,d.getDate(),week?16:13,'#f4f8ff');
-    label(x,t+(week?30:Math.floor(dy/2)-3),44,code.slice(0,5),code.length>3?11:week?16:13,colors[code]||'#98c6ff');
+    box(x,t,44,dy-4,active?'#2455b5':'#1b2c47');
+    label(x,t+(week?4:0),44,d.getDate(),week?16:12,active?'#ffffff':'#c6d6ee');
+    label(x,t+(week?27:Math.floor(dy/2)-4),44,code.slice(0,5),code.length>3?10:week?16:13,colors[code]||'#98c6ff');
     if(v.e)box(x+7,t+dy-7,30,3,'#40e2bf');
   }
-  const current=days[today]||{};
-  label(6,h-27,338,current.e?'Hoy · '+current.e:current.t?'Hoy · '+current.t:'Línea verde · Otros servicios',12,'#8de6d4');
-  return {h,ops};
+  label(6,h-50,338,status,13,'#8de6d4');
+  label(6,h-28,338,nextText,13,'#f4f8ff');
+  const midnight=new Date(y,m,now.getDate()+1,0,1);
+  const refresh=new Date(Math.min(+midnight,current?+current.end:Infinity,next?+next.start:Infinity));
+  return {h,ops,refresh};
 }
 function runWidget(days,mode){
   const now=new Date();
-  const choice=String(args.widgetParameter||mode).trim().toLowerCase();
-  const week=choice==='semana'||(choice!=='mes'&&config.widgetFamily!=='large');
-  const frame=layout(days,now,week),ctx=new DrawContext();
+  const param=String(args.widgetParameter||mode).trim().toLowerCase().replace(/í/g,'i').replace(/ /g,'');
+  const choice=['semana','7dias','mes'].includes(param)?param:mode;
+  const week=choice!=='mes';
+  const frame=layout(days,now,choice),ctx=new DrawContext();
   ctx.size=new Size(350,frame.h);
   ctx.respectScreenScale=true;
   ctx.opaque=true;
@@ -52,7 +77,7 @@ function runWidget(days,mode){
   const widget=new ListWidget();
   widget.setPadding(0,0,0,0);
   widget.backgroundImage=ctx.getImage();
-  widget.refreshAfterDate=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,2);
+  widget.refreshAfterDate=frame.refresh;
   widget.url='https://adrimateo93.github.io/GTSERVICIO/GT/';
   Script.setWidget(widget);
   return {week,widget};
@@ -63,7 +88,7 @@ export function widgetSource(days,mode){
     'if(!config.runsInWidget){if(result.week)await result.widget.presentMedium();else await result.widget.presentLarge();}\nScript.complete();';
 }
 export function drawPreview(canvas,days,mode){
-  const frame=layout(days,new Date(),mode==='semana');
+  const frame=layout(days,new Date(),mode);
   canvas.width=700;canvas.height=2*frame.h;
   const ctx=canvas.getContext('2d');
   ctx.scale(2,2);
