@@ -1455,7 +1455,6 @@ document.addEventListener('click',e=>{
   if(a==='alerts')return showAlerts();
   if(a==='quick')return quickPerson(t.dataset.quick);
   if(a==='compare')return compareVersions();
-  if(a==='simulate'&&!PV.hide)return simulation();
   if(a==='undoLast')return undoLatest();
   if(a==='pair'){V.pair=!V.pair;V.pick=null;render();return;}
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
@@ -2195,7 +2194,7 @@ function payInputs(y,m){
 }
 const prevYM=(y,m)=>m===1?[y-1,12]:[y,m-1];
 const wkey=(y,m,k)=>{const P=S.pay;if(P.venc&&['extraH','special','pFer','pRia','locomotion','km','d1','d2','d3','d4','d5','hForm','hRad','hAer','hFil','hRadA'].includes(k)){const [wy,wm]=prevYM(y,m);return mkey(wy,wm);}return mkey(y,m);};
-function payCalc(y,m,scenario=null){
+function payCalc(y,m){
   const i0=payInputs(y,m);if(!i0)return {noMe:true};
   if(y<2026||y>2030)return {range:true,i:i0};
   const P=S.pay,[wy,wm]=P.venc?prevYM(y,m):[y,m],i=P.venc?payInputs(wy,wm):i0,mm=i.mm,mc=i0.mm,hTot=r1(i.tot+i.extra),respOn=!!P.resp&&i.resp>0;
@@ -2203,10 +2202,6 @@ function payCalc(y,m,scenario=null){
   const inp={hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,pFer:+mm.pFer||0,pRia:+mm.pRia||0,otros};
   const comp=compFor(wy,wm);
   const params={...P,computo:comp,otros:[]};
-  if(scenario){
-    Object.assign(params,{irpfFix:scenario.tax,irpfMode:'fix',retExtra:0});
-    inp.simulatedExtra=scenario.extra;
-  }
   inp.kmRate=+P.kmRate||KM[wy-2026]||KM[y-2026];
   inp.special=wm===12?Math.min(2,+mm.special||0):0;
   inp.d6=+mm.km||0;
@@ -2331,7 +2326,6 @@ function vNomina(){
   let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
     return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
   h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Solo suma los meses con cuadrante cargado (${n} de 12).</p></details>`;
-  if(!PV.hide)h+='<button class="btn sec pay-sim" data-a="simulate">Simular extras e IRPF</button>';
   const payTable=tablaConvenio(P.cat);
   const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
   h+=`<details class="card salary-table"><summary>Convenio · 2026–2030</summary>
@@ -2693,21 +2687,6 @@ function rosterTools(){
     ${V.pair?'<p class="muted" role="status">'+(V.pick?'Selecciona la segunda casilla.':'Selecciona la primera casilla.')+'</p>':''}`;
 }
 
-
-function simulation(){
-  const {y,m}=PV,original=payCalc(y,m).R;
-  sheet(`<h2>Simular · ${PMES[m-1]} ${y}</h2><p>Prueba cambios sin guardarlos. Las extras se suman a las ya estimadas, sin pluses adicionales.</p>
-    <label>Horas extra adicionales<input type="number" id="sim-hours" min="0" step="0.01" value="0"></label>
-    <label>Retención de IRPF (%)<input type="number" id="sim-tax" min="0" max="100" step="0.01" value="${original.tipo}"></label>
-    <div id="sim-values" aria-live="polite"></div><button class="btn sec" data-a="close">Cerrar sin guardar</button>`);
-  const update=()=>{
-    const fields=[$('#sim-hours'),$('#sim-tax')];
-    if(fields.some(t=>!t.value||!t.validity.valid)){$('#sim-values').textContent='Revisa las cantidades.';return;}
-    const r=payCalc(y,m,{extra:+fields[0].value,tax:+fields[1].value}).R;
-    $('#sim-values').innerHTML=`<p>Bruto estimado · ${mny(r.dev)}</p><p>Neto estimado · <b>${mny(r.liq)}</b></p>`;
-  };
-  $('#sim-hours').oninput=$('#sim-tax').oninput=update;update();
-}
 
 
 setInterval(tick,1000);
