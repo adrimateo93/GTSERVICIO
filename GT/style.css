@@ -619,3 +619,13 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 #differences ins {background:#d6f7e6;color:#105935;text-decoration:none}
 #differences del {background:#fee4df;color:#882a20}
 #differences details {margin-bottom:14px}
+
+.link-person {border:1px solid var(--ln);border-radius:14px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
+.link-person small {color:var(--mu);margin-left:4px}
+.link-person select {margin-top:8px;max-width:100%;text-overflow:ellipsis}
+.link-person label[hidden] {display:none}
+.link-person .remember {display:flex;gap:8px;align-items:center}
+.link-person .remember input {flex:none}
+#person-result,#merge-info {color:var(--focus);font-weight:600}
+[data-a="mergeProfiles"] {margin:16px 0}
+#review-next:disabled,#merge-now:disabled {opacity:.5}

@@ -1,6 +1,6 @@
 import {servicePanel,late} from './service.js?v=27';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
-import {parseAllPages,fullName,personKey} from './importer.js?v=22';
+import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=33';
 import {payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=32';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,computo:'auto',venc:true,ingreso:'2024-06-01',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'inicio',nightStart:'22:00',nightEnd:'06:00'};
@@ -447,7 +447,7 @@ async function storeSnapshot(){
   request.onsuccess=()=>{
     const today=todayStr();
     const snapshots=request.result||[];
-    if(snapshots[0]?.day===today)return;
+    if(snapshots.some(copy=>copy.day===today))return;
     const {history,...data}=S;
     snapshots.unshift({day:today,data});
     kv.put(snapshots.slice(0,7),snapshotKey);
@@ -455,7 +455,7 @@ async function storeSnapshot(){
 }
 async function showSnapshots(){
   const copies=await idbGet('kv',snapshotKey);
-  sheet(`<h2>Copias automáticas</h2><p class="muted">Primera versión de cada día de uso, hasta siete días en este dispositivo. Los PDF y el historial se conservan aparte.</p>
+  sheet(`<h2>Copias automáticas</h2><p class="muted">Inicio de cada día y copias previas a unir fichas. Se conservan las siete últimas. Los PDF y el historial se conservan aparte.</p>
     ${copies?.length?copies.map(({day},i)=>`<div class="wl"><b class="sp">${day}</b><button class="btn sec sm" data-snapshot="${i}">Recuperar</button></div>`).join(''):'Todavía no hay copias locales.'}`);
   for(const button of document.querySelectorAll('[data-snapshot]')){
     button.onclick=()=>{
@@ -687,7 +687,7 @@ function vPersonal(){
       ${w.responsable?'<span class="tag">Responsable</span>':''}${w.archived?'<span class="tag">Archivado</span>':''}</span>
       <span class="team-arrow" aria-hidden="true">›</span></button>`;
   }).join('');
-  return title+seg+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
+  return title+seg+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>${ws.length>1?'<button class="btn sec sm" data-a="mergeProfiles">Unir fichas duplicadas</button>':''}`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
 }
 const service=servicePanel({state:()=>S,$,esc,uid,norm,todayStr,save,render,sheet,closeSheet,sectionHeader,uiIcon,shareFile});
 function vTareas(){return service.view();}
@@ -758,6 +758,7 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='mergeProfiles')return mergeSheet();
   if(a==='alerts')return showAlerts();
   if(a==='quick')return quickPerson(t.dataset.quick);
   if(a==='compare')return compareVersions();
@@ -843,7 +844,7 @@ document.addEventListener('change',e=>{
   else if(a==='tdone'){const k=S.tasks.find(x=>x.id===t.dataset.t);if(k)service.complete(k,t.checked);}
   else if(t.id==='pdf'&&t.files[0]){const f=t.files[0];t.value='';importPDF(f);}
   else if(t.id==='bkf'&&t.files[0]){t.files[0].text().then(tx=>{try{const o=JSON.parse(tx);if(o.v!==1||!Array.isArray(o.workers))throw 0;if(!confirm('Se reemplazarán los datos actuales por los de la copia. ¿Continuar?'))return;Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,fresh(),o);fixPay(S);save();render();alert('Copia restaurada');}catch(e){alert('Ese archivo no es una copia válida de Gestión Indra.');}});}
-  else if(t.id==='jsonq'&&t.files[0])t.files[0].text().then(x=>{try{previewImport(JSON.parse(x),t.files[0].name);}catch{alert('JSON no válido.');}});
+  else if(t.id==='jsonq'&&t.files[0]){const file=t.files[0];t.value='';file.text().then(x=>{try{previewImport(JSON.parse(x),file.name);}catch{alert('JSON no válido.');}});}
   else if(t.id==='rest'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file);}
 });
 function editCell(wid,date){
@@ -862,6 +863,7 @@ function editWorker(id){
   const w=S.workers.find(x=>x.id===id)||{name:'',color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:''};
   const next=id?upcoming(id,new Date(),1,366)[0]:null;
   sheet(`<h2>${id?'Ficha individual':'Nuevo vigilante'}</h2><label>Nombre</label><input id="wn" value="${esc(w.name)}"><label>Teléfono<input type="tel" id="phone" autocomplete="off" placeholder="+34 600 000 000" value="${esc(w.phone||'')}"></label>
+  ${w.importAliases?.length?`<p class="muted">Variantes del cuadrante · ${w.importAliases.map(esc).join(' · ')}</p><label><input id="forget-aliases" type="checkbox"> Olvidar variantes al guardar</label>`:''}
   <div class="row contacts" id="contact-links">${phoneLinks(w.phone||'')}</div>
   ${next?`<p>Próximo turno · ${fmtD(next.start)} · ${next.s.start}–${next.s.end}</p>`:''}
   <label>Días de vacaciones disponibles en ${V.y}<input id="leave" type="number" step="0.5" min="0" max="366" value="${w.leave?.[V.y]??''}"></label>
@@ -872,6 +874,7 @@ function editWorker(id){
   $('#ws').onclick=()=>{
     if(!$('#leave').reportValidity())return;
     const n=$('#wn').value.trim();if(!n)return;const o=id?w:{id:uid(),service:S.service};o.phone=$('#phone').value.trim();
+    if($('#forget-aliases')?.checked)delete o.importAliases;
     o.leave??={};
     if($('#leave').value==='')delete o.leave[V.y];
     else o.leave[V.y]=Number($('#leave').value);
@@ -902,30 +905,110 @@ async function importPDF(file){
     msg.textContent='';previewImport(res,file.name,file);
   }catch(err){msg.innerHTML=`<span class="err">Error al leer el PDF: ${esc(err.message||err)}</span>`;}
 }
-function reconcilePeople(res,names){
+function mergedProfiles(keep,duplicate){
+  const next=structuredClone(S),a=next.workers.find(w=>w.id===keep),b=next.workers.find(w=>w.id===duplicate);
+  if(!a||!b||a===b||a.archived||a.service!==S.service||b.service!==S.service)throw Error('Elige dos fichas distintas y conserva una activa.');
+  let count=0;
+  for(const [month,plan] of Object.entries(next.plan)){
+    if(!plan[duplicate])continue;
+    const dest=plan[keep]??=[];
+    plan[duplicate].forEach((code,i)=>{
+      if(!code)return;
+      if(dest[i]&&dest[i]!==code)throw Error('Turnos incompatibles el '+dateShort(month+'-'+pad(i+1))+'. Revisa el cuadrante antes de unir.');
+      if(!dest[i])count++;
+      dest[i]=code;
+    });
+    delete plan[duplicate];
+  }
+  for(const key of ['notes','noResp']){
+    const map=next[key]||{};
+    for(const k of Object.keys(map).filter(k=>k.startsWith(duplicate+'|'))){
+      const target=keep+k.slice(duplicate.length);
+      if(key==='notes'&&map[target]&&map[target]!==map[k])map[target]+='\n'+map[k];
+      else map[target]=map[target]||map[k];
+      delete map[k];
+    }
+  }
+  const combine=(left={},right={},label)=>{
+    for(const [k,v] of Object.entries(right)){
+      if(left[k]!=null&&left[k]!==v)throw Error('Hay datos distintos en '+label+' ('+k+'). Revísalos antes de unir.');
+      left[k]=v;
+    }
+    return left;
+  };
+  a.leave=combine(a.leave,b.leave,'vacaciones');
+  if(next.receipts?.[duplicate]){
+    const dest=next.receipts[keep]??={};
+    for(const [month,item] of Object.entries(next.receipts[duplicate]))dest[month]=combine(dest[month],item,'nómina de '+month);
+    delete next.receipts[duplicate];
+  }
+  if(a.phone&&b.phone&&a.phone!==b.phone)b.notes=[b.notes,'Otro teléfono · '+b.phone].filter(Boolean).join('\n');
+  a.phone=a.phone||b.phone||'';
+  a.notes=[...new Set([a.notes,b.notes].filter(Boolean))].join('\n');
+  a.responsable=!!(a.responsable||b.responsable);
+  a.importAliases=[...new Set([...(a.importAliases||[]),...(b.importAliases||[]),b.name])].filter(s=>personKey(s)!==personKey(a.name));
+  for(const task of next.tasks)if(task.owner===duplicate){task.owner=keep;task.assignedName=a.name;}
+  for(const log of [...next.swaps,...(next.edits||[])])for(const c of log.changes)if(c.wid===duplicate)c.wid=keep;
+  delete next.lastAction;
+  if(next.me===duplicate)next.me=keep;
+  next.workers=next.workers.filter(w=>w.id!==duplicate);
+  return {next,count};
+}
+function mergeSheet(){
+  const team=workers(true);
+  const opts=active=>team.map((w,i)=>active&&w.archived?'':`<option value="${esc(w.id)}">${i+1} · ${esc(wname(w))} · ${Object.values(S.plan).reduce((n,p)=>n+(p[w.id]||[]).filter(Boolean).length,0)} días</option>`).join('');
+  sheet(`<h2>Unir fichas duplicadas</h2>
+    <p>Usa esta opción solo si ambas fichas pertenecen al mismo vigilante. Se conservará el primer nombre y se trasladarán los turnos, notas y datos de la otra ficha.</p>
+    <label>Conservar<select id="keep"><option value="">Elige la ficha completa</option>${opts(true)}</select></label>
+    <label>Unir con la anterior<select id="duplicate"><option value="">Elige la ficha duplicada</option>${opts(false)}</select></label>
+    <p id="merge-info" role="status"></p><button class="btn" disabled id="merge-now">Unir fichas</button> <button class="btn sec" data-a="close">Cancelar</button>`);
+  const keep=$('#keep'),other=$('#duplicate'),info=$('#merge-info'),button=$('#merge-now');
+  keep.onchange=other.onchange=()=>{
+    button.disabled=true;info.textContent='';
+    if(!keep.value||!other.value)return;
+    try{
+      const {count}=mergedProfiles(keep.value,other.value);
+      info.textContent=count+(count===1?' día adicional.':' días adicionales.')+' Se guardará una copia local antes de unir.';
+      button.disabled=false;
+    }catch(error){info.textContent=error.message;}
+  };
+  button.onclick=async()=>{
+    if(!confirm('¿Confirmas que las dos fichas son de la misma persona?'))return;
+    button.disabled=true;
+    try{
+      const {next}=mergedProfiles(keep.value,other.value);
+      const {history,...data}=S;
+      const copies=await idbGet('kv',snapshotKey)||[];
+      const saved=await idbPut('kv',[{day:todayStr()+' · Antes de unir fichas · '+new Date().toLocaleTimeString('es-ES'),data},...copies].slice(0,7),snapshotKey);
+      if(!saved)throw Error('No se pudo guardar la copia. Las fichas siguen separadas.');
+      if(!button.isConnected||$('#sheet').hidden)return;
+      S=next;
+      for(const field of ['f','sw','calendarWorker','xw'])if(V[field]===other.value)V[field]=keep.value;
+      save();closeSheet();render();
+    }catch(error){info.textContent=error.message;button.disabled=false;}
+  };
+}
+function reconcilePeople(res,assignments){
   const months=new Map();
   for(const source of res.months){
     const key=mkey(source.year,source.month);
     if(!months.has(key))months.set(key,{...source,workers:[],warnings:[]});
     const month=months.get(key);
     month.warnings.push(...(source.warnings||[]));
-    for(const original of source.workers){
-      const name=names.get(personKey(original.name));
-      if(!name)continue;
-      const matches=workers(true).filter(w=>personKey(w.name)===personKey(name));
-      if(matches.length>1)throw new Error('Hay varias fichas de '+name+'. Revisa Equipo antes de importar.');
-      if(matches[0]?.archived)throw new Error('Reactiva la ficha de '+name+' en Equipo o excluye la fila.');
-      const previous=month.workers.find(w=>personKey(w.name)===personKey(name));
+    for(const row of source.workers){
+      const person=assignments.get(row);
+      if(!person)continue;
+      const previous=month.workers.find(w=>w.profileId===person.id);
       if(!previous){
-        month.workers.push({...original,name:matches[0]?.name||name,cells:[...original.cells]});
+        month.workers.push({...row,name:person.name,profileId:person.id,aliases:person.aliases,cells:[...row.cells]});
         continue;
       }
-      original.cells.forEach((code,i)=>{
+      row.cells.forEach((code,i)=>{
         if(!code)return;
-        if(previous.cells[i]&&previous.cells[i]!==code)throw new Error('Dos turnos distintos para '+name+' el '+(i+1)+'/'+source.month+'. Revisa las filas del PDF.');
+        if(previous.cells[i]&&previous.cells[i]!==code)throw new Error('Dos turnos distintos para '+person.name+' el '+(i+1)+'/'+source.month+'. Comprueba las fichas antes de continuar.');
         previous.cells[i]=code;
       });
-      month.warnings.push('Filas repetidas de '+name+' agrupadas.');
+      month.warnings.push('Filas repetidas de '+person.name+' agrupadas.');
     }
   }
   const result=[...months.values()].filter(m=>m.workers.some(w=>w.cells.some(Boolean)));
@@ -933,48 +1016,112 @@ function reconcilePeople(res,names){
   return {...res,months:result};
 }
 function reviewPeople(res,fname,file){
-  const people=new Map();
-  for(const month of res.months)for(const w of month.workers){
-    const key=personKey(w.name);
-    if(!people.has(key))people.set(key,fullName(w.name));
+  const all=workers(true),team=workers(),groups=new Map();
+  for(const month of res.months){
+    const seen=new Map();
+    for(const row of month.workers){
+      const name=fullName(row.name),key=personKey(name);
+      const n=(seen.get(key)||0)+1;seen.set(key,n);
+      const match=matchPerson(name,all);
+      const short=key.split(' ').length===1||match.candidates.length>1;
+      const groupKey=JSON.stringify([key,n,short?mkey(month.year,month.month):'']);
+      if(!groups.has(groupKey))groups.set(groupKey,{name,match,rows:[],month:month.month,year:month.year,n});
+      groups.get(groupKey).rows.push(row);
+    }
   }
-  const team=workers();
-  const names=[...people.values()];
-  sheet(`<h2>Revisar vigilantes</h2>
-    <p>Una ficha por nombre completo. Corrige los nombres o elige una ficha de Equipo. Para unir filas, usa el mismo nombre completo. Deja en blanco las filas que quieras omitir.</p>
-    <datalist id="team-names">${team.map(w=>`<option value="${esc(w.name)}"></option>`).join('')}</datalist>
-    ${names.map((name,i)=>{
-      const existing=team.find(w=>personKey(w.name)===personKey(name));
-      return `<label>${esc(name)} · ${existing?'En equipo':'Revisar alta'}
-      <input data-person="${i}" list="team-names" autocomplete="off" value="${esc(existing?.name||name)}"></label>`;
+  const list=[...groups.values()];
+  // Una misma carga puede contener meses con nombres abreviados y completos.
+  const related=list.map(({name},i)=>list.map((other,j)=>({other,j})).filter(({other,j})=>
+    i!==j&&(other.name.length>name.length||other.name.length===name.length&&j<i)&&matchPerson(name,[other]).candidates.length));
+  sheet(`<h2>Vincular vigilantes</h2>
+    <p class="muted">Comprueba qué ficha recibirá los turnos. Si el PDF solo trae un nombre o apellido, elige a la persona. Las filas asignadas a una misma ficha se agrupan.</p>
+    ${list.map(({name,match,rows,month,year,n},i)=>{
+      const {selected,candidates}=match;
+      const suggest=candidates.filter(w=>!w.archived);
+      const ordered=[...suggest,...team.filter(w=>!suggest.includes(w))];
+      const first=!all.length&&n===1&&!related[i].length;
+      const choice=selected?'id:'+selected.id:first?'new':'';
+      return `<div class="link-person">
+        <b>${esc(name)}</b> <small>${rows.length>1?rows.length+' meses':MES[month-1]+' '+year}${n>1?' · fila '+n:''}</small>
+        <div class="muted">${selected?'Ficha reconocida':candidates.length>1?'Varias coincidencias. Elige la correcta.':suggest.length?'Posible coincidencia · confirma la ficha':candidates.length?'Ficha archivada. Reactívala en Equipo.':first?'Primera carga':'Sin coincidencia segura'}</div>
+        <select data-person="${i}" aria-label="Ficha de ${esc(name)}">
+          <option value="">Elegir ficha…</option>
+          ${ordered.map(w=>`<option value="id:${esc(w.id)}" ${choice==='id:'+w.id?'selected':''}>${suggest.includes(w)?'★ ':''}${esc(w.name)}${team.filter(x=>personKey(x.name)===personKey(w.name)).length>1?' · ficha '+(team.indexOf(w)+1):''}</option>`).join('')}
+          ${related[i].map(({other,j})=>`<option value="row:${j}">Misma ficha que ${esc(other.name)} · ${MES[other.month-1]}</option>`).join('')}
+          <option value="new" ${choice==='new'?'selected':''}>+ Crear ficha nueva</option>
+          <option value="skip">Omitir esta fila</option>
+        </select>
+        <label class="new-name">Nombre completo<input value="${esc(name)}" autocomplete="off"></label>
+        <label class="remember"><input type="checkbox"> Recordar esta variante en próximos meses</label>
+      </div>`;
     }).join('')}
-    <label>Número de vigilantes que figuran en el PDF (opcional)<input type="number" min="1" step="1" id="expected-size" placeholder="Ej. 4"></label>
+    <label>Número de vigilantes distintos del archivo (opcional)<input type="number" min="1" step="1" id="expected-size" placeholder="Ej. 4"></label>
     <p id="person-result" role="status"></p>
     <button class="btn" id="review-next">Ver turnos</button> <button class="btn sec" data-a="close">Cancelar</button>`);
-  const fields=[...document.querySelectorAll('[data-person]')];
-  const expected=$('#expected-size'),result=$('#person-result');
+  const fields=[...document.querySelectorAll('[data-person]')],expected=$('#expected-size'),result=$('#person-result');
   function readNames(){
-    const mapping=new Map();
-    fields.forEach((field,i)=>mapping.set(personKey(names[i]),fullName(field.value)));
-    const unique=new Set([...mapping.values()].map(personKey).filter(Boolean));
-    const added=[...unique].filter(key=>!team.some(w=>personKey(w.name)===key));
-    const mismatch=expected.value&&Number(expected.value)!==unique.size;
-    result.textContent=unique.size+' vigilantes en el archivo · '+added.length+' altas · '+(team.length+added.length)+' fichas activas tras importar.'+(mismatch?' Revisa la cantidad antes de continuar.':'');
-    $('#review-next').disabled=!!mismatch||!unique.size;
+    const mapping=new Map(),people=new Map(),added=new Map();
+    let pending=0,error='';
+    fields.forEach((field,i)=>{
+      const {rows,name,match}=list[i],box=field.parentElement;
+      const value=field.value,target=team.find(w=>'id:'+w.id===value);
+      const remember=box.querySelector('.remember'),newField=box.querySelector('.new-name');
+      newField.hidden=value!=='new';
+      remember.hidden=!target||match.candidates.length>1||personKey(name)===personKey(target.name)||(target.importAliases||[]).some(a=>personKey(a)===personKey(name));
+      if(!value){pending++;return;}
+      if(value==='skip'||value.startsWith('row:'))return;
+      let person=target;
+      if(value==='new'){
+        const full=fullName(newField.querySelector('input').value);
+        const key=personKey(full);
+        if(!key){pending++;return;}
+        const same=matchPerson(full,all);
+        if(same.selected||all.some(w=>personKey(w.name)===key)){
+          error='Ya existe una ficha para '+full+'. Selecciónala o reactívala en Equipo.';return;
+        }
+        const equivalent=matchPerson(full,[...added.values()]).selected;
+        if(!equivalent)added.set(key,{name:full,id:uid()});
+        person=equivalent||added.get(key);
+      }
+      if(!person){pending++;return;}
+      if(!people.has(person.id))people.set(person.id,{name:person.name,id:person.id,aliases:[]});
+      const link=people.get(person.id);
+      if(!remember.hidden&&remember.querySelector('input').checked)link.aliases.push(name);
+      rows.forEach(row=>mapping.set(row,link));
+    });
+    fields.forEach((field,i)=>{
+      if(!field.value.startsWith('row:'))return;
+      let j=i;
+      while(fields[j].value.startsWith('row:'))j=Number(fields[j].value.slice(4));
+      const link=mapping.get(list[j].rows[0]);
+      if(!link){error='Asigna primero la ficha de '+list[j].name+'.';return;}
+      list[i].rows.forEach(row=>mapping.set(row,link));
+    });
+    const mismatch=expected.value&&Number(expected.value)!==people.size;
+    result.textContent=error||[people.size+(people.size===1?' vigilante':' vigilantes'),added.size+(added.size===1?' alta':' altas'),(team.length+added.size)+(team.length+added.size===1?' ficha activa tras importar':' fichas activas tras importar'),pending?pending+' por asignar':'',mismatch?'Revisa la cantidad indicada':''].filter(Boolean).join(' · ');
+    $('#review-next').disabled=!!(pending||error||mismatch||!people.size);
     return mapping;
   }
-  fields.forEach(field=>field.oninput=readNames);
+  fields.forEach(field=>{
+    field.onchange=()=>{field.parentElement.querySelector('.remember input').checked=false;readNames();};
+    field.parentElement.querySelector('.new-name input').oninput=readNames;
+  });
   expected.oninput=readNames;
   readNames();
   $('#review-next').onclick=()=>{
     try{
       const data=reconcilePeople(res,readNames());
-      if(!$('#review-next').disabled)previewImport(data,fname,file,true);
+      if($('#review-next').disabled)return;
+      const previous=[...$('#sheetbox').childNodes];
+      previewImport(data,fname,file,true);
+      $('#review-back').onclick=()=>{
+        $('#sheetbox').replaceChildren(...previous);
+        $('#sheetbox').scrollTop=0;
+        delete window.__imp;
+      };
     }catch(error){result.textContent=error.message;}
   };
 }
-
-
 function previewImport(res,fname,file,reviewed=false){
   if(!Array.isArray(res.months)||!res.months.length||res.months.some(m=>
     !Number.isInteger(m.year)||m.year<1900||m.year>2200||!Number.isInteger(m.month)||m.month<1||m.month>12||
@@ -985,14 +1132,14 @@ function previewImport(res,fname,file,reviewed=false){
   if(!reviewed)return reviewPeople(res,fname,file);
   const known=new Set(S.shifts.map(s=>s.code)),unknown=new Set(),newNames=new Set(),changes=[];let nuevas=0,dudosas=0,okTot=0,rows=0;
   for(const m of res.months)for(const w of m.workers){
-    const ex=workers().find(x=>personKey(x.name)===personKey(w.name));if(!ex)newNames.add(w.name);
+    const ex=workers().find(x=>x.id===w.profileId);if(!ex)newNames.add(w.name);
     w.cells.forEach((c,i)=>{if(c&&!known.has(c))unknown.add(c);if(i>=daysInMonth(m.year,m.month))return;const old=ex?cells(m.year,m.month,ex.id)[i]:null;if(old&&c&&old!==c)changes.push({y:m.year,m:m.month,wid:ex.id,name:ex.name,d:i+1,from:old,to:c,on:true});else if(!old&&c)nuevas++;});
     dudosas+=w.doubtful.filter(d=>d.why!=='Casilla vacía').length;
     // validación contra los totales que declara el propio PDF
     if(w.reported.length>=1){rows++;const h=monthHours(w.cells,m.year,m.month,S.shifts,{...S.config,nightEnd:'07:00'});if(Math.abs(h.total-w.reported[0])<0.011&&(w.reported.length<3||h.night===w.reported[2]))okTot++;}
   }
   window.__imp={res,changes,unknown:[...unknown],newNames:[...newNames],fname,file};
-  sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>personKey(w.name)))).size} vigilantes</p>
+  sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>w.profileId))).size} vigilantes</p>
   ${res.skipped.length?`<p class="muted">Páginas omitidas: ${res.skipped.map(s=>esc('p.'+s.page+' · '+(s.reason||'Formato sin reconocer'))).join(', ')}.</p>`:''}
   <p>${okTot===rows?'✓':'⚠'} Horas calculadas coinciden con las del PDF en <b>${okTot} de ${rows}</b> filas.${okTot<rows?' <span class="muted">(se comparan total y nocturnas con el criterio de la empresa, 22:00–07:00)</span>':''}</p>
   <p>${dudosas?`<span class="warn">⚠ ${dudosas} casillas dudosas</span>`:'✓ 0 casillas dudosas'}</p>
@@ -1006,25 +1153,27 @@ function previewImport(res,fname,file,reviewed=false){
   ${m.workers.flatMap(w=>w.doubtful.filter(d=>d.why!=='Casilla vacía').map(d=>`<div class="warn">${esc(w.name)} · día ${esc(d.day)} · ${esc(d.why)}</div>`)).join('')}</details>`).join('')}</details>
   <p>Casillas nuevas: ${nuevas} · <b>Cambios sobre lo existente: ${changes.length}</b></p>
   ${changes.length?`<div style="max-height:30vh;overflow:auto">${changes.map((c,i)=>`<label class="chg" style="display:block;color:var(--tx)"><input type="checkbox" checked data-ci="${i}"> ${esc(c.name)} · ${c.d}/${c.m}/${c.y}: ${esc(c.from)} → <b>${esc(c.to)}</b></label>`).join('')}</div>`:''}
-  <div class="row" style="margin-top:12px"><button class="btn" id="imok">Aplicar</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
+  <div class="row" style="margin-top:12px"><button class="btn" id="imok">Aplicar</button><button class="btn sec" id="review-back">Volver a fichas</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
   $('#sheetbox').querySelectorAll('[data-ci]').forEach(c=>c.onchange=()=>{changes[+c.dataset.ci].on=c.checked;});
-  $('#imok').onclick=applyImport;
+  $('#imok').onclick=()=>{if($('#imok').disabled)return;$('#imok').disabled=true;applyImport();};
 }
 function applyImport(){
-  setTimeout(()=>{autoMe();save();render();},0);
+
   const {res,changes,unknown,fname,file}=window.__imp;
+  delete window.__imp;
   if(file)idbPut('files',{id:uid(),name:fname,ts:Date.now(),size:file.size,type:file.type||'application/pdf',blob:file});
   S.history.unshift({ts:Date.now(),desc:`Antes de importar ${fname}`,plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);
   unknown.forEach(c=>S.shifts.push({code:c,name:c,color:'#94a3b8',kind:'absence'}));
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
   for(const m of res.months)for(const w of m.workers){
-    let ex=workers().find(x=>personKey(x.name)===personKey(w.name));
-    if(!ex){ex={id:uid(),service:S.service,name:w.name,color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:norm(w.name)==='POR DETERMINAR'?'Puesto sin asignar':''};S.workers.push(ex);}
+    let ex=workers().find(x=>x.id===w.profileId);
+    if(!ex){ex={id:w.profileId,service:S.service,name:w.name,color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:norm(w.name)==='POR DETERMINAR'?'Puesto sin asignar':''};S.workers.push(ex);}
+    if(w.aliases?.length)ex.importAliases=[...new Set([...(ex.importAliases||[]),...w.aliases])];
     w.cells.forEach((c,i)=>{if(i<daysInMonth(m.year,m.month)&&c&&!skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`))setCell(m.year,m.month,ex.id,i+1,c);});
   }
   recordEdits(changes.filter(c=>c.on).map(c=>({wid:c.wid,date:iso(c.y,c.m,c.d),from:c.from,to:c.to})));
   S.lastAction={type:'version',ts:S.history[0].ts};
-  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.f='all';save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
+  const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.f='all';autoMe();save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<button class="btn sm" data-a="compare">Comparar versiones</button>':''}`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;autoMe();save();closeSheet();render();}});}

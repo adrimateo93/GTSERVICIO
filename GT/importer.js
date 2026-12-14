@@ -124,3 +124,34 @@ export function parseAllPages(pages, knownCodes, shifts){
   });
   return {months,skipped};
 }
+
+// El orden de los bloques del nombre puede cambiar entre cuadrantes.
+export function matchPerson(raw,team){
+  const key=personKey(raw);
+  const words=key.split(' ');
+  const meaningful=s=>s.split(' ').filter(x=>!['DE','DEL','LA','LAS','LOS','Y'].includes(x));
+  const subset=(a,b)=>{
+    const remaining=[...b];
+    return a.length>0&&a.every(x=>{
+      const i=remaining.indexOf(x);
+      if(i<0)return false;
+      remaining.splice(i,1);return true;
+    });
+  };
+  const partial=(a,b)=>subset(meaningful(a),meaningful(b))||subset(meaningful(b),meaningful(a));
+  const exact=[],saved=[],possible=[];
+  for(const w of team){
+    const name=personKey(w.name);
+    const aliases=(w.importAliases||[]).map(personKey);
+    const rotated=words.some((_,i)=>[...words.slice(i),...words.slice(0,i)].join(' ')===name);
+    if(name===key||rotated&&words.length>=3)exact.push(w);
+    else if(aliases.includes(key))saved.push(w);
+    else if(partial(key,name)||aliases.some(alias=>partial(key,alias)))possible.push(w);
+  }
+  const candidates=[...exact,...saved,...possible];
+  // Un apellido compartido nunca se asigna por la posición de la fila.
+  const confident=exact.length===1&&words.length>=2&&!saved.length&&
+    !possible.some(w=>meaningful(personKey(w.name)).length>=meaningful(key).length);
+  const selected=confident?exact[0]:candidates.length===1&&(saved.length||exact.length)?candidates[0]:null;
+  return {candidates,selected:selected?.archived?null:selected};
+}
