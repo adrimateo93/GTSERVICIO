@@ -629,3 +629,22 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 #person-result,#merge-info {color:var(--focus);font-weight:600}
 [data-a="mergeProfiles"] {margin:16px 0}
 #review-next:disabled,#merge-now:disabled {opacity:.5}
+
+/* Fichas y nombres completos en los cuadrantes */
+.grid table.q :is(th,td).n {min-width:clamp(112px,33vw,184px);max-width:clamp(112px,33vw,184px);white-space:normal;overflow-wrap:anywhere;line-height:1.24;padding:7px;font-size:clamp(11px,calc(12px * var(--z)),15px)}
+#link-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+#link-totals span {text-align:center;color:var(--mu);background:var(--bg);border-radius:12px;padding:8px 2px;font-size:12px}
+#link-totals b {display:block;font-size:21px;color:var(--focus)}
+.link-list {display:flex;flex-direction:column;gap:8px}
+.link-list .link-person {margin:0;padding:12px;min-width:0}
+.link-person[data-state=pending] {border-left:4px solid #e49a23;order:-1}
+.link-person[data-state=linked] {border-left:4px solid #20ab82}
+.link-top {display:flex;gap:8px;align-items:center}
+.link-text {min-width:0;flex:1}
+.link-top small {display:block;margin:4px 0 0;font-size:12px}
+.link-picks {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.link-form[hidden] {display:none}
+.link-form label:not([hidden]) {display:block}
+.link-form input[type=checkbox] {vertical-align:middle}
+.link-person select {margin:10px 0 0}
+.count-check {font-size:14px;color:var(--mu);padding-top:16px}

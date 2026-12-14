@@ -9,7 +9,7 @@ function groupRows(items,tol=2){
 }
 // Anclar cada persona a sus turnos, no al número de líneas del nombre.
 export function fullName(value){
-  const clean=value.normalize('NFC').replace(/\s+/g,' ').trim();
+  const clean=value.normalize('NFC').replace(/[\u00ad\u200b]/g,'').replace(/\s+/g,' ').trim();
   const parts=clean.split(',').map(p=>p.trim()).filter(Boolean);
   return parts.length===2?parts[1]+' '+parts[0]:clean;
 }
@@ -21,7 +21,9 @@ function namedBands(items,headerY,firstX,lastX,isShift,offset=0){
   const below=groupRows(items.filter(i=>i.y>headerY+2));
   const names=[],bands=[];
   for(const row of below){
-    const left=row.items.filter(i=>i.x<firstX-2).map(i=>i.str.trim()).join(' ').trim();
+    const left=row.items.filter(i=>i.x<firstX-2)
+      .map(i=>i.str.trim()).join(' ').trim()
+      .replace(/^(?:\d{2,}|\d+[.)])\s*[-–·:]?\s*/,'').replace(/\s+\d{3,}$/,'').trim();
     if(/^(TOTAL(?:ES)?\b|LEYENDA\b|OBSERVACIONES\b|FIRMA\b)/i.test(left))break;
     if(/^[\p{L}\p{M} .,'’·-]+$/u.test(left)&&! /^(VIGILANTES?|NOMBRE(?: Y APELLIDOS)?|PERSONAL|EMPLEADO|TRABAJADOR|APELLIDOS Y NOMBRE)$/i.test(left)){
       names.push({y:row.y,text:left});
@@ -36,14 +38,25 @@ function namedBands(items,headerY,firstX,lastX,isShift,offset=0){
       const delta=Math.abs(band.center-name.y);
       if(delta<dist){best=band;dist=delta;}
     }
-    if(best&&dist<=24)best.parts.push(name.text);
+    // Si la línea anterior termina en coma, el nombre de pila continúa debajo.
+    const previous=bands.find(b=>b.lastY!=null&&b.lastY<name.y&&name.y-b.lastY<=15&&
+      /,$/.test(b.parts.at(-1))&&name.y<b.center+22);
+    if(previous&&(!best||dist>2)&&!name.text.endsWith(','))best=previous;
+    if(best&&dist<=24){best.parts.push(name.text);best.lastY=name.y;}
   }
   return bands.map(b=>({...b,name:fullName(b.parts.join(' '))}));
 }
 
 export function parsePage(items, knownCodes){
   const txt=items.map(i=>i.str).join(' ');
-  const mm=new RegExp(`(${MESES.join('|')})\\s+(\\d{4})`).exec(txt.toUpperCase());
+  let mm=new RegExp(`(${MESES.join('|')})\\s+(\\d{4})`).exec(txt.toUpperCase());
+  if(!mm){
+    // Algunos PDF de Excel colocan el año en una celda distinta encima del mes.
+    const headings=items.filter(t=>MESES.includes(t.str.trim().toUpperCase()));
+    const years=new Set(items.filter(t=>/^(?:19|20)\d{2}$/.test(t.str.trim())&&
+      headings.some(h=>Math.abs(h.y-t.y)<90)).map(t=>t.str.trim()));
+    if(headings.length===1&&years.size===1)mm=[null,headings[0].str.trim().toUpperCase(),...years];
+  }
   if(!mm) return {skipped:true, reason:'Sin mes y año en la página (¿resumen anual?)'};
   const month=MESES.indexOf(mm[1])+1, year=+mm[2];
   const clean=items.filter(i=>i.str.trim()!=='');
@@ -139,6 +152,15 @@ export function matchPerson(raw,team){
     });
   };
   const partial=(a,b)=>subset(meaningful(a),meaningful(b))||subset(meaningful(b),meaningful(a));
+  const abbreviated=(short,long)=>{
+    const parts=meaningful(short),full=meaningful(long);
+    if(!parts.some(p=>p.length>1)||!parts.some(p=>p.length===1))return false;
+    return parts.sort((a,b)=>b.length-a.length).every(p=>{
+      const i=full.findIndex(t=>p.length===1?t.startsWith(p):p===t);
+      if(i<0)return false;
+      full.splice(i,1);return true;
+    });
+  };
   const exact=[],saved=[],possible=[];
   for(const w of team){
     const name=personKey(w.name);
@@ -146,12 +168,15 @@ export function matchPerson(raw,team){
     const rotated=words.some((_,i)=>[...words.slice(i),...words.slice(0,i)].join(' ')===name);
     if(name===key||rotated&&words.length>=3)exact.push(w);
     else if(aliases.includes(key))saved.push(w);
-    else if(partial(key,name)||aliases.some(alias=>partial(key,alias)))possible.push(w);
+    else if(partial(key,name)||abbreviated(key,name)||abbreviated(name,key)||aliases.some(alias=>partial(key,alias)))possible.push(w);
   }
   const candidates=[...exact,...saved,...possible];
   // Un apellido compartido nunca se asigna por la posición de la fila.
   const confident=exact.length===1&&words.length>=2&&!saved.length&&
     !possible.some(w=>meaningful(personKey(w.name)).length>=meaningful(key).length);
-  const selected=confident?exact[0]:candidates.length===1&&(saved.length||exact.length)?candidates[0]:null;
+  const unique=candidates.length===1;
+  const strongPartial=unique&&meaningful(key).length>=2&&meaningful(key).every(t=>t.length>1)&&
+    subset(meaningful(key),meaningful(personKey(candidates[0].name)));
+  const selected=confident?exact[0]:unique&&(saved.length||exact.length||strongPartial)?candidates[0]:null;
   return {candidates,selected:selected?.archived?null:selected};
 }
