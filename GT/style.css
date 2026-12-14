@@ -780,3 +780,57 @@ table.q td.c.altered:after {content:"";position:absolute;top:1px;right:1px;width
  .service-track i,.income-strip i {transform-origin:left;animation:growbar .32s ease-out}
  @keyframes growbar {from{transform:scaleX(0)}to{transform:scaleX(1)}}
 }
+
+/* Acceso rápido y agenda personal */
+#brand {background:linear-gradient(112deg,#0b1c38,#143660);gap:8px}
+#finder,#alerts {cursor:pointer;flex:none;width:44px;height:44px;border:1px solid #ffffff29;background:#ffffff0d;color:white;display:grid;place-items:center;border-radius:15px;margin:0}
+#finder {margin-left:auto}
+#find-action {width:100%;margin-bottom:6px;font-size:16px}
+.action-list button {width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 3px;min-height:50px;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--tx);font:inherit;font-weight:550;cursor:pointer}
+.action-list button span {margin-left:auto;color:var(--mu);font-size:20px}
+.action-list button:focus-visible,.action-list button:hover {background:var(--accent-soft)}
+.onboarding .btn {display:block;width:100%;margin-top:10px}
+.week-preview {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;grid-column:1/-1}
+.week-preview button {position:relative;display:grid;justify-items:center;align-items:center;gap:3px;padding:7px 0;cursor:pointer;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:14px;font:inherit}
+.week-preview button[aria-current],.week-preview button:hover {background:var(--accent-soft);border-color:var(--focus);color:var(--focus)}
+.week-preview button small {text-transform:uppercase;font-size:10px;font-weight:700;letter-spacing:.04em}
+.week-preview .pill {width:85%;max-width:45px;min-width:0;padding:2px 0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:7px}
+.week-preview i {width:8px;height:8px;background:light-dark(#087760,#56dfbe);border-radius:50%}
+.week-preview button i {position:absolute;top:3px;right:2px}
+.week-preview .extra-key {grid-column:1/-1;display:flex;align-items:center;gap:6px;justify-content:end;font-size:13px;font-weight:600}
+@media(max-width:759px){.week-preview {margin-bottom:12px}}
+#view .handover {background:radial-gradient(ellipse at 100% 0,#235ba2,transparent 73%),linear-gradient(115deg,#11294e,#123762);box-shadow:0 6px 14px #06183d17}
+.handover-step:first-child::after {box-shadow:0 0 0 4px #55dfbd22}
+.handover h2 {border-bottom:1px solid #ffffff26;padding-bottom:10px}
+.clock-card {position:relative;background:linear-gradient(115deg,var(--card),var(--accent-soft))}
+button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;font-size:24px;color:var(--focus)}
+.clock-card>strong {font-size:clamp(27px,6vw,36px)}
+.future>summary {display:flex;align-items:center;justify-content:space-between}
+.future>summary::-webkit-details-marker {display:none}
+.future>summary:after {content:'⌄';color:var(--focus)}
+.future[open]>summary:after {transform:rotate(180deg)}
+#view .section-actions button:has(svg) {display:inline-flex;align-items:center;justify-content:center;gap:7px}
+#view .section-actions button svg {color:inherit;width:17px;height:17px}
+#view .file-history svg,#view .settings-group>summary svg,.sv-types button svg,.action-list svg {
+  color:var(--tone,var(--focus));background:color-mix(in srgb,currentColor 13%,transparent);width:38px;height:38px;flex:none;padding:8px;border-radius:12px
+}
+#view [data-a="gonomina"],#view [data-group="copias"],.sv-types button:nth-child(1){--tone:light-dark(#087760,#56dfbe)}
+#view [data-group="perfil"],.sv-types button:nth-child(4){--tone:light-dark(#7244c5,#c5a6ff)}
+#view [data-group="turnos"],.sv-types button:nth-child(3){--tone:light-dark(#ad5000,#ffc06e)}
+#view .settings-group>summary,.file-history {gap:12px}
+#view .settings-group[open] {border-color:var(--focus)}
+#view .sv-types button {padding:9px;gap:8px}
+#view .sv-types svg {width:32px;height:32px;padding:6px}
+#view .service-track {height:10px}
+#view .service-line {row-gap:7px}
+#tabs>button.on {position:relative;background:linear-gradient(#214a83,#14345f);color:#fff}
+#tabs>button.on:before {content:'';position:absolute;inset:0 22% auto;height:3px;border-radius:0 0 5px 5px;background:#80baff}
+@media(max-width:360px){
+  #brand {padding-inline:10px;gap:5px}
+  .brand-home {gap:6px}
+  .brand-home img {width:36px;height:36px}
+  .brand-home strong {font-size:15px}
+  #view .sv-types button {gap:4px;padding:6px;font-size:13px}
+  #view .section-actions button:has(svg) {font-size:12px;gap:4px;padding-inline:5px}
+  .week-preview {gap:2px}
+}

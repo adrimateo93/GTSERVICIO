@@ -528,6 +528,65 @@ const iconPaths={
 function uiIcon(name){
   return `<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[name]}"/></svg>`;
 }
+function weekPreview(id,from){
+  const extra=new Set((S.external||[]).filter(x=>x.owner===id).map(x=>x.date));
+  let marked=false;
+  const days=Array.from({length:7},(_,i)=>{
+    const date=addDays(from,i),code=codeOn(id,date),plus=extra.has(date);
+    marked ||= plus;
+    const label=new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+    return `<button data-a="showdate" data-date="${date}" ${i?'':'aria-current="date"'}
+      aria-label="${label}, ${esc(shiftBy(code)?.name||code||'sin turno registrado')}${plus?', otros servicios':''}">
+      <small>${i?label.slice(0,3):'Hoy'}</small><b>${+date.slice(-2)}</b>
+      ${code?pill(code):'<span>–</span>'}${plus?'<i></i>':''}</button>`;
+  }).join('');
+  return `<section class="week-preview" aria-label="Mis próximos siete días">${days}
+    ${marked?'<small class="extra-key"><i></i> Otros servicios</small>':''}</section>`;
+}
+function findActions(){
+  const actions=[
+    ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones comparar'],
+    ['calendar','Planificar y editar turnos','planning','planificación sustitutos cambios intercambiar cobertura descansos cuadrante'],
+    ['folder','Importar o exportar cuadrantes','files','archivos pdf excel cargar subir compartir historial'],
+    ['person','Gestionar equipo','team','vigilantes vs personal ficha teléfono whatsapp'],
+    ['clock','Otros servicios','other','añadir turno externo horas extra partido'],
+    ['warning','Registro de servicio','records','incidencias tareas novedades relevos notas informe'],
+    ['person','Mi perfil y apariencia','perfil','nombre identidad privacidad tema claro oscuro'],
+    ['shifts','Turnos y cómputo','turnos','horas horarios festivos jornada'],
+    ['calendar','Widget y calendario','avisos','apple iphone semana mes'],
+    ['lock','Copias y seguridad','copias','guardar recuperar restaurar pin icloud contraseña']
+  ];
+  sheet(`<h2>Ir a…</h2><input id="find-action" type="search" aria-label="Buscar una función" placeholder="Busca turnos, PDF, nómina…"><div class="action-list"></div>`);
+  const input=$('#find-action'),list=$('.action-list');
+  const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  input.oninput=()=>{
+    const terms=clean(input.value).trim().split(/\s+/);
+    list.innerHTML=actions.filter(([,title,,tags])=>terms.every(t=>clean(title+' '+tags).includes(t)))
+      .map(([icon,title,key])=>`<button data-a="jump" data-key="${key}">${uiIcon(icon)}${title}<span>›</span></button>`).join('')||'<p class="muted">Sin resultados. Prueba otra palabra.</p>';
+  };
+  input.onkeydown=e=>{
+    if(e.key==='Enter')list.querySelector('button')?.click();
+    if(e.key==='Escape'){e.preventDefault();closeSheet();$('#finder').focus();}
+  };
+  input.oninput();input.focus();
+}
+function jumpTo(key){
+  closeSheet();
+  if(key==='gonomina'){tab='nomina';return currentPay(true);}
+  if(['team','files'].includes(key)){
+    [V.y,V.m]=planningMonth().split('-').map(Number);
+    V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
+    tab=key==='team'?'personal':'archivos';
+  }else if(key==='records')tab='tareas';
+  else if(['planning','other'].includes(key)){
+    [V.y,V.m]=planningMonth().split('-').map(Number);
+    Object.assign(V,{mode:'mes',external:key==='other',pair:false,pick:null});
+    tab='cuadrante';
+  }else{tab='ajustes';V.settings=key;}
+  render();$('#content-scroll').scrollTop=0;
+  if(key==='planning')planningSheet();
+  if(tab==='ajustes')$('.settings-group[open] summary')?.scrollIntoView({block:'start'});
+}
 function vInicio(){
   const dt=new Date(),w=working(dt),nr=nextRelevo(dt),m=me(),td=todayStr(dt);
   const mc=m?codeOn(m.id,td):null,ms=mc?shiftBy(mc):null;
@@ -537,13 +596,14 @@ function vInicio(){
     ${m?`<div class="today-shift">${ms?.kind==='work'?`Hoy · ${esc(ms.name)} · ${ms.start}–${ms.end}`:ms?esc(ms.name||mc):'Hoy sin turno asignado'}</div>`:''}</div>
     <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>
   </header>`;
+  if(m)h+=weekPreview(m.id,td);
   if(S.workers.length){
     const end=w.length?Math.min(...w.map(x=>x.end)):null;
     const finish=m?myFinish(w,m):'';
     const label=!nr||nr.at===end?'Próximo relevo':'Próxima entrada del equipo';
     const target=nr?new Date(nr.date+'T'+nr.s.start).getTime():null;
     h+=`<section class="card handover" aria-label="Servicio y relevo">
-      <h2>${uiIcon('relay')}Ahora en servicio y próximo relevo</h2>
+      <h2>${uiIcon('relay')}Servicio y relevo</h2>
       <div class="handover-track">
         <div class="handover-step">
           <small>En servicio</small>
@@ -572,10 +632,11 @@ function vInicio(){
   }
   if(!S.workers.length){
     h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Primeros pasos</b></div>
-      <p>En <b>Ajustes → Archivos</b>, importa tu PDF. Si prefieres empezar a mano, añade los vigilantes en <b>Cuadrante → Equipo</b>.</p>
-      <p>Después elige tu nombre en <b>Ajustes → Mi perfil</b>.</p></div>`;
+      <p>Importa tu cuadrante o crea el equipo a mano. Después podrás elegir tu nombre para ver tus turnos.</p>
+      <button class="btn" data-a="files">Importar cuadrante PDF</button>
+      <button class="btn sec" data-a="team">Crear mi equipo</button></div>`;
   }else if(!m){
-    h+='<div class="card">Selecciona tu nombre en <b>Ajustes → Mi perfil</b> para ver tu próxima entrada y tu resumen mensual.</div>';
+    h+='<div class="card onboarding">Elige tu nombre para ver tus turnos y tu resumen mensual.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>';
   }
 
   return h+'</div>';
@@ -1012,8 +1073,14 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=rosterForView();if(!ws.some(w=>w.id===V.f))V.f='all';if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=sectionHeader('Cuadrante','<button class="btn sm" data-a="planning">Planificación</button><button class="btn sec sm" data-a="team">Equipo</button>')+serviceTabs()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  let h=sectionHeader('Cuadrante',`<button class="btn sm" data-a="planning">${uiIcon('calendar')}Planificación</button><button class="btn sec sm" data-a="team">${uiIcon('person')}Equipo</button>`)+serviceTabs()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
   <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Opciones de vista">Vista</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
+  if(mode==='dia'&&me()&&(V.f==='all'||V.f===S.me)){
+    const [year,month]=V.date.split('-').map(Number);
+    const jobs=outsideMonth(year,month).filter(x=>x.date===V.date);
+    if(jobs.length)h+=`<section class="card"><b>Mis otros servicios</b>${jobs.map(x=>
+      `<button class="job-row" data-a="outside-edit" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${x.start}–${x.end}</b></button>`).join('')}</section>`;
+  }
   if(!ws.length&&workers().length)return h+`<div class="card">Sin vigilantes seleccionados para este periodo.<p><button class="btn" data-a="roster">Vigilantes por mes</button></p></div>`;
   if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Ajustes → Archivos.</div>`;
   if(mode==='mes')h+=monthPicker();
@@ -1286,6 +1353,8 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='find-action')return findActions();
+  if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
   if(a==='slip')return receiptSheet();
   if(a==='widget-setup')return widgetSetup();
@@ -1324,14 +1393,8 @@ document.addEventListener('click',e=>{
   if(a==='pair'){V.pair=!V.pair;V.pick=null;render();return;}
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
-  else if(a==='files'||a==='team'||a==='backgrid'){
-    if(a!=='backgrid'){
-      [V.y,V.m]=planningMonth().split('-').map(Number);
-      V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
-    }
-    tab={files:'archivos',team:'personal',backgrid:'cuadrante'}[a];
-    render();$('#content-scroll').scrollTop=0;
-  }
+  else if(a==='files'||a==='team')return jumpTo(a);
+  else if(a==='backgrid'){tab='cuadrante';render();$('#content-scroll').scrollTop=0;}
   else if(a==='snapshots')showSnapshots();
   else if(a==='pickday'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='showdate'){
