@@ -10,36 +10,17 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>Gestión Indra</title>
-<link rel="stylesheet" href="style.css?v=63">
+<link rel="stylesheet" href="style.css?v=64">
 <script>
 // El teclado solo reduce el espacio de los formularios y del contenido desplazable.
 (() => {
   const root = document.documentElement;
   const viewport = window.visualViewport;
-  const installedPhone = /iPhone/.test(navigator.userAgent) &&
-    (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
   let frame, timer;
-  // Medir el borde fijo real al iniciar y al volver desde segundo plano.
-  function alignTabs() {
-    if (!installedPhone || (viewport && viewport.scale !== 1)) return;
-    const tabs = document.getElementById('tabs');
-    if (!tabs) return;
-    const portrait = innerHeight > innerWidth;
-    const width = Math.min(screen.width, screen.height);
-    const height = Math.max(screen.width, screen.height);
-    const prior = parseFloat(root.style.getPropertyValue('--edge-gap')) || 0;
-    const gap = Math.round(height - tabs.getBoundingClientRect().bottom + prior);
-    const full = portrait && Math.abs(innerWidth-width)<=1 && gap>0 && gap<=80;
-    root.style.setProperty('--edge-gap', (full ? gap : 0)+'px');
-  }
-  document.addEventListener('DOMContentLoaded',alignTabs);
-  document.addEventListener('visibilitychange',update);
   function fit() {
     const keyboard = viewport && viewport.scale === 1 && innerHeight - viewport.height > 100;
-    if (keyboard) root.style.setProperty('--keyboard', Math.ceil(innerHeight - viewport.height) + 'px');
-    else root.style.removeProperty('--keyboard');
+    root.style.setProperty('--keyboard', keyboard ? Math.ceil(innerHeight - viewport.height) + 'px' : '0px');
     if (viewport && viewport.scale !== 1) return;
-    if (!keyboard) alignTabs();
     if (scrollY || scrollX) window.scrollTo(0,0);
     const field = document.activeElement;
     if (!keyboard || !field?.matches('input,textarea,select')) return;
