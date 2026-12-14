@@ -10,27 +10,43 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>Gestión Indra</title>
-<link rel="stylesheet" href="style.css?v=58">
+<link rel="stylesheet" href="style.css?v=62">
 <script>
-// En la app instalada, iOS puede descontar la barra de estado aunque sea translúcida.
-if (navigator.standalone && /iPhone/.test(navigator.userAgent)) {
-  const sizeApp = () => {
-    const root = document.documentElement;
-    const width = Math.min(screen.width, screen.height);
-    const height = Math.max(screen.width, screen.height);
-    const gap = height - innerHeight;
-    const fullWidth = Math.abs(innerWidth - width) <= 1;
-    if (fullWidth && gap > 0 && gap <= 80 && (!window.visualViewport || visualViewport.scale === 1)) {
-      root.style.setProperty('--app-screen', height + 'px');
-    } else {
-      root.style.removeProperty('--app-screen');
-    }
-  };
-  sizeApp();
-  for (const event of ['pageshow', 'resize', 'orientationchange']) {
-    window.addEventListener(event, sizeApp);
+// El teclado solo reduce el espacio de los formularios y del contenido desplazable.
+(() => {
+  const root = document.documentElement;
+  const viewport = window.visualViewport;
+  let frame, timer;
+  function fit() {
+    const keyboard = viewport && viewport.scale === 1 && innerHeight - viewport.height > 100;
+    root.style.setProperty('--keyboard', keyboard ? Math.ceil(innerHeight - viewport.height) + 'px' : '0px');
+    if (viewport && viewport.scale !== 1) return;
+    if (scrollY || scrollX) window.scrollTo(0,0);
+    const field = document.activeElement;
+    if (!keyboard || !field?.matches('input,textarea,select')) return;
+    const container = field.closest('#sheetbox,#content-scroll');
+    if (!container) return;
+    const bounds = container.getBoundingClientRect(), rect = field.getBoundingClientRect();
+    const bottom = Math.min(bounds.bottom, viewport.height) - 12;
+    if (rect.bottom > bottom) container.scrollTop += rect.bottom - bottom;
+    else if (rect.top < bounds.top) container.scrollTop += rect.top - bounds.top - 12;
   }
-}
+  function update() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  }
+  for (const target of [window,viewport]) {
+    target?.addEventListener('resize',update);
+    target?.addEventListener('scroll',update);
+  }
+  for (const event of ['focusin','focusout','pageshow','orientationchange']) {
+    window.addEventListener(event,() => {
+      update();
+      clearTimeout(timer);
+      timer = setTimeout(update,400);
+    });
+  }
+})();
 </script>
 </head><body>
 <div id="lock" hidden><div class="lockbox"><h2>Gestión Indra</h2><input id="pin" type="password" inputmode="numeric" placeholder="Código" autocomplete="off"><button id="unlock" class="btn">Entrar</button><p id="lockmsg" class="muted"></p></div></div>

@@ -447,20 +447,23 @@ button { touch-action: manipulation; }
 #wa-open:disabled, #wa-copy:disabled { opacity:.5; cursor:default; }
 #sheetbox:has(#wa-text) .sp { min-width:140px; }
 
-/* Solo se desplaza el contenido. El menú ocupa su propia fila en todas las vistas. */
-html, body { overflow: hidden; height: 100%; }
-body {
-  height: 100dvh;
-  min-height: var(--app-screen, 0px);
-  display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+/* El menú está anclado al borde de la ventana, fuera del flujo de las vistas. */
+:root {
+  --nav-height: max(52px, calc(28px + env(safe-area-inset-bottom, 0px)));
+  --lower-edge: max(var(--nav-height), var(--keyboard, 0px));
 }
+html,body {overflow:hidden;height:100%;overscroll-behavior:none}
+body {position:fixed;inset:0;margin:0}
 #content-scroll {
-  overflow: auto;
-  overscroll-behavior-y: contain;
+  position:absolute;
+  inset:0 0 var(--lower-edge);
+  overflow:auto;
+  overscroll-behavior-y:contain;
 }
 #tabs {
-  grid-row: 2;
+  position:fixed;
+  inset:auto 0 0;
+  height:var(--nav-height);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: auto;
@@ -481,7 +484,7 @@ body {
   grid-row: 1;
   gap: 3px;
   min-width: 0;
-  min-height: 52px;
+  min-height: 0;
   padding: 6px 0 clamp(0px, calc(env(safe-area-inset-bottom, 0px) - 18px), 16px);
   justify-content: flex-end;
   margin: 0;
@@ -516,7 +519,7 @@ main { padding-bottom: 20px; }
 
 /* El alto del menú no depende del texto ni del peso de la pestaña activa. */
 #content-scroll { min-height: 0; min-width: 0; overflow-x: hidden; }
-#tabs { min-width: 0; align-self: end; }
+#tabs { min-width:0 }
 #tabs > button { white-space: nowrap; line-height: 15px; flex-shrink: 0; }
 #tabs > button svg { flex: none; }
 @media (max-width: 700px) {
@@ -936,3 +939,8 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view[data-page=nomina] .pay-row span{flex:1 1 130px;overflow-wrap:anywhere}
 #view[data-page=nomina] .pay-row b{margin-left:auto;max-width:100%;white-space:normal}
 #plan-games{margin-top:8px}
+
+#sheet{padding-bottom:var(--lower-edge)}
+#sheetbox,#sheetbox:has(#plan-days){max-height:100%;overscroll-behavior:contain;padding-bottom:18px}
+#lock{padding-bottom:var(--keyboard,0px)}
+@media (pointer:coarse){body :is(input,textarea,select):not([type=checkbox],[type=radio]){font-size:16px}}
