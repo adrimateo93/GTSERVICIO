@@ -2,7 +2,7 @@ import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
-import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=47';
+import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=51';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
@@ -19,6 +19,10 @@ function usableJob(r){
   return m>=1&&m<=12&&d>=1&&d<=daysInMonth(y,m)&&[r.start,r.end].every(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v));
 }
 function prepareState(o){
+  for(const [code,start,end,color] of [['D08','08:00','20:00','#D97706'],['N20','20:00','08:00','#5B21B6']]){
+    if(!o.shifts.some(s=>s.code===code||s.kind==='work'&&s.start===start&&s.end===end))
+      o.shifts.push({code,start,end,color,kind:'work',name:start+'–'+end});
+  }
   o.swaps??=[];o.alarm1??=60;o.alarm2??=0;o.icsTasks??=true;o.zoom??=1;
   fixPay(o);
   o.config.nightStart=o.pay.nightStart='22:00';
@@ -1764,15 +1768,15 @@ function reviewPeople(res,fname,file){
   const related=list.map(({name},i)=>list.map((other,j)=>({other,j})).filter(({other,j})=>
     i!==j&&(other.name.length>name.length||other.name.length===name.length&&j<i)&&matchPerson(name,[other]).candidates.length));
   sheet(`<h2>Revisar equipo</h2>
-    <p class="muted">Comprueba los nombres antes de cargar los turnos. Puedes corregir cualquier coincidencia.</p>
+    <p class="muted">Comprueba los nombres antes de cargar los turnos. Puedes corregir cualquier coincidencia.${list.some(g=>/^PA\d+$/i.test(g.name))?' Las filas PA sin nombre deben asignarse a una ficha u omitirse.':''}</p>
     <div id="link-totals" role="status"></div><div class="link-list">
     ${list.map(({name,match,rows,month,year,n},i)=>{
       const {selected,candidates}=match;
       const suggest=candidates.filter(w=>!w.archived);
       const ordered=[...suggest,...team.filter(w=>!suggest.includes(w))];
       const first=!all.length&&n===1&&!related[i].length;
-      const choice=selected?'id:'+selected.id:first?'new':'';
-      const compact=!!selected;
+      const choice=/^PA\d+$/i.test(name)?'':selected?'id:'+selected.id:first?'new':'';
+      const compact=!!selected&&!!choice;
       return `<div class="link-person" data-state="${choice?'linked':'pending'}">
         <div class="link-top"><div class="link-text">
         <strong class="link-title"></strong><small class="link-source"></small></div>

@@ -25,7 +25,7 @@ function namedBands(items,headerY,firstX,lastX,isShift,offset=0){
       .map(i=>i.str.trim()).join(' ').trim()
       .replace(/^(?:\d{2,}|\d+[.)])\s*[-–·:]?\s*/,'').replace(/\s+\d{3,}$/,'').trim();
     if(/^(TOTAL(?:ES)?\b|LEYENDA\b|OBSERVACIONES\b|FIRMA\b)/i.test(left))break;
-    if(/^[\p{L}\p{M} .,'’·-]+$/u.test(left)&&! /^(VIGILANTES?|NOMBRE(?: Y APELLIDOS)?|PERSONAL|EMPLEADO|TRABAJADOR|APELLIDOS Y NOMBRE)$/i.test(left)){
+    if((/^PA\d+$/i.test(left)||/^[\p{L}\p{M} .,'’·-]+$/u.test(left))&&! /^(VIGILANTES?|NOMBRE(?: Y APELLIDOS)?|PERSONAL|EMPLEADO|TRABAJADOR|APELLIDOS Y NOMBRE)$/i.test(left)){
       names.push({y:row.y,text:left});
     }
     const grid=row.items.filter(i=>i.x+i.w/2>=firstX&&i.x+i.w/2<=lastX);
@@ -107,19 +107,25 @@ export function parseHorarioPage(items, shifts=[]){
   const legend={}; for(const m of txt.matchAll(/\b([A-Z]\d)\s*-\s*(\d{2}:\d{2})-(\d{2}:\d{2})/g)) legend[m[2]+'-'+m[3]]=m[1];
   const codeFor=(a,b)=>{ const sh=shifts.find(x=>x.kind==='work'&&x.start===a&&x.end===b); return sh?sh.code:(legend[a+'-'+b]||`${a}-${b}`); };
   const starts=value=>/^\d{2}:\d{2}-(?:\d{2}:\d{2})?$/.test(value);
-  const rows=namedBands(clean,hdrY,firstX,lastX,starts,3.5);
+  // Las ampliaciones conservan la proporción entre columna y salto de línea.
+  const gap=step*0.45;
+  const rows=namedBands(clean,hdrY,firstX,lastX,starts,gap/2);
   const workers=rows.map((r,ri)=>{
     const limit=rows[ri+1]?.y??Infinity;
-    const inRow=clean.filter(i=>i.y>=r.y-2&&i.y<Math.min(limit-2,r.y+13)&&i.x>=firstX-2);
+    const inRow=clean.filter(i=>i.y>=r.y-2&&i.y<Math.min(limit-2,r.y+gap*1.65)&&i.x>=firstX-2);
     const cells=Array(nd).fill(null), doubtful=[];
     r.grid.filter(i=>starts(i.str)).forEach(t=>{
       const col=Math.round((t.x+t.w/2-hdr[0].cx)/step); if(col<0||col>=nd) return;
-      const b=t.str.length>6?{str:t.str.slice(6)}:inRow.find(o=>/^\d{2}:\d{2}$/.test(o.str)&&Math.abs(o.y-t.y-7)<3&&Math.abs(o.x+o.w/2-(t.x+t.w/2))<step/2);
+      const b=t.str.length>6?{str:t.str.slice(6)}:inRow.find(o=>/^\d{2}:\d{2}$/.test(o.str)&&o.y>t.y+2&&Math.abs(o.y-t.y-gap)<Math.max(3,gap*.55)&&Math.abs(o.x+o.w/2-(t.x+t.w/2))<step/2);
       if(!b){doubtful.push({day:col+1,why:'Horario incompleto'});return;}
       if(cells[col]) doubtful.push({day:col+1,why:'Dos valores en la misma casilla'});
       const a=t.str.slice(0,5); cells[col]=codeFor(a,b.str);
       if(!shifts.some(x=>x.code===cells[col])) doubtful.push({day:col+1,why:`Horario sin código conocido: ${a}-${b.str}`});
     });
+    for(const v of inRow.filter(o=>o.str==='V')){
+      const col=Math.round((v.x+v.w/2-hdr[0].cx)/step);
+      if(col>=0&&col<nd&&!cells[col])cells[col]='V';
+    }
     const tot=inRow.find(i=>i.x>=lastX&&/^\d+:\d{2}$/.test(i.str)); const reported=tot?[+tot.str.split(':')[0]+(+tot.str.split(':')[1])/60]:[];
     return {name:r.name.replace(/\s+/g,' ').trim(),cells,doubtful,reported};
   });
