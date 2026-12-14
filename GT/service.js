@@ -220,5 +220,5 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
      }catch{alert('No se pudo abrir el bloc. Comprueba la contraseña y la conexión segura.');unlock.disabled=false;}
    };
  }
- return {view,complete,overdue(){f={...blank(),status:'late'};}};
+ return {view,complete,openIncident:edit,overdue(){f={...blank(),status:'late'};}};
 }

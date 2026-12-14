@@ -695,3 +695,16 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 .sum-site {font-size:13px;color:var(--mu)}
 .sum-site span {padding-left:12px;border-left:2px solid var(--ac)}
 .personal-month p {line-height:1.45;font-size:13px}
+
+.person-period {border-top:1px solid var(--ln);padding:10px 0}
+.person-period>label {display:flex;align-items:center;gap:10px;color:var(--tx);font-size:16px;font-weight:650;margin:0;min-height:44px}
+.person-period summary {color:var(--focus);cursor:pointer;font-size:14px;padding:8px 0}
+.person-period input[type=checkbox] {width:22px;height:22px;accent-color:#3155ba}
+.month-choices {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:6px 0 12px}
+.month-choices label {margin:0;position:relative}
+.month-choices input[type=checkbox] {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+.month-choices span {display:block;text-align:center;padding:11px 0;border-radius:10px;border:1px solid var(--ln);color:var(--mu)}
+.month-choices input:checked+span {background:#3155ba;color:white;border-color:#3155ba}
+.month-choices input:focus-visible+span {outline:2px solid var(--focus)}
+.roster-save {position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--ln);padding:10px 0}
+.inactive-day {color:var(--mu);background:var(--ln);text-align:center}
