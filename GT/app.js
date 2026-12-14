@@ -1,4 +1,4 @@
-import {concepts,readSlip} from './review.js?v=41';
+import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=46';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
@@ -170,7 +170,7 @@ const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))ret
 const me=()=>S.workers.find(w=>w.id===S.me);
 
 function sheet(html){$('#sheetbox').allowClose=null;$('#sheetbox').scrollTop=0;$('#sheetbox').innerHTML='<button class="sx" data-a="close" aria-label="Cerrar">✕</button>'+html;$('#sheet').hidden=false;}
-function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClose())return;box.allowClose=null;$('#sheet').hidden=true;if($('#sv-note')||$('#sv-key')||$('#widget-source')||$('#slip-form'))$('#sheetbox').replaceChildren();}
+function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClose())return;box.allowClose=null;$('#sheet').hidden=true;if($('#sv-note')||$('#sv-key')||$('#widget-source')||$('#secret-form')||$('#pay-form'))$('#sheetbox').replaceChildren();}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
 
 // ---------- vistas ----------
@@ -456,85 +456,62 @@ function compareTeam(year,month,rows){
       return `<div class="holiday"><b>${label}</b><span>${entries.join(' / ')||'Sin turnos registrados'}</span></div>`;
     }).join('')}`:''}</div>`;
 }
-function expectedSlip(r){
-  const amount=pattern=>r1(r.lines.filter(l=>pattern.test(l.label)).reduce((n,l)=>n+l.amt,0));
-  return {net:r.liq,gross:r.dev,paid:r.otH,ot:amount(/^Horas extra/),night:amount(/^Nocturnidad/),fest:amount(/^Fin de semana/),resp:amount(/^Responsable/),km:amount(/^Locomoción/),tax:r.irpf};
-}
-function receiptSheet(){
-  const {y,m}=PV,key=mkey(y,m),owner=S.me,expected=expectedSlip(payCalc(y,m).R);
-  const old=S.receipts?.[owner]?.[key]||{};
-  sheet(`<h2>Comparar nómina · ${MES[m-1]} ${y}</h2>
-    <p class="muted">Selecciona un PDF de este mes o introduce los datos. El PDF se lee en este dispositivo y no se guarda. Comprueba los importes antes de confirmar.</p>
-    <input id="slip-file" type="file" accept="application/pdf">
-    <p id="slip-status" role="status">Deja en blanco lo que no puedas comprobar. Usa 0 si no se ha abonado.</p>
-    <form id="slip-form">${concepts.map(([k,label])=>`<label class="slip-row"><span>${label}<small>Estimado · ${k==='paid'?n1(expected[k])+' h':eur(expected[k])}</small></span><input type="number" step="0.01" inputmode="decimal" data-slip="${k}" value="${old[k]??''}" placeholder="Real"><small id="delta-${k}"></small></label>`).join('')}
-    <label>Pendiente confirmado (€)<input id="slip-due" min="0" type="number" step="0.01" inputmode="decimal" value="${old.due??''}"></label>
-    <p class="muted">Una diferencia no implica deuda. Registra aquí solo el saldo que hayas confirmado.</p>
-    <button class="btn" id="slip-save">Guardar revisión</button></form>`);
-  const form=$('#slip-form'),status=$('#slip-status'),inputs=[...form.querySelectorAll('[data-slip]')];
-  function update(){
-    for(const input of inputs){
-      const k=input.dataset.slip,delta=r1(+input.value-expected[k]),node=$('#delta-'+k);
-      node.textContent=input.value===''?'':delta===0?'Coincide':'Real menos estimado · '+(delta>0?'+':'')+(k==='paid'?n1(delta)+' h':eur(delta));
-      node.className=delta?'withheld':'earned';
-    }
-  }
-  form.oninput=update;update();
-  $('#slip-file').onchange=async e=>{
-    const f=e.target.files[0];if(!f)return;
-    const saveBtn=$('#slip-save');saveBtn.disabled=true;e.target.disabled=true;
-    status.textContent='Leyendo el PDF…';
-    try{
-      const data=await readSlip(f);
-      if(!form.isConnected)return;
-      const keys=Object.keys(data);
-      for(const input of inputs)if(keys.includes(input.dataset.slip))input.value=data[input.dataset.slip];
-      status.textContent=keys.length?keys.length+' posibles valores. Revisa mes, unidades e importes. Se mantienen los campos no detectados.':'No se detectaron importes. Si es un escaneo, introduce las cifras a mano.';
-      update();
-    }catch{status.textContent='No se ha podido leer el PDF. Puedes introducir los importes a mano.';}
-    finally{saveBtn.disabled=false;e.target.disabled=false;e.target.value='';}
+function paymentRecord(){
+  if(PV.hide||!me())return;
+  const {y,m}=PV,key=mkey(y,m),id=S.me,{R,wy,wm}=payCalc(y,m);
+  const old=S.receipts?.[id]?.[key]||{},saved=old.closed;
+  sheet(`<h2>Cobros · ${MES[m-1]} ${y}</h2>
+    <form id="pay-form">
+      <p class="muted">Horas de ${MES[wm-1]} ${wy} · ${n1(saved?.hours??R.otH)} h extra estimadas</p>
+      <label>Horas extra abonadas<input id="paid-hours" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(old.paid??'')}" placeholder="Sin verificar"></label>
+      <label>Importe pendiente confirmado (€)<input id="due-amount" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(old.due??'')}" placeholder="Sin registrar"></label>
+      <p class="muted">Usa 0 si no has cobrado ninguna hora. Deja el campo vacío si todavía no lo sabes.</p>
+      ${saved?`<p>Recibo guardado el ${new Date(saved.at).toLocaleDateString('es-ES')} · ${mny(saved.net)} netos</p>
+      <button type="button" class="btn sec" id="reopen-pay">Retirar recibo guardado</button>`:`<label class="chk"><input type="checkbox" id="freeze-pay"> Guardar el recibo estimado en el historial</label>
+      <p class="muted">El recibo guardado conserva estos importes aunque cambie la estimación del mes.</p>`}
+      <button class="btn">Guardar cobros</button>
+    </form>`);
+  const store=item=>{
+    S.receipts??={};const ledger=S.receipts[id]??={};
+    if(Object.keys(item).length)ledger[key]=item;else delete ledger[key];
+    save();closeSheet();render();
   };
-  form.onsubmit=e=>{
+  if(saved)$('#reopen-pay').onclick=()=>{
+    if(!confirm('¿Retirar el recibo guardado? Se mantienen los cobros registrados.'))return;
+    const {closed,...rest}=old;store(rest);
+  };
+  $('#pay-form').onsubmit=e=>{
     e.preventDefault();
     const item={...old};
-    for(const input of [...inputs,$('#slip-due')]){
-      const k=input.dataset.slip||'due';
-      if(input.value==='')delete item[k];else item[k]=+input.value;
+    for(const [field,k] of [['#paid-hours','paid'],['#due-amount','due']]){
+      const v=$(field).value;
+      if(v==='')delete item[k];else item[k]=Number(v);
     }
-    S.receipts??={};const history=S.receipts[owner]??={};
-    if(Object.keys(item).length)history[key]=item;else delete history[key];
-    save();closeSheet();form.remove();render();
+    if($('#freeze-pay')?.checked)item.closed={at:Date.now(),net:R.liq,gross:R.dev,tax:R.irpf,deductions:r1(R.ded-R.irpf),hours:R.otH,period:mkey(wy,wm),
+      lines:[...R.lines,...R.ssLines,...R.deds].map(l=>[l.label,l.amt])};
+    store(item);
   };
 }
-function pendingCard(){
-  const ledger=S.receipts?.[S.me]||{};
-  const keys=Object.keys(ledger).filter(k=>ledger[k].due!=null).sort().reverse();
-  if(!keys.length)return '';
-  return `<details class="card"><summary>Saldo pendiente · ${mny(keys.reduce((n,k)=>n+ledger[k].due,0))}</summary>
-    ${keys.map(k=>`<button class="receipt" data-a="paymonth" data-date="${k}"><b>${k}</b><span>${mny(ledger[k].due)}</span><small>${ledger[k].due?'Pendiente':'Liquidado'}</small></button>`).join('')}</details>`;
+function payHistory(y,m,R){
+  const ledger=S.receipts?.[S.me]||{},item=ledger[mkey(y,m)]||{};
+  const keys=Object.keys(ledger).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort().reverse();
+  const due=keys.reduce((total,k)=>total+(+ledger[k].due||0),0);
+  const pending=item.paid==null?'Por verificar':n1(Math.max(0,r1((item.closed?.hours??R.otH)-item.paid)))+' h pendientes';
+  return `<section class="card pay-ledger"><div class="ct">${uiIcon('check')}<b>Control de cobros</b></div>
+    <div class="pay-row"><span>Extras · ${MES[m-1]}</span><b>${pending}</b></div>
+    ${item.paid!=null?`<div class="pay-row"><span>Abonadas</span><b>${n1(item.paid)} h</b></div>`:''}
+    ${item.due!=null?`<div class="pay-row"><span>Pendiente este mes</span><b>${mny(item.due)}</b></div>`:''}
+    ${PV.hide?'':'<button class="btn sec" data-a="payments">Registrar cobros y guardar recibo</button>'}
+    ${keys.length?`<details><summary>Historial de cobros</summary>
+      <p class="muted">Total pendiente confirmado · ${mny(due)}</p>
+      ${keys.map(k=>{
+        const rec=ledger[k],f=rec.closed;
+        return `<button class="receipt" data-a="paymonth" data-date="${k}"><b>${k}</b><span>${f?mny(f.net):rec.net!=null?mny(rec.net):'Sin recibo'}</span><small>${rec.paid==null?'Sin verificar':n1(rec.paid)+' h abonadas'}</small></button>
+        ${f&&!PV.hide?`<details><summary>Recibo guardado · ${k}</summary><p class="muted">Trabajo de ${esc(f.period)} · ${n1(f.hours)} h extra</p>
+          ${f.lines.map(([label,amt])=>`<div class="pay-row"><span>${esc(label)}</span><b>${mny(amt)}</b></div>`).join('')}
+          <p>Bruto ${mny(f.gross)} · Descuentos ${mny(f.deductions)} · IRPF ${mny(f.tax)}</p><b>Neto ${mny(f.net)}</b></details>`:''}`;
+      }).join('')}</details>`:''}</section>`;
 }
-function incomeChart(period){
-  const peak=Math.max(1,...period.map(c=>c.R.dev));
-  return `<section class="card"><b>Ingresos estimados · ${PV.y}</b><p class="muted">Bruto en azul · Neto en verde. Incluye meses sin turnos con su parte fija.</p>
-  ${period.map((c,i)=>`<button class="income-strip" data-a="paymonth" data-date="${mkey(PV.y,i+1)}"><span>${MES[i].slice(0,3)}</span><span>${[c.R.dev,c.R.liq].map(value=>`<i style="width:${Math.max(0,value/peak*100)}%"></i>`).join('')}</span><span>${eur(c.R.dev)}<br><b class="earned">${eur(c.R.liq)}</b></span></button>`).join('')}</section>`;
-}
-function payReview(year,month,R){
-  const owner=me().id;
-  const records=S.receipts?.[owner]||{};
-  const current=records[mkey(year,month)]||{};
-  const difference=current.net==null?'Pendiente de registrar':mny(r1(current.net-R.liq));
-  const history=Object.keys(records).sort().reverse();
-  return `<div class="card">
-    <div class="wl"><span class="sp">Cobrado menos estimado</span><b>${difference}</b></div>
-    <div class="wl"><span class="sp">Horas extra abonadas</span><b>${current.paid==null?'Sin registrar':n1(current.paid)+' h'}</b></div>
-    <p class="muted">Estimadas ${n1(R.otH)} h · ${current.paid==null?'Pendientes de verificar':n1(Math.max(0,R.otH-current.paid))+' h por abonar'}</p>
-    <div class="wl"><span class="sp">Plus de responsable estimado</span><b>${mny(R.lines.filter(l=>/^Responsable/i.test(l.label)).reduce((sum,l)=>sum+l.amt,0))}</b></div>
-    ${history.length?`<details><summary>Historial de nóminas</summary>${history.map(key=>{
-      const item=records[key];
-      return `<button class="receipt" data-a="paymonth" data-date="${esc(key)}"><strong>${esc(key)}</strong><span>${item.net==null?'—':mny(item.net)}</span><small>${item.paid??'—'} h extra abonadas</small></button>`;
-    }).join('')}</details>`:''}</div>`;
-}
-
 
 const iconPaths={
   stats:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
@@ -576,7 +553,7 @@ function weekPreview(id,from){
 function findActions(){
   const actions=[
     ['stats','Estadísticas','stats','gráficos equipo personal horas vigilante comparación'],
-    ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones comparar'],
+    ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones cobros recibos'],
     ['calendar','Planificar y editar turnos','planning','planificación sustitutos cambios intercambiar cobertura descansos cuadrante'],
     ['folder','Importar o exportar cuadrantes','files','archivos pdf excel cargar subir compartir historial'],
     ['person','Gestionar equipo','team','vigilantes vs personal ficha teléfono whatsapp'],
@@ -739,23 +716,55 @@ async function storeSnapshot(){
     if(snapshots.some(copy=>copy.day===today))return;
     const {history,...data}=S;
     snapshots.unshift({day:today,data});
-    kv.put(snapshots.slice(0,7),snapshotKey);
+    kv.put(snapshots.slice(0,30),snapshotKey);
   };
 }
 async function showSnapshots(){
-  const copies=await idbGet('kv',snapshotKey);
-  sheet(`<h2>Copias automáticas</h2><p class="muted">Inicio de cada día y copias previas a unir fichas. Se conservan las siete últimas. Los PDF y el historial se conservan aparte.</p>
-    ${copies?.length?copies.map(({day},i)=>`<div class="wl"><b class="sp">${day}</b><button class="btn sec sm" data-snapshot="${i}">Recuperar</button></div>`).join(''):'Todavía no hay copias locales.'}`);
+  const copies=await idbGet('kv',snapshotKey)||[];
+  sheet(`<h2>Copias automáticas</h2><p class="muted">Hasta 30 puntos locales. La copia previa a restaurar archivos incluye los PDF. Las demás conservan los PDF actuales.</p>
+    ${copies.map(({day,data,files},i)=>`<div class="wl"><span class="sp"><b>${esc(day)}</b><br><small>${data.workers.length} fichas · ${Object.keys(data.plan).length} meses${files?' · '+files.length+' PDF':''}</small></span><button class="btn sec sm" data-snapshot="${i}">Recuperar</button></div>`).join('')||'Todavía no hay copias.'}`);
   for(const button of document.querySelectorAll('[data-snapshot]')){
-    button.onclick=()=>{
-      if(!confirm('¿Sustituir los datos actuales por la copia seleccionada?'))return;
+    button.onclick=async()=>{
       const snapshot=copies[Number(button.dataset.snapshot)];
-      S=Object.assign(fresh(),snapshot.data,{pinHash:S.pinHash,history:S.history});
-      fixPay(S);save();closeSheet();render();
+      if(!confirm('¿Recuperar '+snapshot.day+'? Antes se guardará el estado actual.'))return;
+      button.disabled=true;
+      try{
+        const state=prepareState(Object.assign(fresh(),snapshot.data,{pinHash:S.pinHash,history:S.history}));
+        await replaceState(state,snapshot.files);
+        closeSheet();
+      }catch(err){alert(err.message);button.disabled=false;}
     };
   }
 }
-
+async function replaceState(restored,files){
+  const db=await dbp();
+  if(!db)throw Error('No se pudo crear el punto de recuperación local.');
+  const previous=await idbGet('kv',snapshotKey)||[];
+  const archived=files?await idbAll('files'):undefined;
+  if(files&&!archived)throw Error('No se pudieron leer los PDF actuales.');
+  const {history,...data}=S;
+  const before={day:todayStr()+' · Antes de restaurar · '+new Date().toLocaleTimeString('es-ES'),data,files:archived};
+  const keep=files?previous.filter(c=>!c.files):previous;
+  const points=S.workers.length||S.tasks.length||archived?.length||Object.keys(S.plan).length?[before,...keep].slice(0,30):previous;
+  restored.savedAt=Date.now();
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['files','kv'],'readwrite');
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(Error('No se pudo restaurar. Revisa el espacio libre. Se mantienen los datos anteriores.'));
+    try{
+      const kv=tx.objectStore('kv');
+      kv.put(points,snapshotKey);
+      if(files){
+        const store=tx.objectStore('files');store.clear();
+        files.forEach(f=>store.add(f));
+      }
+      kv.put(restored,'state');
+    }catch{tx.abort();}
+  });
+  S=restored;widgetVisit=null;
+  Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false,pick:null,pair:false});
+  save();lockInit();render();
+}
 
 function sectionHeader(title,actions=''){
   return `<header class="section-head"><h1>${title}</h1>${actions?'<div class="section-actions">'+actions+'</div>':''}</header>`;
@@ -1427,9 +1436,18 @@ function vAjustes(){
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
   `)}
   ${group('copias','lock','Copias y seguridad','Guardar, restaurar y proteger los datos',`
-  <div class="card"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div><p class="muted" style="margin:4px 0 0">${S.lastBackup?`Última copia: ${new Date(S.lastBackup).toLocaleDateString('es-ES')}`:'Aún no has hecho ninguna copia.'} Incluye los PDF, teléfonos y nóminas. Guarda el archivo en iCloud Drive y pulsa Restaurar en el otro dispositivo. La restauración sustituye los datos de destino.</p><div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn g sm" data-a="bk">Guardar copia</button><label class="btn sec sm" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept="application/json" hidden></label><button class="btn sec sm" data-a="snapshots">Copias automáticas</button></div></div>
+  <section class="card safe-area"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div>
+    <p class="muted">${S.lastBackup?'Última exportación · '+new Date(S.lastBackup).toLocaleDateString('es-ES'):'Aún no has exportado una copia.'}</p>
+    ${!S.lastBackup||Date.now()-S.lastBackup>7*86400000?'<p class="backup-note">Guarda una copia en iCloud Drive. Las copias automáticas solo están en este dispositivo.</p>':''}
+    <button class="btn" data-a="bk">Guardar copia cifrada</button>
+    <div class="job-pair"><label class="btn sec" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept=".json,application/json" hidden></label>
+    <button class="btn sec" data-a="snapshots">Copias locales</button></div>
+    <small>Admite copias JSON anteriores y cifradas. Puedes revisar el contenido antes de confirmar.</small></section>
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
-  <div class="card"><div class="ct">${uiIcon('lock')}<b>Seguridad</b></div><div class="row" style="margin-top:8px"><button class="btn sec sm" data-a="pin">${S.pinHash?'Cambiar / quitar código':'Poner código de acceso'}</button></div><p class="muted">Es un código local. Face ID no está disponible en una web app instalada de esta forma.</p></div>
+  <section class="card safe-area"><div class="ct">${uiIcon('lock')}<b>Bloqueo de la aplicación</b></div>
+    ${S.pinHash?`<label>Bloquear tras un periodo de inactividad<select data-a="lock-delay">${[1,5,15,30].map(n=>`<option value="${n}" ${(S.lockMinutes||5)===n?'selected':''}>${n} min</option>`).join('')}</select></label><button class="btn" data-a="lock-now">Bloquear ahora</button>`:''}
+    <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
+    <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. La copia exportada usa su propia contraseña.</small></section>
   <div class="card"><div class="ct">${uiIcon('warning')}<b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
   `)}`;
 }
@@ -1454,7 +1472,7 @@ document.addEventListener('click',e=>{
   if(a==='find-action')return findActions();
   if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
-  if(a==='slip')return receiptSheet();
+  if(a==='payments')return paymentRecord();
   if(a==='widget-setup')return widgetSetup();
   if(a==='month-target'){
     const {period,limit}=t.dataset;
@@ -1494,7 +1512,7 @@ document.addEventListener('click',e=>{
   if(a==='alerts')return showAlerts();
   if(a==='quick')return quickPerson(t.dataset.quick);
   if(a==='compare')return compareVersions();
-  if(a==='simulate')return simulation();
+  if(a==='simulate'&&!PV.hide)return simulation();
   if(a==='undoLast')return undoLatest();
   if(a==='pair'){V.pair=!V.pair;V.pick=null;render();return;}
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
@@ -1520,7 +1538,7 @@ document.addEventListener('click',e=>{
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${rosterForView().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='bk')backup(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){tab='ajustes';render();$('#content-scroll').scrollTop=0;} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
+  else if(a==='bk')backupForm(); else if(a==='lock-now')lockInit(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){tab='ajustes';render();$('#content-scroll').scrollTop=0;} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){const d=new Date(PV.y,PV.m-1+Number(t.dataset.d),1);payPeriod(d.getFullYear(),d.getMonth()+1);}
   else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
@@ -1571,6 +1589,7 @@ document.addEventListener('change',e=>{
   if(['pmm','pc'].includes(a)&&!t.reportValidity())return;
   if(a==='payyear')return payPeriod(Number(t.value),PV.m);
   if(a==='payperiod')return payPeriod(PV.y,Number(t.value));
+  if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
   if(a==='ics-external'){S.icsExternal=t.checked;save();return;}
   if(a==='appearance'){S.appearance=t.value;save();render();}
   else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);S.payM[kk]=Object.assign(S.payM[kk]||{},{[t.dataset.k]:t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
@@ -1580,7 +1599,6 @@ document.addEventListener('change',e=>{
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();updateBell();}
   else if(a==='tdone'){const k=S.tasks.find(x=>x.id===t.dataset.t);if(k)service.complete(k,t.checked);}
   else if(t.id==='pdf'&&t.files[0]){const f=t.files[0];t.value='';importPDF(f);}
-  else if(t.id==='bkf'&&t.files[0]){t.files[0].text().then(tx=>{try{const o=JSON.parse(tx);if(o.v!==1||!Array.isArray(o.workers))throw 0;if(!confirm('Se reemplazarán los datos actuales por los de la copia. ¿Continuar?'))return;Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,fresh(),o);fixPay(S);save();render();alert('Copia restaurada');}catch(e){alert('Ese archivo no es una copia válida de Gestión Indra.');}});}
   else if(t.id==='jsonq'&&t.files[0]){const file=t.files[0];t.value='';file.text().then(x=>{try{previewImport(JSON.parse(x),file.name);}catch{alert('JSON no válido.');}});}
   else if(t.id==='rest'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file);}
 });
@@ -1739,7 +1757,7 @@ function mergeSheet(){
       const {next}=mergedProfiles(keep.value,other.value);
       const {history,...data}=S;
       const copies=await idbGet('kv',snapshotKey)||[];
-      const saved=await idbPut('kv',[{day:todayStr()+' · Antes de unir fichas · '+new Date().toLocaleTimeString('es-ES'),data},...copies].slice(0,7),snapshotKey);
+      const saved=await idbPut('kv',[{day:todayStr()+' · Antes de unir fichas · '+new Date().toLocaleTimeString('es-ES'),data},...copies].slice(0,30),snapshotKey);
       if(!saved)throw Error('No se pudo guardar la copia. Las fichas siguen separadas.');
       if(!button.isConnected||$('#sheet').hidden)return;
       S=next;
@@ -2002,8 +2020,41 @@ function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;save();closeSheet();render();}});}
 
 // ---------- exportar ----------
-async function backup(){
-  try{
+function backupForm(file=null){
+  const creating=!file;
+  sheet(`<h2>${creating?'Guardar copia cifrada':'Abrir copia cifrada'}</h2>
+    <form id="secret-form">
+    <p class="muted">${creating?'Incluye los datos y PDF. Guarda el archivo en iCloud Drive. Si pierdes la contraseña, no podrás recuperar esta copia.':'Introduce la contraseña de esta copia. Podrás revisar su contenido antes de restaurar.'}</p>
+    <label>Contraseña de la copia<input id="pass" type="password" required autocomplete="${creating?'new-password':'current-password'}" ${creating?'minlength="10" placeholder="Al menos 10 caracteres"':''}></label>
+    ${creating?'<label>Repetir contraseña<input id="pass-again" type="password" required autocomplete="new-password"></label>':''}
+    <p role="status"></p><button class="btn">${creating?'Cifrar y guardar':'Verificar copia'}</button>
+    </form>`);
+  const form=$('#secret-form'),msg=form.querySelector('p[role]'),button=form.querySelector('button');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const secret=$('#pass').value;
+    if(creating&&secret!==$('#pass-again').value){msg.textContent='Las contraseñas no coinciden.';return;}
+    button.disabled=true;msg.textContent=creating?'Preparando copia…':'Verificando…';
+    try{
+      if(creating){
+        const copy=await backup(secret);
+        if(!form.isConnected)return;
+        const blob=new Blob([JSON.stringify(copy)],{type:'application/json'});
+        const name='gestion-indra-cifrada-'+todayStr()+'.json';
+        form.innerHTML='<p>Copia cifrada preparada. Pulsa para elegir dónde guardarla.</p><button type="button" class="btn">Guardar archivo</button>';
+        form.querySelector('button').onclick=async()=>{
+          if(await shareFile(blob,name)){S.lastBackup=Date.now();save();closeSheet();render();}
+        };
+      }else{
+        const data=await unseal(file,secret);
+        if(!form.isConnected||!$('#lock').hidden)return;
+        closeSheet();await restoreBackup(null,data);
+      }
+    }catch(err){msg.textContent=creating?'No se pudo crear la copia. '+err.message:'Contraseña incorrecta o archivo dañado. Tus datos siguen intactos.';}
+    finally{button.disabled=false;}
+  };
+}
+async function backup(password){
     const files=await idbAll('files');
     if(!files)throw new Error('No se pudo leer el archivo de PDFs de este dispositivo.');
     const pdfs=await Promise.all(files.map(async ({blob,...file})=>({
@@ -2014,14 +2065,14 @@ async function backup(){
         reader.readAsDataURL(blob);
       })
     })));
-    const copy={...S,lastBackup:Date.now(),pdfs};
-    if(!await shareFile(new Blob([JSON.stringify(copy)],{type:'application/json'}),`gestion-indra-copia-${todayStr()}.json`))return;
-    S.lastBackup=copy.lastBackup;save();render();
-  }catch(e){alert('No se pudo crear la copia: '+e.message);}
+    const copy={...S,pinHash:null,lastBackup:Date.now(),pdfs};
+    return seal(copy,password);
 }
-async function restoreBackup(file){
+async function restoreBackup(file,decoded=null){
   try{
-    const {pdfs,...state}=JSON.parse(await file.text());
+    const input=decoded||JSON.parse(await file.text());
+    if(!decoded&&input.format==='indra-aes-v1')return backupForm(input);
+    const {pdfs,...state}=input;
     if(state.v!==1||!Array.isArray(state.workers)||!state.plan||typeof state.plan!=='object')throw new Error('El archivo no es una copia válida.');
     const restored=Object.assign(fresh(),state);
     const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -2040,25 +2091,9 @@ async function restoreBackup(file){
       const blob=new Blob([bytes],{type:type||'application/pdf'});
       return {id,name,ts,type:blob.type,size:blob.size,blob};
     });
-    if(!confirm(files?'Esto reemplazará los datos y los PDFs guardados. ¿Continuar?':'Esto reemplazará los datos del cuadrante. ¿Continuar?'))return;
-    if(files){
-      const db=await dbp();
-      if(!db)throw new Error('El almacenamiento de PDFs no está disponible.');
-      await new Promise((resolve,reject)=>{
-        const t=db.transaction(['files','kv'],'readwrite');
-        t.oncomplete=resolve;
-        t.onabort=t.onerror=()=>reject(t.error||new Error('No se pudo guardar la copia.'));
-        try{
-          const store=t.objectStore('files');store.clear();
-          files.forEach(f=>store.add(f));
-          restored.savedAt=Date.now();
-          t.objectStore('kv').put(restored,'state');
-        }catch(e){t.abort();reject(e);}
-      });
-    }
-    S=restored;widgetVisit=null;
-    Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false,pick:null,pair:false});
-    save();lockInit();render();
+    if(!confirm(`Copia verificada · ${restored.workers.length} fichas · ${Object.keys(restored.plan).length} ${Object.keys(restored.plan).length===1?'mes':'meses'}${files?' · '+files.length+' PDF':''}. Se reemplazarán los datos${files?' y los PDF':''} de este dispositivo. ¿Restaurar?`))return;
+    if(S.pinHash)restored.pinHash=S.pinHash;
+    await replaceState(restored,files);
   }catch(e){alert('No se pudo restaurar la copia: '+e.message);}
 }
 async function shareFile(blob,name){
@@ -2276,7 +2311,7 @@ function vNomina(){
     </section>`;
   h+=`<div class="salary-source"><span>Horas y pluses de</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1">Mes anterior</button></div></div>`;
   const C=payCalc(y,m);
-  if(C.noMe)return h+`<div class="card">Elige tu nombre en Ajustes → Mi perfil para calcular tu nómina a partir de tu cuadrante.</div>`;
+  if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
   const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0&&!i.ext;
   const {base}=C,rate=KM[wy-2026]||KM[y-2026];
@@ -2285,26 +2320,27 @@ function vNomina(){
   const deduct=l=>row(l.label,'−'+mny(l.amt),'withheld');
   const extGross=r1(R.dev-base.dev);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
-  h+=`<section class="card pay-target">${monthTarget(wy,wm)}
+  h+=`<section class="card net-card"><small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small><div>${mny(R.liq)}</div>
+    ${row('Bruto',mny(R.dev),'earned')}
+    ${row('Cotizaciones y descuentos','−'+mny(r1(R.ded-R.irpf)),'withheld')}
+    ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(R.irpf),'taxed')}</section>
+    <div class="pay-metrics">${[['Indra',i.tot],['Otros servicios',i.ext],['Extras totales',R.otH]].map(([label,hours])=>`<div><small>${label}</small><b>${n1(hours)} h</b></div>`).join('')}</div>
+    <section class="card pay-target">${monthTarget(wy,wm)}
     ${row('Indra con ajustes',n1(r1(i.tot+i.extra))+' h')}
     ${row('Cómputo aplicado · '+P.jornada+' %',n1(R.ordH)+' h')}
     ${row('Extras de Indra',n1(base.otH)+' h','earned')}
     ${i.ext?row('Extras de otros servicios',n1(i.ext)+' h','earned')+row('Total extras',n1(R.otH)+' h','earned'):''}
-    </section><section class="card net-card"><small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small><div>${mny(R.liq)}</div>
-    ${row('Bruto',mny(R.dev),'earned')}
-    ${row('Cotizaciones y descuentos','−'+mny(r1(R.ded-R.irpf)),'withheld')}
-    ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(R.irpf),'taxed')}</section>
-    ${PV.hide?'':`<button class="card file-history" data-a="slip">${uiIcon('check')}<span>Comparar con mi nómina<small>PDF o revisión manual · ${PMES[m-1]} ${y}</small></span>›</button>${pendingCard()}`}
+    </section>
     ${noData?'<p class="card warn">Sin turnos en el mes de trabajo. Revisa los conceptos fijos y los ajustes.</p>':''}
     ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
-    <section class="card"><div class="ct">${uiIcon('shifts')}<b>Desglose por servicio</b></div>
+    <h2>Detalle del recibo</h2><section class="card"><div class="ct">${uiIcon('shifts')}<b>Desglose por servicio</b></div>
     <p class="muted">Trabajo de ${PMES[wm-1]} ${wy} · Importes brutos</p>
     ${row('Indra · '+n1(i.tot)+' h + ajustes y pagas',mny(base.dev),'earned')}
     ${i.outside.map(g=>{
       const lines=R.lines.filter(l=>l.site===g.name);
       return `<details class="site-pay"><summary>${esc(g.name)} · ${n1(g.hours)} h <b class="earned">${mny(lines.reduce((s,l)=>s+l.amt,0))}</b></summary>${lines.map(income).join('')}</details>`;
     }).join('')}
-    ${row('Subtotal externo · '+n1(i.ext)+' h extra',mny(extGross),'earned')}
+    ${i.ext?row('Subtotal externo · '+n1(i.ext)+' h extra',mny(extGross),'earned'):''}
     ${i.ext?row('Aumento del neto por otros servicios',mny(r1(R.liq-base.liq)),'earned'):''}
     ${(i.jobs.length||i.localJobs.length)&&!PV.hide?`<details class="site-pay"><summary>Bruto y neto adicional por turno</summary>
     <p class="muted">Diferencia al quitar cada turno por separado. El salario fijo se mantiene. No sumes las filas, ya que el umbral de extras puede cambiar.</p>
@@ -2326,6 +2362,8 @@ function vNomina(){
       ${row('Nocturnas trabajadas',n1(i.night+i.extNight)+' h')}${row('Horas con plus nocturno',n1(i.payableNight+i.extPaidNight)+' h')}${row('Festivas y fin de semana',n1(i.fin+i.extFin)+' h')}
       ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
+    ${payHistory(y,m,R)}
+    <h2>Variables del mes</h2>
     <details class="card"><summary>Locomoción y dietas</summary>
       ${PV.hide?'Muestra los importes para editar.':`<p class="muted">Km de ${PMES[wm-1]} · ${n1(i.outside.reduce((n,g)=>n+g.km,0))} ya registrados en otros servicios. Añade solo lo que falte, en kilómetros o en importe fijo.</p>
       ${fields([['km','Km adicionales a abonar'],['locomotion','Locomoción fija (€ brutos)']])}
@@ -2339,18 +2377,16 @@ function vNomina(){
       ${wm===12?`<label>Noches del 24 y 31 con compensación económica<input data-a="pmm" data-k="special" type="number" step="1" min="0" max="2" value="${mm.special||0}"></label>`:''}
       ${fields([['extraH','Horas a sumar al cómputo'],['hForm','Formación fuera de jornada (h)'],['pFer','Partidos · 70 €',1],['pRia','Partidos · 90 €',1],['hRad','Radioscopia (h)'],['hAer','Aeropuerto (h)'],['hRadA','Radioscopia aeroportuaria (h)'],['hFil','Filtro de rotación (h)']])}
       <p class="muted">Ajustes de la nómina de ${PMES[m-1]} ${y}</p>${fields([['plus','Otro plus bruto (€)'],['ded','Otro descuento (€)']],mc)}`}</details>
-    <details class="card"><summary>Historial y pagos</summary>${payReview(y,m,R)}</details>
-    <details class="card"><summary>Previsión y simulador</summary>${payInsights(y,m,R)}</details>`;
+    <h2>Historial y ajustes</h2>`;
   // resumen del año
   let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
     return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
   h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Solo suma los meses con cuadrante cargado (${n} de 12).</p></details>`;
+  if(!PV.hide)h+='<button class="btn sec pay-sim" data-a="simulate">Simular extras e IRPF</button>';
   const payTable=tablaConvenio(P.cat);
-  h+=`<details class="card salary-table"><summary>Tablas del convenio 2026–2030</summary>
+  h+=`<details class="card salary-table"><summary>Convenio · ${y} · ${raiseLabel(y)}</summary>
     <p class="muted">${esc(PCATS[P.cat].name)} · Importes de referencia a jornada completa.</p>
-    <div style="overflow:auto"><table><thead><tr><th>Concepto</th>
-    ${PYEARS.map(yr=>`<th class="${y===yr?'selected-year':''}">${yr}<br>${raiseLabel(yr)}</th>`).join('')}</tr></thead>
-    <tbody>${payTable.map(([label,values])=>`<tr><th>${esc(label)}</th>${values.map((v,i)=>`<td class="${PYEARS[i]===y?'selected-year':''}">${mny(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${payTable.map(([label,values])=>row(label,mny(values[PYEARS.indexOf(y)]))).join('')}
     <p class="muted">Subidas pactadas en el <a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569" target="_blank" rel="noopener">convenio estatal de seguridad</a>. No se anticipan posibles revisiones por IPC.</p></details>`;
   // configuración
   const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
@@ -2481,13 +2517,63 @@ function undoSwap(id){const x=S.swaps.find(s=>s.id===id);if(!x)return;
   x.changes.forEach(c=>putCell(c.wid,c.date,c.from));x.undone=true;delete S.lastAction;save();render();}
 
 // ---------- código de acceso ----------
-const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('gs'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-async function setPin(){const p=prompt(S.pinHash?'Nuevo código (vacío para quitarlo):':'Nuevo código numérico:');if(p===null)return;S.pinHash=p?await sha(p):null;save();render();}
-async function lockInit(){
+function setPin(){
+  const existing=S.pinHash;
+  sheet(`<h2>Código de acceso</h2><form id="secret-form">
+    ${existing?'<label>Código actual<input type="password" id="old-pin" required autocomplete="off"></label>':''}
+    <label>Nuevo código de 4 a 12 cifras<input id="new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" required autocomplete="new-password"></label>
+    <label>Repetir código<input id="repeat-pin" type="password" inputmode="numeric" required autocomplete="new-password"></label>
+    <p role="status"></p><button class="btn">Guardar código</button>
+    ${existing?'<button class="btn sec" value="remove" formnovalidate>Quitar código</button>':''}</form>`);
+  const form=$('#secret-form');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const remove=e.submitter?.value==='remove',pin=$('#new-pin').value,msg=form.querySelector('p');
+    if(!remove&&pin!==$('#repeat-pin').value){msg.textContent='Los códigos no coinciden.';return;}
+    if(remove&&!confirm('¿Quitar el bloqueo de acceso?'))return;
+    if(form.ariaBusy==='true')return;
+    form.ariaBusy='true';
+    try{
+      if(existing&&!await checkPIN($('#old-pin').value,existing)){msg.textContent='Código actual incorrecto.';return;}
+      const hash=remove?null:await hashPIN(pin);
+      if(!form.isConnected||!$('#lock').hidden)return;
+      S.pinHash=hash;save();closeSheet();render();lastActivity=Date.now();
+    }catch{msg.textContent='No se pudo actualizar el código.';}
+    finally{form.ariaBusy='false';}
+  };
+}
+let lastActivity=Date.now();
+function lockInit(){
+  const locked=!!S.pinHash;
+  $('#lock').hidden=!locked;
+  for(const node of ['#content-scroll','#tabs','#sheet'])$(node).inert=locked;
   $('#pin').value='';$('#lockmsg').textContent='';
-  $('#lock').hidden=!S.pinHash;
-  if(!S.pinHash)return;
-  $('#unlock').onclick=async()=>{if(await sha($('#pin').value)===S.pinHash){$('#lock').hidden=true;$('#pin').value='';}else $('#lockmsg').textContent='Código incorrecto';};}
+  if(!locked)return;
+  document.activeElement?.blur();
+  $('#unlock').onclick=async()=>{
+    const hash=S.pinHash,pin=$('#pin').value;
+    if($('#unlock').disabled)return;
+    $('#unlock').disabled=true;
+    try{
+      if(!await checkPIN(pin,hash)||hash!==S.pinHash){$('#lockmsg').textContent='Código incorrecto';return;}
+      if(!hash.startsWith('v2:')){S.pinHash=await hashPIN(pin);save();}
+      $('#pin').value='';$('#lock').hidden=true;
+      for(const node of ['#content-scroll','#tabs','#sheet'])$(node).inert=false;
+      lastActivity=Date.now();
+    }catch{$('#lockmsg').textContent='No se pudo validar el código.';}
+    finally{$('#unlock').disabled=false;}
+  };
+}
+$('#pin').onkeydown=e=>{if(e.key==='Enter')$('#unlock').click();};
+function checkIdle(){
+  if(S.pinHash&&$('#lock').hidden&&Date.now()-lastActivity>=(S.lockMinutes||5)*60000)lockInit();
+}
+for(const type of ['pointerdown','keydown','input','wheel','touchmove']){
+  document.addEventListener(type,()=>{checkIdle();if($('#lock').hidden)lastActivity=Date.now();},{capture:true,passive:true});
+}
+document.addEventListener('visibilitychange',checkIdle);
+window.addEventListener('pageshow',checkIdle);
+setInterval(checkIdle,5000);
 
 // ---------- avisos (solo con la app abierta; ver limitaciones) ----------
 function checkReminders(){if(!('Notification' in window)||Notification.permission!=='granted')return;const now=Date.now();S.tasks.forEach(t=>{if(!t.done&&t.due&&!t.notified&&new Date(t.due).getTime()<=now){t.notified=true;new Notification('Tarea: '+t.title);save();}});}
@@ -2645,35 +2731,6 @@ function rosterTools(){
 }
 
 
-// Análisis de nómina. La simulación solo modifica los parámetros de esta llamada.
-function payInsights(y,m,R){
-  const [py,pm]=prevYM(y,m),last=payCalc(py,pm);
-  const delta=last.R?r1(R.liq-last.R.liq):null;
-  const period=Array.from({length:12},(_,i)=>payCalc(y,i+1));
-  const recorded=period.filter(c=>c.i.worked||c.i.extra||c.i.ext).length;
-  const net=period.reduce((n,c)=>n+c.R.liq,0);
-  const gross=period.reduce((n,c)=>n+c.R.dev,0);
-  const base=tablaConvenio(S.pay.cat)[0][1].map(x=>r1(x*S.pay.jornada/100));
-  const max=Math.max(...base,1);
-  let outstanding=0;
-  const pending=period.map((c,i)=>{
-    const paid=S.receipts?.[S.me]?.[mkey(y,i+1)]?.paid;
-    const due=r1(Math.max(0,c.R.otH-(paid??0)));
-    if(!due)return '';
-    if(paid!=null)outstanding+=due;
-    return `<button class="receipt" data-a="paymonth" data-date="${mkey(y,i+1)}"><b>${PMES[i]}</b><span>${due} h</span><small>${paid==null?'Por verificar':'Pendientes'}</small></button>`;
-  }).join('');
-  return `<div class="card"><div class="ct">${uiIcon('pay')}<b>Previsión de ${y}</b></div>
-    ${PV.hide?'':incomeChart(period)}<div class="wl"><span class="sp">Neto anual estimado</span><b>${mny(net)}</b></div>
-    <div class="wl"><span class="sp">Bruto anual estimado</span>${mny(gross)}</div>
-    <p class="muted">${recorded} de 12 meses con horas. Se incluyen las pagas configuradas. En meses sin turnos solo se usan los conceptos fijos y los ajustes registrados.</p>
-    ${delta===null?'':`<p>Frente a ${PMES[pm-1]} de ${py} · <b>${delta>0&&!PV.hide?'+':''}${mny(delta)}</b> netos estimados${last.i.worked||last.i.ext?'':' (mes anterior sin turnos)'}</p>`}
-    <button class="btn sec sm" data-a="simulate">Simular extras e IRPF</button></div>
-    <details class="card"><summary>Extras pendientes · ${n1(outstanding)} h verificadas</summary>
-      <p class="muted">Diferencia entre horas estimadas y abonadas en ${y}. Los meses sin horas abonadas registradas quedan por verificar y no se suman.</p>${pending||'Sin diferencias registradas.'}</details>
-    <details class="card"><summary>Evolución del salario base</summary><p class="muted">Base mensual para tu categoría y jornada, sin antigüedad ni pluses.</p>
-      ${PYEARS.map((yr,j)=>`<div class="balance"><div class="row"><b class="sp">${yr} · ${raiseLabel(yr)}</b>${mny(base[j])}</div><div class="bar"><i style="width:${100*base[j]/max}%"></i></div></div>`).join('')}</details>`;
-}
 function simulation(){
   const {y,m}=PV,original=payCalc(y,m).R;
   sheet(`<h2>Simular · ${PMES[m-1]} ${y}</h2><p>Prueba cambios sin guardarlos. Las extras se suman a las ya estimadas, sin pluses adicionales.</p>
@@ -2684,7 +2741,7 @@ function simulation(){
     const fields=[$('#sim-hours'),$('#sim-tax')];
     if(fields.some(t=>!t.value||!t.validity.valid)){$('#sim-values').textContent='Revisa las cantidades.';return;}
     const r=payCalc(y,m,{extra:+fields[0].value,tax:+fields[1].value}).R;
-    $('#sim-values').innerHTML=`<p>Bruto estimado · ${mny(r.dev)}</p><p>Neto estimado · <b>${mny(r.liq)}</b></p><p>Diferencia · ${mny(r.liq-original.liq)}</p>`;
+    $('#sim-values').innerHTML=`<p>Bruto estimado · ${mny(r.dev)}</p><p>Neto estimado · <b>${mny(r.liq)}</b></p>`;
   };
   $('#sim-hours').oninput=$('#sim-tax').oninput=update;update();
 }

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {seal,unseal,hashPIN,checkPIN} from '../GT/security.js';
+const source={v:1,workers:[{name:'Prueba de copia'}],pdfs:[{data:'abc'.repeat(50000)}]};
+const password='ejemplo de prueba';
+const sealed=await seal(source,password);
+assert.ok(!JSON.stringify(sealed).includes('Prueba de copia'));
+assert.deepEqual(await unseal(JSON.parse(JSON.stringify(sealed)),password),source);
+await assert.rejects(unseal(sealed,'clave incorrecta'));
+const bytes=Buffer.from(sealed.data,'base64');
+bytes[25]^=1;
+await assert.rejects(unseal({...sealed,data:bytes.toString('base64')},password));
+const pin=await hashPIN('0281');
+assert.ok(await checkPIN('0281',pin));
+assert.ok(!await checkPIN('0282',pin));
+const old=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('gs0281'));
+assert.ok(await checkPIN('0281',Buffer.from(old).toString('hex')));
+console.log('Copias, integridad y PIN OK');

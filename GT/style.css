@@ -843,3 +843,69 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .welcome [data-a="start-pdf"] {background:var(--accent-soft);border-color:var(--focus)}
 .welcome [data-a="start-backup"] {--tone:light-dark(#087760,#56dfbe)}
 .welcome #impmsg:not(:empty) {margin-top:14px;font-size:14px}
+
+/* Gestión Indra · superficies y lectura */
+:root[data-theme]{
+ --bg:light-dark(#eff4fa,#091220);--card:light-dark(#fff,#131f32);
+ --tx:light-dark(#102139,#f1f5fe);--mu:light-dark(#485e77,#b1c1d9);
+ --ln:light-dark(#dce5f0,#26364e);--focus:light-dark(#174fb8,#97bfff);
+ --ac:light-dark(#1d55cb,#2758bf);--selection:light-dark(#e1edff,#233d64);
+ --elev:0 2px 3px #071a3405,0 6px 16px #071a3408;
+}
+#brand {background:linear-gradient(112deg,#091c39,#113765 70%,#12466a);box-shadow:0 3px 14px #06183b12}
+.brand-home strong {letter-spacing:-.4px;font-weight:720}
+#finder,#alerts{border-radius:50%;border-color:#ffffff20;background:#ffffff0e}
+#content-scroll {background:linear-gradient(180deg,var(--accent-soft),var(--bg) 230px)}
+#view>.section-head {margin-block:2px 14px;align-items:center}
+#view .section-head h1{font-size:clamp(24px,5vw,30px);letter-spacing:-.045em}
+#view .card,.settings-group,.sv-types button {box-shadow:var(--elev)}
+#view .settings-group:not([open]),#view>.file-history {border:1px solid var(--ln);border-radius:18px}
+#view .handover{background:radial-gradient(ellipse at 98% 0,#2366ae,transparent 65%),linear-gradient(120deg,#0d2547,#11416c);border-radius:20px}
+.today-strip time {font-size:14px;background:var(--card);border-radius:12px;padding:6px 9px;color:var(--focus)}
+.week-preview button[aria-current]{box-shadow:inset 0 0 0 1px var(--focus)}
+#tabs {box-shadow:0 -4px 15px #041e4210}
+#tabs>button.on {background:linear-gradient(180deg,var(--selection),var(--card));color:var(--focus);font-weight:750}
+#tabs>button.on:before {background:currentColor;inset-inline:25%}
+#view .sv-types button[aria-pressed=true]{border-color:var(--focus);background:var(--selection)}
+#view .sv-types button[aria-pressed=true] svg {color:var(--focus)}
+#view .period-panel,.stats-picker {border-radius:18px;box-shadow:var(--elev)}
+#view .segmented .btn[aria-pressed=true],.job-tabs [aria-pressed=true]{background:var(--ac);color:#fff}
+#view .btn:not(.sec,.ol,.bad,.g,.rd,.pu):not([aria-pressed=false]){box-shadow:0 2px 6px #123c8320}
+:focus-visible {outline:3px solid var(--focus);outline-offset:2px}
+#sheetbox {border-radius:24px 24px 0 0;padding:20px 18px max(22px,env(safe-area-inset-bottom))}
+#sheetbox>h2:first-of-type {padding-right:36px;margin-top:3px}
+#sheetbox .sx {border-radius:50%}
+@media(min-width:650px){#sheetbox{border-radius:24px}}
+#lock {background:linear-gradient(150deg,#07152d,#173d6d)}
+.lockbox {max-width:350px;padding:24px;border-radius:22px;background:var(--card)}
+.lockbox:before {content:'';display:block;width:60px;height:60px;background:url(icon-192.png) center/cover;margin:auto;border-radius:16px}
+#pin {text-align:center;letter-spacing:4px}
+#pin::placeholder{letter-spacing:0}
+.safe-area .btn,#pay-form .btn,#secret-form .btn,.pay-ledger .btn,.pay-sim{display:block;width:100%;margin-top:10px;text-align:center;min-height:44px}
+.safe-area small {display:block;margin-top:12px;font-size:13px;color:var(--mu)}
+.safe-area .job-pair .btn {padding:10px 4px;align-content:center;font-size:14px}
+#secret-form label,#pay-form label{display:block;margin:14px 0;font-size:15px}
+#secret-form input,#pay-form input:not([type=checkbox]){margin-top:6px}
+#secret-form [role=status],.backup-note{font-size:14px;color:light-dark(#995009,#ffc78a)}
+.backup-note {background:light-dark(#fff5e4,#352c25);padding:12px;border-radius:12px}
+#view[data-page=nomina] .salary-period{padding:12px 14px}
+.salary-period .muted {font-size:12px;margin:6px 0 0}
+#view[data-page=nomina] .salary-source{margin:0 0 12px}
+#view .card.net-card{border:1px solid #399c8245;background:radial-gradient(ellipse at 100% 0%,#21c99c1f,transparent 70%),var(--card);border-radius:20px;padding:17px}
+#view .net-card>div:first-of-type {font-size:clamp(34px,8vw,42px);line-height:1.2;font-weight:780;letter-spacing:-.045em;margin-bottom:12px}
+.net-card .pay-row{padding:7px 0}
+.net-card .pay-row span {color:var(--tx)}
+.net-card .pay-row span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.net-card .earned span:before{background:#18b788}
+.net-card .withheld span:before{background:#f4933c}
+.net-card .taxed span:before{background:#eb555d}
+.pay-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.pay-metrics>div{display:grid;gap:4px;padding:11px 2px;border-radius:14px;background:var(--card);box-shadow:var(--elev);text-align:center;border:1px solid var(--ln)}
+.pay-metrics small{font-size:12px;align-self:center;color:var(--mu)}
+.pay-metrics b{font-size:clamp(16px,4.6vw,22px);color:var(--focus)}
+.pay-metrics>div:nth-child(2) b{color:light-dark(#08795d,#5adaba)}
+.pay-metrics>div:last-child b{color:light-dark(#7041b5,#c6acff)}
+.pay-ledger details{margin-top:14px}
+#view[data-page=nomina]>h2{font-size:13px;letter-spacing:.07em;margin:22px 2px 10px;color:var(--mu)}
+.pay-sim{margin-bottom:12px}
+@media(max-width:365px){.pay-metrics small{font-size:11px}.net-card .pay-row{font-size:13px;gap:5px}}
