@@ -844,6 +844,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   const total=row=>monthHours(row,y,m,S.shifts,S.config).total;
   const changes=()=>draft.flatMap((to,i)=>original[i]===to?[]:[{wid:w.id,date:iso(y,m,i+1),from:original[i],to}]);
   const options=S.shifts.map(s=>`<option value="${esc(s.code)}">${esc(s.code)} · ${esc(s.name)} ${s.start?esc(s.start+'–'+s.end):''}</option>`).join('');
+  const picker=(id,label,value)=>`<label>${label}<select id="${id}">${draft.map((_,j)=>`<option value="${j}" ${j===value?'selected':''}>Día ${j+1}</option>`).join('')}</select></label>`;
   sheet(`<h2>Planificación</h2>
     <div class="roster-pick"><button class="btn sec" id="prev-plan" aria-label="Mes anterior">‹</button>
     <b>${MES[m-1]} ${y}</b><button class="btn sec" id="next-plan" aria-label="Mes siguiente">›</button></div>
@@ -852,6 +853,11 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
     <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
     <div class="plan-days" id="plan-days"></div>
+    <details id="plan-copy" class="card"><summary>Copiar y repetir turnos</summary>
+    <div class="job-pair">${picker('copy-start','Copiar desde',0)}${picker('copy-end','Hasta',0)}</div>
+    <div class="job-pair">${picker('paste-start','Pegar desde',1)}${picker('paste-end','Hasta',draft.length-1)}</div>
+    <label class="chk"><input type="checkbox" checked id="copy-empty"> Solo en días vacíos</label>
+    <p class="muted" id="copy-info"></p><button class="btn" id="apply-copy">Aplicar al calendario</button></details>
     <button class="btn sec sm" id="plan-fill">Marcar huecos como libres</button>
     <div class="row"><strong class="sp" id="plan-total" aria-live="polite"></strong><button class="btn sec sm" id="plan-undo">Deshacer</button></div>
     <div class="row"><button class="btn sec" id="plan-back">Más opciones</button><button class="btn sp" id="plan-save">Guardar cambios</button></div>
@@ -878,6 +884,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
       return `<button data-index="${i}" aria-label="Día ${i+1}, ${esc(s?.name||code||'sin turno')}" class="${code!==original[i]?'modified':''}" style="${i===0?'grid-column:'+((dow(y,m,1)+6)%7+1):''}">${i+1}<strong style="${s?'background:'+s.color+';color:'+shiftInk(s.color):''}">${esc(code||'–')}</strong></button>`;
     }).join('');
     $('#plan-total').textContent=total(original)+' → '+total(draft)+' h · '+edits.length+(edits.length===1?' cambio':' cambios');
+    copyPreview();
     $('#plan-undo').disabled=!stack.length;
     $('#plan-save').disabled=!edits.length;
     $('#plan-fill').disabled=!draft.some(c=>!c)||!shiftBy('L');
@@ -906,6 +913,32 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     if(!b)return;
     select.selectedIndex=b.dataset.brush?S.shifts.findIndex(s=>s.code===b.dataset.brush)+1:select.length-1;
     select.onchange();
+  };
+  function copyPreview(){
+    const [a,b,c,d]=['copy-start','copy-end','paste-start','paste-end'].map(id=>+$('#'+id).value);
+    const pattern=draft.slice(a,b+1),pending=[];
+    if(pattern.length)for(let j=c;j<=d;j++){
+      const code=pattern[(j-c)%pattern.length];
+      if(code&&draft[j]!==code&&(!draft[j]||!$('#copy-empty').checked))pending.push([j,code]);
+    }
+    $('#apply-copy').disabled=!pending.length;
+    $('#copy-info').textContent=a>b||c>d?'Revisa el orden de los días.':
+      'Secuencia · '+pattern.map(x=>x||'–').join(' → ')+' · '+pending.length+' cambios. Los huecos de origen no borran turnos.';
+    return pending;
+  }
+  $('#plan-copy').onchange=e=>{
+    if(e.target.id==='copy-start')$('#copy-end').value=e.target.value;
+    copyPreview();
+  };
+  $('#apply-copy').onclick=()=>{
+    const pending=copyPreview();
+    if(!pending.length)return;
+    const count=pending.filter(([j])=>draft[j]).length;
+    if(count&&!confirm('¿Sustituir '+count+' turnos ya asignados?'))return;
+    stack.push(draft.slice());
+    pending.forEach(([j,code])=>draft[j]=code);
+    $('#plan-copy').open=false;
+    draw();
   };
   $('#plan-fill').onclick=()=>{
     const count=draft.filter(c=>!c).length;
@@ -2302,20 +2335,28 @@ function payCalc(y,m){
   if(+mm.locomotion>0)otros.push({name:'Locomoción en importe fijo',type:'dev',amt:+mm.locomotion,ss:true,irpf:true});
   const base=payroll(params,y,m-1,inp);
   const R=i.ext?payroll(params,y,m-1,{...inp,outside:i.outside}):base;
-  function contribution(job){
-    if(job.local){
-      const respH=Math.max(0,r1(i.resp-job.resp));
-      const without=payroll(params,y,m-1,{...inp,outside:i.outside,hTot:r1(hTot-job.hours),hNoct:r1(i.payableNight-job.night),hFin:r1(i.fin-job.fin),respH,respOn:respOn&&respH>0});
-      return {gross:r1(R.dev-without.dev),net:r1(R.liq-without.liq)};
+  function overtimeRows(){
+    const round=n=>Math.round(n*100)/100;
+    const items=[];
+    let left=base.otH;
+    // Los ajustes sin fecha se aplican al cierre del mes.
+    const jobs=i.extra>0?[...i.localJobs,{hours:i.extra}]:i.localJobs;
+    for(const job of jobs.slice().reverse()){
+      if(left<=0)break;
+      const hours=Math.min(left,job.hours);
+      if(hours>0)items.unshift({job,hours});
+      left=round(left-hours);
     }
-    const outside=i.outside.map(site=>{
-      if(norm(job.name)!==norm(site.name))return site;
-      const reduced={...site};
-      for(const field of ['hours','night','fin','km','plus'])reduced[field]=Math.max(0,site[field]-(field==='night'?nightPlus(job.hours,job.night):job[field]));
-      return reduced;
-    });
-    const without=payroll(params,y,m-1,{...inp,outside});
-    return {gross:r1(R.dev-without.dev),net:r1(R.liq-without.liq)};
+    const estimate=h=>payroll(params,y,m-1,{...inp,outside:i.outside,hTot:h});
+    let previous=estimate(0),running=0;
+    for(const [index,item] of items.entries()){
+      running=round(running+item.hours);
+      const current=index===items.length-1?R:estimate(R.ordH+running);
+      item.gross=round(current.dev-previous.dev);
+      item.net=round(current.liq-previous.liq);
+      previous=current;
+    }
+    return items;
   }
   function projection(year){
     if(year===y)return R;
@@ -2324,7 +2365,7 @@ function payCalc(y,m){
     const workRate=year!==workYear&&PYEARS.includes(workYear)?payroll(settings,workYear,wm-1,{}).hourRate:null;
     return payroll(settings,year,m-1,{...inp,outside:i.outside,workYear,workRate,kmRate:+P.kmRate||KM[workYear-2026]||KM[year-2026]});
   }
-  return {R,projection,base,i,i0,contribution,hTot:r1(hTot+i.ext),wy,wm,mc};
+  return {R,projection,base,i,i0,overtimeRows,hTot:r1(hTot+i.ext),wy,wm,mc};
 }
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
@@ -2389,12 +2430,14 @@ function vNomina(){
       ${row('Cotizaciones y descuentos','−'+mny(cents(R.ded-R.irpf)),'withheld')}
       ${row('IRPF total','−'+mny(R.irpf),'taxed')}
       ${row('Total neto',mny(R.liq),'earned')}</details>
-    ${(i.jobs.length||i.localJobs.length)&&!PV.hide?`<details class="card site-pay"><summary>Bruto y neto adicional por turno</summary>
-    <p class="muted">Diferencia al quitar cada turno por separado. El salario fijo se mantiene. No sumes las filas, ya que el umbral de extras puede cambiar.</p>
-    ${[...i.localJobs,...i.jobs].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).map(job=>{
-      const delta=C.contribution(job);
-      return row(dateShort(job.date)+' · '+job.name+' · '+job.start+'–'+job.end,eur(delta.gross)+' / '+eur(delta.net),'earned');
-    }).join('')}</details>`:''}
+    ${!PV.hide?`<details class="card" id="extra-detail"><summary>Horas extra · Bruto y neto adicional</summary>
+    <p class="muted">Indra · ${PMES[wm-1]} ${wy} · Solo el exceso sobre ${n1(R.ordH)} h. Los pluses y otros servicios se mantienen aparte.</p>
+    ${base.otH?(()=>{
+      const rows=C.overtimeRows();
+      return rows.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+String(hours).replace('.',',')+' h extra',eur(gross)+' / '+eur(net),'earned')).join('')+
+        row('Total bruto',eur(rows.reduce((n,x)=>n+x.gross,0)),'earned')+
+        row('Neto adicional estimado',eur(rows.reduce((n,x)=>n+x.net,0)),'earned');
+    })():'<p>Sin horas por encima del cómputo.</p>'}</details>`:''}
     <details class="card"><summary>Horas · ${n1(hTot)} h en total</summary>
       ${row('Indra',n1(i.tot)+' h')}${row('Ajuste de horas',n1(i.extra)+' h')}${row('Otros servicios',n1(i.ext)+' h')}
       ${row('Cómputo ordinario',n1(R.ordH)+' h')}${row('Horas extra totales',n1(R.otH)+' h')}
