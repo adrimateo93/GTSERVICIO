@@ -1,6 +1,6 @@
 // Importador de cuadrantes en PDF con texto (pdf.js). Recibe items {x,y,w,str} por página.
 const MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
-const num = s => { const t=s.replace(/\./g,'').replace(',','.'); return /^-?\d+(\.\d+)?$/.test(t)?parseFloat(t):null; };
+const num = s => { const t=s.includes(',')?s.replace(/\./g,'').replace(',','.'):s; return /^-?\d+(\.\d+)?$/.test(t)?parseFloat(t):null; };
 
 function groupRows(items,tol=2){
   const rows=[]; [...items].sort((a,b)=>a.y-b.y||a.x-b.x).forEach(it=>{
@@ -70,6 +70,9 @@ export function parsePage(items, knownCodes){
   const warnings=[]; if(nd!==expected) warnings.push(`El mes tiene ${expected} días pero la tabla trae ${nd}`);
   const step=(hdr.days[nd-1].cx-hdr.days[0].cx)/(nd-1), firstX=hdr.days[0].cx-step/2, lastX=hdr.days[nd-1].cx+step/2;
   const workers=[];
+  const summary=clean.filter(i=>i.x+i.w/2>lastX&&Math.abs(i.y-hdr.r.y)<22)
+    .sort((a,b)=>a.x-b.x).map(i=>i.str).join(' ');
+  const appTotals=/horas\s*noct\.?\s*fest/i.test(summary);
   const bands=namedBands(clean,hdr.r.y,firstX,lastX,
     code=>knownCodes?.includes(code)||/^[A-Z]{1,3}$/.test(code)||/^[A-Z]{1,3}\d{1,2}$/.test(code));
   for(const r of bands){
@@ -84,7 +87,7 @@ export function parsePage(items, knownCodes){
     });
     cells.forEach((c,k)=>{ if(!c) doubtful.push({day:k+1,why:'Casilla vacía'}); });
     const reported=r.items.filter(i=>i.x+i.w/2>lastX).map(i=>num(i.str.trim())).filter(v=>v!==null);
-    workers.push({name,cells,doubtful,reported});
+    workers.push({name,cells,doubtful,reported,appTotals});
   }
   return {year,month,days:nd,workers,warnings};
 }
