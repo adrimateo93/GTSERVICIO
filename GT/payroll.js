@@ -1,5 +1,13 @@
 // Núcleo de cálculo de nómina. Tablas y fórmulas tomadas de la "Calculadora de nómina del vigilante" del usuario
 // (Convenio estatal de seguridad privada 2026-2030). Sin DOM: funciona en navegador y Node.
+export const KM=[0.35,0.36,0.37,0.38,0.40];
+export const DIETS=[
+  ['Una comida',11.93,12.35,12.84,13.35,13.95],
+  ['Dos comidas',22,22.77,23.68,24.63,25.74],
+  ['Pernocta y desayuno',20.18,20.89,21.73,22.60,23.62],
+  ['Pernocta y dos comidas',40.35,41.76,43.43,45.17,47.20],
+  ['Dieta desde el octavo día',32.07,33.19,34.52,35.90,37.52]
+];
 export const YEARS=[2026,2027,2028,2029,2030];
 // BOE-A-2026-8569, tablas anuales. El 3 % de 2026 ya está incluido en la primera columna.
 export const INC=Object.freeze({2026:3,2027:3.5,2028:4,2029:4,2030:4.5});
@@ -111,33 +119,55 @@ function calc(year,useOv,ord){
     add(c.label,amt,c.ss,c.irpf,{id:c.id});
     if(c.inPaga){ pagaAmt+=amt; if(c.ss)pagaSS+=amt; if(c.irpf)pagaIrpf+=amt; hourBase+=(c.id==='peli'&&cat.hourPeli)?fixed("vig","peli",year):a0; }
   }
-  const hourRate=r2(hourBase*15/1782);
+  const workYear=YEARS.includes(S.workYear)?S.workYear:year;
+  const variable=v=>scaleVal(v,workYear);
+  const hourRate=S.workRate||r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
   const otH=r2(Math.max(0,r2((S.hTot||0)-S.computo*f))+(S.simulatedExtra||0));
   const hv=(h,rate,label)=>{ if(h>0) add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true); };
-  hv(S.hNoct,sc(cat.noct),'Nocturnidad');
+  hv(S.hNoct,variable(cat.noct),'Nocturnidad');
   if(cat.vig){
-    hv(S.hFin,sc(1.02),'Fin de semana y festivo');
-    if(S.hArma>0&&!cat.arma){ const t=S.hArma*sc(1.11); const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(sc(1.11))}), diferencia sobre el mínimo`,diff,true,true); }
+    hv(S.hFin,variable(1.02),'Fin de semana y festivo');
+    if(S.hArma>0&&!cat.arma){ const t=S.hArma*variable(1.11); const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(variable(1.11))}), diferencia sobre el mínimo`,diff,true,true); }
   }
-  hv(S.hRad,sc(0.21),'Radioscopia básica'); hv(S.hAer,sc(0.82),'Plus aeropuerto'); hv(S.hRadA,sc(1.46),'Radioscopia aeroportuaria'); hv(S.hFil,sc(0.74),'Filtro de rotación');
+  hv(S.hRad,variable(0.21),'Radioscopia básica'); hv(S.hAer,variable(0.82),'Plus aeropuerto'); hv(S.hRadA,variable(1.46),'Radioscopia aeroportuaria'); hv(S.hFil,variable(0.74),'Filtro de rotación');
   if(S.respOn){
     const hRes=S.respH>0?S.respH:(S.hTot||0);
-    if(S.respMode==='pct') add(`Responsable de equipo (10 % del salario base, ${r2(hRes)} h)`,baseFull*0.10*Math.min(f,hRes/S.computo),true,true);
-    else { const rate=sc(0.72); add(`Responsable de equipo (${r2(hRes)} h × ${fmt(rate)})`,hRes*rate,true,true); }
+    if(S.respMode==='pct') add(`Responsable de equipo (10 % del salario base, ${r2(hRes)} h)`,(fixed(S.cat,"base",workYear)||baseFull)*0.10*Math.min(f,hRes/S.computo),true,true);
+    else { const rate=[0.72,0.74,0.77,0.80,0.84][workYear-2026]; add(`Responsable de equipo (${r2(hRes)} h × ${fmt(rate)})`,hRes*rate,true,true); }
   }
   if(S.pFer>0) add(`Plus fútbol Ferrol (${S.pFer} × ${fmt(70)})`,S.pFer*70,true,true);
   if(S.pRia>0) add(`Plus fútbol Riazor (${S.pRia} × ${fmt(90)})`,S.pRia*90,true,true);
   let otRate=hourRate;
-  if(S.otNoct) otRate+=sc(cat.noct);
-  if(cat.vig&&S.otFin) otRate+=sc(1.02);
-  if(cat.vig&&(S.otArma||cat.arma)) otRate+=sc(1.11);
+  if(S.otNoct) otRate+=variable(cat.noct);
+  if(cat.vig&&S.otFin) otRate+=variable(1.02);
+  if(cat.vig&&(S.otArma||cat.arma)) otRate+=variable(1.11);
   otRate=r2(otRate);
   if(otH>0) add(`Horas extraordinarias (${otH} h × ${fmt(otRate)})`,otH*otRate,true,true);
   if(S.hForm>0) add(`Formación obligatoria fuera de jornada (${S.hForm} h × ${fmt(hourRate)})`,S.hForm*hourRate,true,true);
-  const dt=S.dietIrpf;
-  [[S.d1,11.93,'Dieta, una comida'],[S.d2,22.00,'Dieta, dos comidas'],[S.d3,20.18,'Dieta, pernocta y desayuno'],[S.d4,40.35,'Dieta, pernocta y dos comidas'],[S.d5,32.07,'Desplazamiento de más de 8 días'],[S.d6,0.35,'Kilometraje']]
-    .forEach(([n,v,l])=>{ if(n>0) add(`${l} (${n} × ${fmt(sc(v))})`,n*sc(v),false,dt); });
+  // Los servicios externos ya son horas extra. No entran en el umbral ordinario.
+  const mileage=(km,meta={})=>{
+    if(!km)return;
+    const rate=S.kmRate||KM[year-2026],amt=r2(km*rate);
+    const subject=Math.max(0,r2(amt-r2(km*(S.kmExempt||0))));
+    add(`Locomoción (${r2(km)} km × ${fmt(rate)})`,amt,true,true,{...meta,ssAmt:subject,irpfAmt:subject});
+  };
+  mileage(S.d6);
+  DIETS.forEach(([label,...rates],i)=>{
+    const count=S['d'+(i+1)],rate=rates[workYear-2026]??rates[year-2026];
+    if(count>0)add(`Dieta · ${label} (${count} × ${fmt(rate)})`,count*rate,!S.dietExempt,!S.dietExempt);
+  });
+  const outside=S.outside||[];
+  for(const g of outside){
+    const meta={site:g.name};
+    const hourly=(h,rate,label)=>add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true,meta);
+    hourly(g.hours,otRate,'Horas extra');
+    hourly(g.night,variable(cat.noct),'Nocturnidad');
+    if(cat.vig)hourly(g.fin,variable(1.02),'Fin de semana y festivo');
+    add('Plus de servicio',g.plus,true,true,meta);
+    mileage(g.km,meta);
+  }
+  const outsideHours=outside.reduce((n,g)=>n+g.hours,0);
   const deds=[];
   for(const c of S.otros){
     let a=+c.amt||0; if(a<=0) continue;
@@ -176,7 +206,7 @@ function calc(year,useOv,ord){
   const dev=lines.reduce((s,l)=>s+l.amt,0);
   const dedOther=deds.reduce((s,l)=>s+l.amt,0);
   const ded=ssTot+irpf+dedOther;
-  return {empLines,empTot,cost:r2(lines.reduce((s,l)=>s+l.amt,0)+empTot),lines,ssLines,ssTot:r2(ssTot),irpf,tipo,deds,dev:r2(dev),ded:r2(ded),liq:r2(dev-ded),ssBase:r2(ssCap),irpfMonth:r2(irpfMonth),annual:r2(annual),hourRate,otRate,pagaAmt:r2(pagaAmt),anexo:r2(anexo),base:sc(CATS[S.cat].items[0][2]),otH};
+  return {empLines,empTot,cost:r2(lines.reduce((s,l)=>s+l.amt,0)+empTot),lines,ssLines,ssTot:r2(ssTot),irpf,tipo,deds,dev:r2(dev),ded:r2(ded),liq:r2(dev-ded),ssBase:r2(ssCap),irpfMonth:r2(irpfMonth),annual:r2(annual),hourRate,otRate,pagaAmt:r2(pagaAmt),anexo:r2(anexo),base:sc(CATS[S.cat].items[0][2]),otH:r2(otH+outsideHours)};
 }
 // API: P = configuración fija, inp = datos del mes (horas…). month: 0..11
 export function payroll(P,year,month,inp){

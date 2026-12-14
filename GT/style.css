@@ -663,3 +663,27 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 #sheetbox:has(#plan-days) {max-width:560px;max-height:94dvh}
 #sheetbox:has(#plan-days) .row {margin-top:8px}
 .roster-tip {margin:6px 0 10px;font-size:13px}
+
+.job-tabs,.job-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.job-tabs {background:var(--card);border:1px solid var(--ln);border-radius:15px;padding:4px;margin:0 0 12px;gap:4px}
+.job-tabs button {color:var(--mu);background:transparent;font:inherit;font-weight:650;font-size:14px;border:0;border-radius:11px;min-height:42px;cursor:pointer}
+.job-tabs [aria-pressed=true] {color:white;background:#3155ba}
+.job-pair label {display:flex;flex-direction:column;justify-content:end;min-width:0}
+.job-pair input,#job-form input {width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.job-row,.pay-row {display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:15px}
+.job-row {width:100%;text-align:left;color:var(--tx);cursor:pointer}
+.job-row small {display:block;margin-top:5px;color:var(--mu)}
+.job-row span,.pay-row span,.site-pay summary {overflow-wrap:anywhere;min-width:0}
+.pay-row,.site-pay {padding:11px 0;border-bottom:1px solid var(--ln);font-variant-numeric:tabular-nums}
+.pay-row b,.job-row>b {white-space:nowrap}
+.site-pay summary b {float:right}
+.earned,.net-card>div:first-of-type {color:light-dark(#087354,#74e2b9)}
+.withheld {color:light-dark(#a04700,#ffb36b)}
+.taxed {color:light-dark(#b32636,#ff929b)}
+.pay-row span {color:var(--tx)}
+.net-card {border-top:4px solid #21b984;background:linear-gradient(125deg,#14b88414,transparent),var(--card)}
+.net-card>div:first-of-type {font-size:clamp(28px,8vw,40px);font-weight:800;letter-spacing:-.04em;margin:4px 0 10px}
+.net-card small {font-weight:700;letter-spacing:.07em;color:var(--mu)}
+#view[data-page="nomina"] summary {cursor:pointer;font-weight:650}
+#view[data-page="nomina"] .card .card {box-shadow:none;padding:8px 0;border:none}
+#view[data-page="nomina"] [data-a="show-jobs"] {margin-top:12px}
