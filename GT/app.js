@@ -1,9 +1,9 @@
 import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
-import {widgetSource,drawPreview} from './widget.js?v=46';
+import {widgetSource,drawPreview} from './widget.js?v=51';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=47';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=41';
+import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=51';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -180,12 +180,12 @@ function render(){
   if(tab!=='cuadrante'){V.pick=null;V.pair=false;}
   document.documentElement.dataset.theme=S.appearance||'auto';
   const view=$('#view');
-  const opened=tab==='nomina'&&view.dataset.page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.querySelector('summary')?.textContent,d.open])):null;
+  const opened=tab==='nomina'&&view.dataset.page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
   if(view.dataset.page!==tab){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -456,62 +456,6 @@ function compareTeam(year,month,rows){
       return `<div class="holiday"><b>${label}</b><span>${entries.join(' / ')||'Sin turnos registrados'}</span></div>`;
     }).join('')}`:''}</div>`;
 }
-function paymentRecord(){
-  if(PV.hide||!me())return;
-  const {y,m}=PV,key=mkey(y,m),id=S.me,{R,wy,wm}=payCalc(y,m);
-  const old=S.receipts?.[id]?.[key]||{},saved=old.closed;
-  sheet(`<h2>Cobros · ${MES[m-1]} ${y}</h2>
-    <form id="pay-form">
-      <p class="muted">Horas de ${MES[wm-1]} ${wy} · ${n1(saved?.hours??R.otH)} h extra estimadas</p>
-      <label>Horas extra abonadas<input id="paid-hours" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(old.paid??'')}" placeholder="Sin verificar"></label>
-      <label>Importe pendiente confirmado (€)<input id="due-amount" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(old.due??'')}" placeholder="Sin registrar"></label>
-      <p class="muted">Usa 0 si no has cobrado ninguna hora. Deja el campo vacío si todavía no lo sabes.</p>
-      ${saved?`<p>Recibo guardado el ${new Date(saved.at).toLocaleDateString('es-ES')} · ${mny(saved.net)} netos</p>
-      <button type="button" class="btn sec" id="reopen-pay">Retirar recibo guardado</button>`:`<label class="chk"><input type="checkbox" id="freeze-pay"> Guardar el recibo estimado en el historial</label>
-      <p class="muted">El recibo guardado conserva estos importes aunque cambie la estimación del mes.</p>`}
-      <button class="btn">Guardar cobros</button>
-    </form>`);
-  const store=item=>{
-    S.receipts??={};const ledger=S.receipts[id]??={};
-    if(Object.keys(item).length)ledger[key]=item;else delete ledger[key];
-    save();closeSheet();render();
-  };
-  if(saved)$('#reopen-pay').onclick=()=>{
-    if(!confirm('¿Retirar el recibo guardado? Se mantienen los cobros registrados.'))return;
-    const {closed,...rest}=old;store(rest);
-  };
-  $('#pay-form').onsubmit=e=>{
-    e.preventDefault();
-    const item={...old};
-    for(const [field,k] of [['#paid-hours','paid'],['#due-amount','due']]){
-      const v=$(field).value;
-      if(v==='')delete item[k];else item[k]=Number(v);
-    }
-    if($('#freeze-pay')?.checked)item.closed={at:Date.now(),net:R.liq,gross:R.dev,tax:R.irpf,deductions:r1(R.ded-R.irpf),hours:R.otH,period:mkey(wy,wm),
-      lines:[...R.lines,...R.ssLines,...R.deds].map(l=>[l.label,l.amt])};
-    store(item);
-  };
-}
-function payHistory(y,m,R){
-  const ledger=S.receipts?.[S.me]||{},item=ledger[mkey(y,m)]||{};
-  const keys=Object.keys(ledger).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort().reverse();
-  const due=keys.reduce((total,k)=>total+(+ledger[k].due||0),0);
-  const pending=item.paid==null?'Por verificar':n1(Math.max(0,r1((item.closed?.hours??R.otH)-item.paid)))+' h pendientes';
-  return `<section class="card pay-ledger"><div class="ct">${uiIcon('check')}<b>Control de cobros</b></div>
-    <div class="pay-row"><span>Extras · ${MES[m-1]}</span><b>${pending}</b></div>
-    ${item.paid!=null?`<div class="pay-row"><span>Abonadas</span><b>${n1(item.paid)} h</b></div>`:''}
-    ${item.due!=null?`<div class="pay-row"><span>Pendiente este mes</span><b>${mny(item.due)}</b></div>`:''}
-    ${PV.hide?'':'<button class="btn sec" data-a="payments">Registrar cobros y guardar recibo</button>'}
-    ${keys.length?`<details><summary>Historial de cobros</summary>
-      <p class="muted">Total pendiente confirmado · ${mny(due)}</p>
-      ${keys.map(k=>{
-        const rec=ledger[k],f=rec.closed;
-        return `<button class="receipt" data-a="paymonth" data-date="${k}"><b>${k}</b><span>${f?mny(f.net):rec.net!=null?mny(rec.net):'Sin recibo'}</span><small>${rec.paid==null?'Sin verificar':n1(rec.paid)+' h abonadas'}</small></button>
-        ${f&&!PV.hide?`<details><summary>Recibo guardado · ${k}</summary><p class="muted">Trabajo de ${esc(f.period)} · ${n1(f.hours)} h extra</p>
-          ${f.lines.map(([label,amt])=>`<div class="pay-row"><span>${esc(label)}</span><b>${mny(amt)}</b></div>`).join('')}
-          <p>Bruto ${mny(f.gross)} · Descuentos ${mny(f.deductions)} · IRPF ${mny(f.tax)}</p><b>Neto ${mny(f.net)}</b></details>`:''}`;
-      }).join('')}</details>`:''}</section>`;
-}
 
 const iconPaths={
   stats:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
@@ -553,7 +497,7 @@ function weekPreview(id,from){
 function findActions(){
   const actions=[
     ['stats','Estadísticas','stats','gráficos equipo personal horas vigilante comparación'],
-    ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones cobros recibos'],
+    ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones convenio'],
     ['calendar','Planificar y editar turnos','planning','planificación sustitutos cambios intercambiar cobertura descansos cuadrante'],
     ['folder','Importar o exportar cuadrantes','files','archivos pdf excel cargar subir compartir historial'],
     ['person','Gestionar equipo','team','vigilantes vs personal ficha teléfono whatsapp'],
@@ -1369,17 +1313,14 @@ function widgetSetup(){
     <p class="muted">La fecha avanza sola. Cuando cambies turnos o colores, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
   const badges=Object.fromEntries([...new Set(Object.values(days).map(d=>d.c))].map(code=>[code,shiftBadge(code)]));
-  const icon=$('.brand-home img'),logo=document.createElement('canvas');
-  logo.width=logo.height=96;
-  if(icon.naturalWidth)logo.getContext('2d').drawImage(icon,0,0,96,96);
-  const png=icon.naturalWidth?logo.toDataURL().split(',')[1]:'';
+  const logo=null,png="";
   let compact=true;
   const select=mode=>{
     const week=mode!=='mes';
     $('#month-sizes').hidden=week;
     $('#compact-month').setAttribute('aria-pressed',String(compact));
     $('#large-month').setAttribute('aria-pressed',String(!compact));
-    $('#widget-caption').textContent=week?(mode==='semana'?'De lunes a domingo.':'Desde hoy y durante los próximos seis días.'):(compact?'Mes completo en tamaño mediano. Cada fecha lleva su turno al lado.':'Mes completo con tu próxima entrada. Añade el tamaño grande en el iPhone.');
+    $('#widget-caption').textContent=week?(mode==='semana'?'De lunes a domingo.':'Desde hoy y durante los próximos seis días.'):(compact?'Mes completo en tamaño mediano. Cada fecha lleva su turno al lado.':'Mes completo. Añade el tamaño grande en el iPhone.');
 
     $('#rolling-mode').setAttribute('aria-pressed',String(mode==='7dias'));
     $('#week-mode').setAttribute('aria-pressed',String(mode==='semana'));
@@ -1472,7 +1413,6 @@ document.addEventListener('click',e=>{
   if(a==='find-action')return findActions();
   if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
-  if(a==='payments')return paymentRecord();
   if(a==='widget-setup')return widgetSetup();
   if(a==='month-target'){
     const {period,limit}=t.dataset;
@@ -2288,7 +2228,14 @@ function payCalc(y,m,scenario=null){
     const without=payroll(params,y,m-1,{...inp,outside});
     return {gross:r1(R.dev-without.dev),net:r1(R.liq-without.liq)};
   }
-  return {R,base,i,i0,contribution,hTot:r1(hTot+i.ext),wy,wm,mc};
+  function projection(year){
+    if(year===y)return R;
+    const workYear=year+(wy-y);
+    const settings={...params,computo:compFor(workYear,wm)};
+    const workRate=year!==workYear&&PYEARS.includes(workYear)?payroll(settings,workYear,wm-1,{}).hourRate:null;
+    return payroll(settings,year,m-1,{...inp,outside:i.outside,workYear,workRate,kmRate:+P.kmRate||KM[workYear-2026]||KM[year-2026]});
+  }
+  return {R,projection,base,i,i0,contribution,hTot:r1(hTot+i.ext),wy,wm,mc};
 }
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
@@ -2362,7 +2309,6 @@ function vNomina(){
       ${row('Nocturnas trabajadas',n1(i.night+i.extNight)+' h')}${row('Horas con plus nocturno',n1(i.payableNight+i.extPaidNight)+' h')}${row('Festivas y fin de semana',n1(i.fin+i.extFin)+' h')}
       ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
-    ${payHistory(y,m,R)}
     <h2>Variables del mes</h2>
     <details class="card"><summary>Locomoción y dietas</summary>
       ${PV.hide?'Muestra los importes para editar.':`<p class="muted">Km de ${PMES[wm-1]} · ${n1(i.outside.reduce((n,g)=>n+g.km,0))} ya registrados en otros servicios. Añade solo lo que falte, en kilómetros o en importe fijo.</p>
@@ -2384,20 +2330,34 @@ function vNomina(){
   h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Solo suma los meses con cuadrante cargado (${n} de 12).</p></details>`;
   if(!PV.hide)h+='<button class="btn sec pay-sim" data-a="simulate">Simular extras e IRPF</button>';
   const payTable=tablaConvenio(P.cat);
-  h+=`<details class="card salary-table"><summary>Convenio · ${y} · ${raiseLabel(y)}</summary>
-    <p class="muted">${esc(PCATS[P.cat].name)} · Importes de referencia a jornada completa.</p>
-    ${payTable.map(([label,values])=>row(label,mny(values[PYEARS.indexOf(y)]))).join('')}
+  const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
+  h+=`<details class="card salary-table"><summary>Convenio · 2026–2030</summary>
+  <label>Categoría profesional<select data-a="pc" data-k="cat">${cats}</select></label>
+  <p class="muted">Estimación mensual de ${PMES[m-1].toLowerCase()} con las mismas ${n1(hTot)} h de ${MES[wm-1].toLowerCase()}, pluses y ajustes. El cómputo y la antigüedad se calculan para cada año. La categoría se aplica a toda la nómina.</p>
+  ${!P.ingreso?'<p class="muted">Añade tu fecha de antigüedad en Configuración de la nómina para incluirla.</p>':''}
+  <div class="projection"><div><span>Año</span><span>Bruto</span><span>Neto est.</span></div>
+  ${PYEARS.map((yr,j)=>{
+    const r=C.projection(yr);
+    return `<details data-year="${yr}"><summary><span>${yr}<small>${raiseLabel(yr)}</small></span><span>${mny(r.dev)}</span><strong>${mny(r.liq)}</strong></summary>
+    ${row('Cómputo',n1(r.ordH)+' h')}${row('Extras',n1(r.otH)+' h')}
+    ${r.lines.map(l=>row((l.site?l.site+' · ':'')+(PV.hide?l.label.split(' (')[0]:l.label),mny(l.amt),'earned')).join('')}
+    ${row('Cotizaciones y descuentos','−'+mny(Math.round((r.ded-r.irpf)*100)/100),'withheld')}
+    ${row('IRPF','−'+mny(r.irpf),'taxed')}
+    <details><summary>Tarifas de ${yr} · Jornada completa</summary>${payTable.map(([label,values])=>row(label,mny(values[j]))).join('')}</details>
+    </details>`;
+  }).join('')}</div>
+  <p class="muted">Pulsa cada año para ver los conceptos. Los importes incluyen las pagas del mes según tu configuración.</p>
     <p class="muted">Subidas pactadas en el <a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569" target="_blank" rel="noopener">convenio estatal de seguridad</a>. No se anticipan posibles revisiones por IPC.</p></details>`;
   // configuración
-  const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
+
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
   h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><div style="margin-top:8px">
-  <label>Categoría</label><select data-a="pc" data-k="cat">${cats}</select>
+
   <div class="row"><div class="sp"><label>Jornada (%)</label><input type="number" min="1" max="100" data-a="pc" data-k="jornada" data-n="1" value="${P.jornada}"></div><div class="sp"><label>Tipo de IRPF (%)</label><input type="number" step="0.01" min="0" max="47" data-a="pc" data-k="irpfFix" data-n="1" value="${P.irpfFix}"></div></div>
   <p>${hoursSettings(wy)}</p>
   <label>Fecha de antigüedad</label><input type="date" data-a="pc" data-k="ingreso" value="${P.ingreso}">
   <div class="row">${pg('pgMar','Paga de marzo')}${pg('pgJul','Paga de julio')}${pg('pgNav','Paga de Navidad')}</div>
-  <label class="chk" style="color:var(--tx);font-size:15px"><input type="checkbox" data-a="pcb" data-k="resp" ${P.resp?'checked':''}> Cobro el plus de responsable en las horas del cuadrante</label><label>Plus de responsable</label><select data-a="pc" data-k="respMode"><option value="hora" ${P.respMode==='hora'?'selected':''}>0,72 € por hora como responsable</option><option value="pct" ${P.respMode==='pct'?'selected':''}>10 % del salario base</option></select>
+  <label class="chk" style="color:var(--tx);font-size:15px"><input type="checkbox" data-a="pcb" data-k="resp" ${P.resp?'checked':''}> Aplicar el plus de responsable en las horas del cuadrante</label><label>Plus de responsable</label><select data-a="pc" data-k="respMode"><option value="hora" ${P.respMode==='hora'?'selected':''}>Tarifa por hora del convenio</option><option value="pct" ${P.respMode==='pct'?'selected':''}>10 % del salario base</option></select>
   <label>Horas festivas: criterio</label><select data-a="pc" data-k="festCrit"><option value="inicio" ${P.festCrit==='inicio'?'selected':''}>Como el cuadrante de la empresa (turno entero si empieza en festivo)</option><option value="natural" ${P.festCrit==='natural'?'selected':''}>Solo las horas que caen en día festivo</option></select>
   
   <p class="muted">Estimación con el cómputo configurado. En cuadrante anual contrasta las extras con la jornada asignada. El plus nocturno cubre la jornada hasta 8 h si hay al menos 4 h nocturnas. Para festivos por día natural, elige solo las horas de ese día. Comprueba cotizaciones, topes, IRPF y pluses en tu recibo.</p></div></details>`;

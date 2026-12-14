@@ -9,17 +9,18 @@ const days={
 };
 const view=(hour,mode='7dias')=>layout(days,new Date(2027,0,1,hour),mode);
 for(const mode of ['7dias','semana','mes']){
-  const {ops,refresh}=view(3,mode);
+  const {ops,refresh,status,nextText}=view(3,mode);
+  assert.ok(ops.every(o=>!o.text||!String(o.text).includes(" ")));
   assert.equal(refresh.getHours(),7);
-  assert.match(ops.at(-2).text,/N hasta 07:00/);
-  assert.match(ops.at(-1).text,/EXT · 13:00/);
+  assert.match(status,/N hasta 07:00/);
+  assert.match(nextText,/EXT · 13:00/);
   assert.ok(ops.every(o=>o.x>=0&&o.x+o.w<=350&&o.y>=0&&o.y+o.h<=(mode==='mes'?354:164)));
 }
-assert.match(view(7).ops.at(-2).text,/Libre/);
-assert.match(view(15).ops.at(-1).text,/17:00/);
-assert.match(view(19).ops.at(-1).text,/2 ene/);
-assert.match(view(19).ops[3].text,/1 ene – 7 ene/);
-assert.match(view(19,'semana').ops[3].text,/28 dic – 3 ene/);
+assert.match(view(7).status,/Libre/);
+assert.match(view(15).nextText,/17:00/);
+assert.match(view(19).nextText,/2 ene/);
+assert.match(view(19).heading,/1 ene – 7 ene/);
+assert.match(view(19,'semana').heading,/28 dic – 3 ene/);
 console.log('Widget OK');
 const palette={N12:{bg:'#123456',ink:'#ffffff'}};
 for(const mode of ['semana','7dias','mes']){

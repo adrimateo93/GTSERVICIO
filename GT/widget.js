@@ -30,26 +30,23 @@ function layout(days,now,choice,badges={},compact=false){
     v.c?'Hoy · '+(names[v.c]||v.c):'Hoy · Sin datos';
   const nextText=next?(next.k===today?'Entras hoy':'Entrada · '+short(next.start))+' · '+next.code+' · '+next.time:'Sin próximas entradas en la copia';
   box(0,0,350,h,'#0c182b');
-  box(0,0,350,compact?25:31,'#162e50');
-  label(35,6,54,'INDRA',13,'#99c5ff');
   const heading=week?(rolling?'7 días · ':'')+short(at(0))+' – '+short(at(6)):months[m]+' '+y;
-  label(90,6,252,heading,14,'#f4f8ff');
   const headerEnd=ops.length;
-  const dy=week?58:Math.floor(248/rows);
+  const dy=week?122:Math.floor(322/rows);
   for(let i=0;i<7;i++){
     const index=(at(i).getDay()+6)%7;
-    label(9+i*48,34,44,['L','M','X','J','V','S','D'][index],11,index>4?'#ffbf7e':'#acbdd8');
+    label(9+i*48,8,44,['L','M','X','J','V','S','D'][index],11,index>4?'#ffbf7e':'#acbdd8');
   }
   for(let i=0;i<rows*7;i++){
     const d=at(i);
     if(!week&&d.getMonth()!==m)continue;
-    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=51+Math.floor(i/7)*dy;
+    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=26+Math.floor(i/7)*dy;
     const active=k===today,code=v.c||'–';
     const radius=week?12:9;
     if(active)box(x,t,44,dy-4,'#8db4ff',radius);
     box(x+1,t+1,42,dy-6,active?'#233961':'#172235',radius-1);
-    label(x,t+(week?4:1),44,d.getDate(),week?16:12,active?'#98bcff':'#edf2fa');
-    const top=t+(week?26:Math.floor(dy/2)-3),height=week?22:17;
+    label(x,t+(week?20:3),44,d.getDate(),week?16:12,active?'#98bcff':'#edf2fa');
+    const top=t+(week?62:Math.floor(dy/2)-3),height=week?32:17;
     const badge=badges[code]||{};
     cells.push({number:d.getDate(),weekday:['D','L','M','X','J','V','S'][d.getDay()],active,code,
       external:!!v.e,bg:v.c?badge.bg||'#64748b':'#172235',ink:badge.ink||'#ffffff'});
@@ -60,10 +57,10 @@ function layout(days,now,choice,badges={},compact=false){
   }
   if(compact&&!week){
     ops.length=headerEnd;
-    const step=Math.floor(123/rows);
-    for(let i=0;i<7;i++)label(9+i*48,26,44,'LMXJVSD'[i],10,i>4?'#ffbf7e':'#acbdd8');
+    const step=Math.floor(138/rows);
+    for(let i=0;i<7;i++)label(9+i*48,5,44,'LMXJVSD'[i],10,i>4?'#ffbf7e':'#acbdd8');
     cells.forEach((v,i)=>{
-      const pos=offset+i,x=9+(pos%7)*48,t=39+Math.floor(pos/7)*step;
+      const pos=offset+i,x=9+(pos%7)*48,t=21+Math.floor(pos/7)*step;
       if(v.external)box(x,t,44,step-2,'#56dfbe',5);
       box(x+1,t+1,42,step-4,v.active?'#2455b5':'#172235',5);
       label(x+1,t+(step-17)/2,17,v.number,11,'#ffffff');
@@ -71,9 +68,6 @@ function layout(days,now,choice,badges={},compact=false){
       const size=v.code.length>2?10:11;
       label(x+18,t+(step-size-6)/2,24,v.code,size,v.ink);
     });
-  }else{
-    label(6,h-50,338,status,13,'#8de6d4');
-    label(6,h-28,338,nextText,13,'#f4f8ff');
   }
   const midnight=new Date(y,m,now.getDate()+1,0,1);
   const refresh=new Date(Math.min(+midnight,current?+current.end:Infinity,next?+next.start:Infinity));
@@ -109,17 +103,6 @@ function mediumWidget(widget,frame,png){
   if(frame.month){
     // Siete columnas incluso en los meses de seis semanas.
     widget.setPadding(7,12,8,12);
-    const head=widget.addStack();
-    head.centerAlignContent();
-    if(png){
-      const icon=head.addImage(Image.fromData(Data.fromBase64String(png)));
-      icon.imageSize=new Size(16,16);
-      icon.cornerRadius=4;
-      head.addSpacer(4);
-    }
-    text(head,'INDRA',11,'#99c5ff');
-    head.addSpacer();
-    text(head,frame.heading,13,'#f4f8ff');
     const height=frame.rows===6?16:frame.rows===5?19:22;
     for(let r=-1;r<frame.rows;r++){
       widget.addSpacer();
@@ -157,25 +140,14 @@ function mediumWidget(widget,frame,png){
     return;
   }
   widget.setPadding(9,12,9,12);
-  const title=widget.addStack();
-  title.centerAlignContent();
-  if(png){
-    const logo=title.addImage(Image.fromData(Data.fromBase64String(png)));
-    logo.imageSize=new Size(19,19);
-    logo.cornerRadius=5;
-    title.addSpacer(5);
-  }
-  text(title,'INDRA',12,'#99c5ff');
-  title.addSpacer();
-  text(title,frame.heading,13,'#f4f8ff');
   widget.addSpacer();
   const strip=widget.addStack();
   frame.cells.forEach((v,i)=>{
     if(i)strip.addSpacer();
     const tile=strip.addStack();
     tile.layoutVertically();
-    tile.size=new Size(35,63);
-    tile.setPadding(3,2,3,2);
+    tile.size=new Size(35,102);
+    tile.setPadding(10,2,10,2);
     tile.cornerRadius=9;
     tile.backgroundColor=color(v.active?'#233961':'#172235');
     if(v.active){tile.borderWidth=1;tile.borderColor=color('#8db4ff');}
@@ -191,8 +163,6 @@ function mediumWidget(widget,frame,png){
     badge.addSpacer();text(badge,v.code,12,v.ink);badge.addSpacer();
   });
   widget.addSpacer();
-  centered(widget,frame.status,12,'#8de6d4');
-  centered(widget,frame.nextText,13,'#f4f8ff');
 }
 function runWidget(days,mode,badges,png,includeWeek,previewMedium){
   const now=new Date();
@@ -226,7 +196,6 @@ function runWidget(days,mode,badges,png,includeWeek,previewMedium){
         ctx.drawTextInRect(op.text,rect);
       }
     }
-    if(png)ctx.drawImageInRect(Image.fromData(Data.fromBase64String(png)),new Rect(11,4,23,23));
     widget.setPadding(0,0,0,0);
     widget.backgroundImage=ctx.getImage();
   }
@@ -258,5 +227,4 @@ export function drawPreview(canvas,days,mode,badges,logo,compact=false){
       ctx.fillText(op.text,op.x+op.w/2,op.y+op.h/2,op.w);
     }
   }
-  if(logo)ctx.drawImage(logo,11,3,compact?19:23,compact?19:23);
 }

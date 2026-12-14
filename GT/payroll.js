@@ -119,6 +119,7 @@ function calc(year,useOv,ord){
   }
   const workYear=YEARS.includes(S.workYear)?S.workYear:year;
   const variable=v=>scaleVal(v,workYear);
+  const armedRate=[1.11,1.15,1.20,1.24,1.30][workYear-2026];
   const hourRate=S.workRate||r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
   const otH=r2(Math.max(0,r2((S.hTot||0)-S.computo*f))+(S.simulatedExtra||0));
@@ -126,7 +127,7 @@ function calc(year,useOv,ord){
   hv(S.hNoct,fixed(S.cat,'noct',workYear),'Nocturnidad');
   if(cat.vig){
     hv(S.hFin,variable(1.02),'Fin de semana y festivo');
-    if(S.hArma>0&&!cat.arma){ const t=S.hArma*variable(1.11); const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(variable(1.11))}), diferencia sobre el mínimo`,diff,true,true); }
+    if(S.hArma>0&&!cat.arma){ const t=S.hArma*armedRate; const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(armedRate)}), diferencia sobre el mínimo`,diff,true,true); }
   }
   hv(S.hRad,variable(0.21),'Radioscopia básica'); hv(S.hAer,variable(0.82),'Plus aeropuerto'); hv(S.hRadA,variable(1.46),'Radioscopia aeroportuaria'); hv(S.hFil,variable(0.74),'Filtro de rotación');
   if(S.respOn){
@@ -139,7 +140,7 @@ function calc(year,useOv,ord){
   let otRate=hourRate;
   if(S.otNoct) otRate+=fixed(S.cat,'noct',workYear);
   if(cat.vig&&S.otFin) otRate+=variable(1.02);
-  if(cat.vig&&(S.otArma||cat.arma)) otRate+=variable(1.11);
+  if(cat.vig&&(S.otArma||cat.arma)) otRate+=armedRate;
   otRate=r2(otRate);
   if(S.special>0)add('Nochebuena / Nochevieja',S.special*[83.48,86.40,89.86,93.45,97.66][workYear-2026],true,true);
   if(otH>0) add(`Horas extraordinarias (${otH} h × ${fmt(otRate)})`,otH*otRate,true,true,{overtime:true});
