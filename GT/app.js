@@ -1,3 +1,4 @@
+import {widgetSource,drawPreview} from './widget.js?v=40';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=34';
@@ -133,7 +134,7 @@ const sname=w=>{if(S.hide)return wname(w);if(/^por determinar/i.test(w.name))ret
 const me=()=>S.workers.find(w=>w.id===S.me);
 
 function sheet(html){$('#sheetbox').allowClose=null;$('#sheetbox').scrollTop=0;$('#sheetbox').innerHTML='<button class="sx" data-a="close" aria-label="Cerrar">✕</button>'+html;$('#sheet').hidden=false;}
-function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClose())return;box.allowClose=null;$('#sheet').hidden=true;if($('#sv-note')||$('#sv-key'))$('#sheetbox').replaceChildren();}
+function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClose())return;box.allowClose=null;$('#sheet').hidden=true;if($('#sv-note')||$('#sv-key')||$('#widget-source'))$('#sheetbox').replaceChildren();}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
 
 // ---------- vistas ----------
@@ -772,8 +773,8 @@ function outsideConflict(x,rows){
   if(rows.some(r=>r.id!==x.id&&r.owner===x.owner&&hits(interval('external',r.date,r))))return 'Coincide con otro servicio';
   return '';
 }
-function outsideMonth(y,m){
-  const rows=(S.external||[]).filter(r=>r.owner===S.me&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&[r.start,r.end].every(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
+function outsideMonth(y,m,owner=S.me){
+  const rows=(S.external||[]).filter(r=>r.owner===owner&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&[r.start,r.end].every(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)));
   const cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
   return rows.filter(r=>r.date.startsWith(mkey(y,m)+'-')).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).map(r=>{
     const t=breakdown(r,r.date,cfg);
@@ -890,6 +891,42 @@ function coverageStats(y,m){
   }
   return h;
 }
+function serviceChart(y,m,team,rows){
+  const months=m?[m]:MES.map((_,i)=>i+1);
+  const buckets=new Map(),add=(k,label,month,indra,extra)=>{
+    const b=buckets.get(k)||{label,month,indra:0,extra:0};
+    b.indra+=indra;b.extra+=extra;buckets.set(k,b);
+  };
+  const indra=new Map(rows.map(r=>[r.w.id,new Map(r.months.map(x=>[x.m,x.total]))]));
+  let conflicts=0;
+  for(const w of team)for(const month of months){
+    const value=indra.get(w.id)?.get(month);
+    const external=outsideMonth(y,month,w.id);
+    conflicts+=external.filter(x=>x.conflict).length;
+    const extra=external.reduce((n,x)=>n+(x.conflict?0:x.hours),0);
+    if(value==null&&!extra)continue;
+    if(m)add(w.id,wname(w),0,value||0,extra);
+    else add(month,MES[month-1],month,value||0,extra);
+  }
+  const data=[...buckets.values()].sort((a,b)=>a.month-b.month);
+  if(!data.length&&!conflicts)return '';
+  const total=k=>data.reduce((n,b)=>n+b[k],0);
+  const peak=Math.max(1,...data.map(b=>b.indra+b.extra));
+  const hours=n=>n1(n)+' h';
+  return `<section class="card service-chart">
+    <div class="ct">${uiIcon('clock')}<b>Horas por servicio</b><strong>${hours(total('indra')+total('extra'))}</strong></div>
+    <div class="service-key"><span>Indra <b>${hours(total('indra'))}</b></span><span>Otros servicios <b>${hours(total('extra'))}</b></span></div>
+    ${data.map(b=>{
+      const tag=m?'div':'button';
+      return `<${tag} class="service-line" ${m?'':`data-a="stats-open" data-m="${b.month}"`}>
+        <span>${esc(b.label)}</span><b>${hours(b.indra+b.extra)}${m?'':' ›'}</b>
+        <span class="service-track" aria-hidden="true"><i style="width:${100*b.indra/peak}%"></i><i style="width:${100*b.extra/peak}%"></i></span>
+        <small>Indra ${hours(b.indra)} · Otros ${hours(b.extra)}</small>
+      </${tag}>`;
+    }).join('')}
+    <small>Solo turnos registrados, sin ajustes manuales de nómina.${conflicts?' Turnos excluidos por solapamiento: '+conflicts+'.':''}</small>
+  </section>`;
+}
 function statsPage(){
   const y=V.sy,m=V.sm;
   const team=workers().filter(w=>!/^por determinar/i.test(w.name));
@@ -902,16 +939,18 @@ function statsPage(){
     <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
     <select aria-label="Periodo" data-a="stats-month"><option value="0">Todo ${y}</option>${MES.map((name,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${name} ${y}</option>`).join('')}</select>
     <button class="btn sec" data-a="stats-step" data-d="1" aria-label="Periodo siguiente">›</button></div>
-    <small>Indra · Horas planificadas · Cómputo de ${n1(compFor(y))} h al mes</small></section>`;
+    <small>Horas planificadas · Cómputo de ${n1(compFor(y))} h al mes</small></section>`;
   if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Ajustes → Archivos.</div>';
-  if(person&&m&&!included(person,mkey(y,m)))return html+`<div class="card">${esc(wname(person))} está fuera del cuadrante de ${period}.</div>`;
-  const rows=statsRows(y,m,person?[person]:team);
+  const selected=person?[person]:team;
+  const rows=statsRows(y,m,selected);
+  html+=serviceChart(y,m,selected,rows);
+  if(person&&m&&!included(person,mkey(y,m)))return html+`<div class="card">${esc(wname(person))} está fuera del cuadrante de Indra de ${period}.</div>`;
   if(!rows.length)return html+`<div class="card">Sin datos de Indra para ${period}.</div>`;
   const sum=key=>rows.reduce((n,r)=>n+r[key],0);
   const metric=(title,val)=>`<div><span>${title}</span><strong>${val}</strong></div>`;
   const line=(label,val)=>`<div class="pay-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`;
   const hours=n=>n1(n)+' h';
-  html+=`<section class="card stats-summary"><div class="ct">${uiIcon('clock')}<b>${person?esc(wname(person)):rows.length+' de '+team.length+' VS con datos'}</b></div>
+  html+=`<section class="card stats-summary"><div class="ct">${uiIcon('clock')}<b>Indra · ${person?esc(wname(person)):rows.length+' de '+team.length+' VS con datos'}</b></div>
     <div class="equity-grid">
       ${metric('Horas totales',hours(sum('total')))}${metric('Horas extra',hours(sum('extra')))}
       ${metric('Nocturnas',hours(sum('nightHours')))}${metric('Festivas y fin de semana',hours(sum('festive')))}
@@ -932,10 +971,7 @@ function statsPage(){
     ${line('Libres',r.free)}${line('Trabajados completos',r.both)}${line('Trabajados en parte',r.split)}${line('Sin clasificar',r.missing)}
     <small class="muted">Cada fin de semana se asigna al mes del sábado. Las vacaciones y otros permisos se muestran aparte de los días libres.</small></section>`;
   if(!m){
-    const peak=Math.max(1,...r.months.map(x=>x.total));
-    html+=`<section class="card"><h3>Horas por mes</h3>${r.months.map(x=>`
-      <button class="stats-bar" data-a="stats-open" data-m="${x.m}"><span>${MES[x.m-1].slice(0,3)}</span>
-      <span class="bar"><i style="width:${100*x.total/peak}%"></i></span><b>${hours(x.total)} ›</b></button>`).join('')}
+    html+=`<section class="card">
       ${annualRuns(y,rows)}
       <h3>Vacaciones</h3>${line('Programadas hasta hoy',r.used)}${line('Previstas después de hoy',r.vac-r.used)}
       ${person.leave?.[y]!=null?line('Por asignar',n1(person.leave[y]-r.vac)):''}</section>`;
@@ -974,6 +1010,58 @@ function vArchivos(){
   <div class="card"><div class="ct">${uiIcon('folder')}<b>PDF originales</b></div><div id="filelist"></div></div>
   <div class="card"><div class="ct">${uiIcon('calendar')}<b>Meses en el cuadrante</b></div>${(()=>{const ks=Object.keys(S.plan).filter(k=>Object.values(S.plan[k]||{}).some(c=>c&&c.some(Boolean))).sort();return ks.length?`<p class="muted" style="margin:0 0 6px">Quita un mes para borrar sus turnos. Se guarda una versión por si quieres recuperarlo.</p>`+ks.map(k=>{const [y,m]=k.split('-').map(Number),n=Object.values(S.plan[k]).filter(c=>c&&c.some(Boolean)).length;return `<div class="wl"><b>${MES[m-1]} ${y}</b><span class="muted">${n} vigilante${n>1?'s':''}</span><span class="sp"></span><button class="btn bad sm" data-a="mdel" data-k="${k}">Quitar</button></div>`;}).join('')+(ks.length>1?`<div style="margin-top:8px"><button class="btn sec sm" data-a="mdelall">Quitar todos los meses</button></div>`:''):'<p class="muted">No hay ningún cuadrante cargado.</p>';})()}</div>`;
 }
+function widgetSetup(){
+  const owner=me();
+  if(!owner)return sheet('<h2>Widget para iPhone</h2><p>Elige tu ficha en Ajustes → Mi perfil antes de crear el widget.</p>');
+  const days={};
+  for(const key of Object.keys(S.plan)){
+    const [y,m]=key.split('-').map(Number);
+    cells(y,m,owner.id).forEach((code,i)=>{
+      if(!code)return;
+      const s=shiftBy(code);
+      days[iso(y,m,i+1)]={c:code,t:s?.start&&s?.end?s.start+'–'+s.end:''};
+    });
+  }
+  for(const key of new Set((S.external||[]).filter(r=>r.owner===owner.id).map(r=>r.date.slice(0,7)))){
+    for(const x of outsideMonth(...key.split('-').map(Number))){
+      if(x.conflict)continue;
+      const d=days[x.date]??={};
+      d.e=d.e?'Varios servicios':x.start+'–'+x.end+' · Externo';
+      if(!d.c)d.c='EXT';
+    }
+  }
+  const dates=Object.keys(days).sort();
+  if(!dates.length)return sheet('<h2>Widget para iPhone</h2><p>No hay turnos registrados para tu perfil. Añádelos en Cuadrante.</p>');
+  sheet(`<h2>Widget para iPhone</h2>
+    <div class="job-tabs"><button id="week-mode">Semana</button><button id="month-mode">Mes</button></div>
+    <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
+    <p class="muted">Línea verde para otros servicios. Se incluye tu calendario del ${dateShort(dates[0])} al ${dateShort(dates.at(-1))}, sin fichas ni nómina.</p>
+    <button class="btn" id="widget-copy">Copiar código del widget</button>
+    <p id="widget-state" role="status"></p>
+    <ol class="widget-help"><li>Instala <a href="https://apps.apple.com/es/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copia el código de la vista elegida.</li>
+    <li>Abre Scriptable, pulsa +, pega el código y guárdalo como «Turnos Indra». Pulsa ▶ para probarlo.</li>
+    <li>Mantén pulsada la pantalla de inicio y añade un widget de Scriptable de tamaño <b id="widget-size"></b>. En Editar widget, selecciona «Turnos Indra».</li>
+    <li>Puedes poner dos widgets del mismo script. Escribe <b>semana</b> o <b>mes</b> en el parámetro de cada uno.</li></ol>
+    <p class="muted">La fecha avanza sola. Cuando cambies turnos, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
+    <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
+  const select=mode=>{
+    const week=mode==='semana';
+    $('#week-mode').setAttribute('aria-pressed',String(week));
+    $('#month-mode').setAttribute('aria-pressed',String(!week));
+    $('#widget-size').textContent=week?'mediano':'grande';
+    $('#widget-source').value=widgetSource(days,mode);
+    $('#widget-state').textContent='';
+    drawPreview($('#widget-demo'),days,mode);
+  };
+  $('#week-mode').onclick=()=>select('semana');
+  $('#month-mode').onclick=()=>select('mes');
+  $('#widget-copy').onclick=async()=>{
+    const source=$('#widget-source'),status=$('#widget-state');
+    try{await navigator.clipboard.writeText(source.value);status.textContent='Copiado. Pégalo en Scriptable.';}
+    catch{source.parentElement.open=true;source.focus();source.select();status.textContent='Selecciona todo el código y toca Copiar.';}
+  };
+  select('mes');
+}
 function vAjustes(){
   const group=(id,icon,label,detail,content)=>`
     <details class="settings-group" data-group="${id}" ${V.settings===id?'open':''}>
@@ -996,7 +1084,10 @@ function vAjustes(){
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
   <div class="card"><div class="ct">${uiIcon('shifts')}<b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
   `)}
-  ${group('avisos','bell','Calendario de Apple','Exportar turnos, avisos y widget',`
+  ${group('avisos','calendar','Widget y Calendario de Apple','Turnos semanales o mensuales en el iPhone',`
+  <div class="card"><div class="ct">${uiIcon('calendar')}<b>Widget para iPhone</b></div>
+  <p class="muted">Consulta tus turnos del mes o de lunes a domingo con Scriptable.</p>
+  <button class="btn" data-a="widget-setup">Preparar widget</button></div>
   <div class="card"><div class="ct">${uiIcon('bell')}<b>Avisos en el Calendario de Apple</b></div><p class="muted">Exporta tus turnos y avisos en formato .ics. Impórtalos en un calendario dedicado a los turnos y añade el widget Calendario del iPhone.</p>
   <label>Quién (por defecto, tú)</label><select data-a="calendarWorker"><option value="">Yo</option>${workers().map(w=>`<option value="${w.id}" ${V.calendarWorker===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <div class="row"><div class="sp"><label>Primer aviso</label><select data-a="al1">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm1===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="sp"><label>Segundo aviso</label><select data-a="al2">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm2===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
@@ -1027,6 +1118,7 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='widget-setup')return widgetSetup();
   if(a==='hours-year')return editTarget(+t.dataset.year);
   if(a==='roster')return rosterSelection(...planningMonth().split('-').map(Number));
   if(a==='summary-period'){
