@@ -541,7 +541,7 @@ function jumpTo(key){
     tab='cuadrante';
   }else{tab='ajustes';V.settings=key;}
   render();$('#content-scroll').scrollTop=0;
-  if(key==='planning')planningSheet();
+  if(key==='planning')openPlanner();
   if(tab==='ajustes')$('.settings-group[open] summary')?.scrollIntoView({block:'start'});
 }
 let widgetVisit=null;
@@ -810,6 +810,10 @@ function seriesSheet(){
     Object.assign(V,{f:'all',mode:'mes',pair:false,pick:null});save();closeSheet();render();
   };
 }
+function openPlanner(){
+  if(monthTeam(planningMonth()).length)monthlyEditor();
+  else planningSheet();
+}
 function planningSheet(){
   const [year,month]=planningMonth().split('-').map(Number);
   const groups=[
@@ -834,20 +838,23 @@ function planningSheet(){
 function monthlyEditor(id=V.f,period=planningMonth()){
   const team=monthTeam(period),w=team.find(x=>x.id===id)||team[0];
   if(!w)return rosterSelection(...period.split('-').map(Number));
-  if(id!=='all'&&id!==w.id)return rosterSelection(...period.split('-').map(Number));
+
   const [y,m]=period.split('-').map(Number);
   const original=cells(y,m,w.id),draft=original.slice(),stack=[];
   const total=row=>monthHours(row,y,m,S.shifts,S.config).total;
   const changes=()=>draft.flatMap((to,i)=>original[i]===to?[]:[{wid:w.id,date:iso(y,m,i+1),from:original[i],to}]);
   const options=S.shifts.map(s=>`<option value="${esc(s.code)}">${esc(s.code)} · ${esc(s.name)} ${s.start?esc(s.start+'–'+s.end):''}</option>`).join('');
-  sheet(`<h2>Editar turnos</h2>
+  sheet(`<h2>Planificación</h2>
     <div class="roster-pick"><button class="btn sec" id="prev-plan" aria-label="Mes anterior">‹</button>
     <b>${MES[m-1]} ${y}</b><button class="btn sec" id="next-plan" aria-label="Mes siguiente">›</button></div>
     <select aria-label="Vigilante" id="plan-vs">${team.map(x=>`<option value="${esc(x.id)}" ${x===w?'selected':''}>${esc(wname(x))}</option>`).join('')}</select>
+    <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
     <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
     <div class="plan-days" id="plan-days"></div>
+    <button class="btn sec sm" id="plan-fill">Marcar huecos como libres</button>
     <div class="row"><strong class="sp" id="plan-total" aria-live="polite"></strong><button class="btn sec sm" id="plan-undo">Deshacer</button></div>
-    <div class="row"><button class="btn sec" id="plan-back">Volver</button><button class="btn sp" id="plan-save">Guardar cambios</button></div>
+    <div class="row"><button class="btn sec" id="plan-back">Más opciones</button><button class="btn sp" id="plan-save">Guardar cambios</button></div>
+    <button class="btn sec sm" id="plan-base">Guardar como original de este VS</button>
     <div id="plan-summary"></div>`);
   const box=$('#sheetbox'),select=$('#plan-code');
   const discard=()=>!changes().length||confirm('¿Descartar los cambios sin guardar?');
@@ -868,6 +875,8 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     $('#plan-total').textContent=total(original)+' → '+total(draft)+' h · '+edits.length+(edits.length===1?' cambio':' cambios');
     $('#plan-undo').disabled=!stack.length;
     $('#plan-save').disabled=!edits.length;
+    $('#plan-fill').disabled=!draft.some(c=>!c)||!shiftBy('L');
+    $('#plan-base').disabled=!draft.some((c,j)=>c!==referenceCode(w,iso(y,m,j+1)))&&!edits.length;
     const collisions=overlaps(edits);
     if(collisions.length)$('#plan-save').disabled=true;
     const issues=planningIssues(w.id,y,m,(yy,mm,id)=>yy===y&&mm===m?draft:cells(yy,mm,id));
@@ -880,18 +889,38 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     if(select.selectedIndex===0){select.focus();select.reportValidity();return;}
     const i=+button.dataset.index,to=select.value||null;
     if(draft[i]===to)return;
-    stack.push([i,draft[i]]);draft[i]=to;draw();
+    stack.push(draft.slice());draft[i]=to;draw();
   };
   select.setCustomValidity('Elige un turno o la opción de borrar.');
-  select.onchange=()=>select.setCustomValidity('');
-  $('#plan-undo').onclick=()=>{const [i,old]=stack.pop();draft[i]=old;draw();};
-  $('#plan-save').onclick=()=>{
+  select.onchange=()=>{
+    select.setCustomValidity('');
+    for(const b of $('#brushes').children)b.setAttribute('aria-pressed',String(b.dataset.brush===select.value));
+  };
+  $('#brushes').onclick=e=>{
+    const b=e.target.closest('[data-brush]');
+    if(!b)return;
+    select.selectedIndex=b.dataset.brush?S.shifts.findIndex(s=>s.code===b.dataset.brush)+1:select.length-1;
+    select.onchange();
+  };
+  $('#plan-fill').onclick=()=>{
+    const count=draft.filter(c=>!c).length;
+    if(!confirm(`¿Marcar como libres los ${count} días sin turno de ${wname(w)} en ${MES[m-1]} ${y}? Comprueba que no falten turnos por cargar.`))return;
+    stack.push(draft.slice());
+    draft.forEach((c,j)=>{if(!c)draft[j]='L';});draw();
+  };
+  $('#plan-undo').onclick=()=>{draft.splice(0,draft.length,...stack.pop());draw();};
+  $('#plan-save').onclick=()=>commit(false);
+  $('#plan-base').onclick=()=>commit(true);
+  function commit(asBase){
     const edits=changes();
-    if(!edits.length||!allowEdits(edits))return;
+    if((!edits.length&&!asBase)||!allowEdits(edits))return;
+    if(asBase&&!confirm(`¿Guardar el calendario de ${wname(w)} de ${MES[m-1]} ${y} como referencia? Se guardarán las ediciones y se quitarán sus marcas de cambio. El PDF se conserva.`))return;
+    if(asBase&&cells(y,m,w.id).some((c,i)=>c!==original[i]))return alert('El mes ha cambiado. Vuelve a abrirlo.');
     if(edits.some(c=>codeOn(w.id,c.date)!==c.from))return alert('El cuadrante ha cambiado. Vuelve a abrir el mes.');
     saveVersion('Antes de editar '+MES[m-1]+' '+y);
     edits.forEach(c=>putCell(c.wid,c.date,c.to));
-    recordEdits(edits);
+    if(edits.length)recordEdits(edits);
+    if(asBase){w.reference??={};w.reference[period]={cells:draft.slice(),imported:false};}
     Object.assign(V,{y,m,mode:'mes',f:'all',pair:false,pick:null,date:iso(y,m,1)});
     box.allowClose=null;save();closeSheet();render();
     $('#content-scroll').scrollTop=0;
@@ -1129,8 +1158,9 @@ function vCuadrante(){
     const orig=referenceCode(w,date),now=codeOn(w.id,date);
     return orig===now?[]:[{w,date,orig,now}];
   }));
-  if(diff.length)h+=`<details class="card changed-list"><summary>● ${diff.length} cambios respecto al original</summary>
-    <small>Se compara con la última importación de cada fila o, si no existe, con la primera versión guardada desde v41.</small>
+  if(diff.length)h+=`<details class="card changed-list"><summary>${diff.length} cambios respecto a la referencia</summary>
+    ${mode==='mes'?'<button class="btn sec sm" id="month-base" data-a="month-base">Guardar como original del mes</button>':''}
+    <small>Se compara con la última referencia guardada o importada de cada vigilante.</small>
     ${diff.map(c=>`<div class="chg">${esc(wname(c.w))} · ${dateShort(c.date)} · ${esc(c.orig||'—')} → ${esc(c.now||'—')}</div>`).join('')}</details>`;
   if(mode==='dia'){
     h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl ${S.me===w.id?'my-row':''} ${V.pick?.id===w.id&&V.pick.date===V.date?'picked':''}" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">Nota · ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
@@ -1431,6 +1461,13 @@ document.addEventListener('click',e=>{
   if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
   if(a==='widget-setup')return widgetSetup();
+  if(a==='month-base'){
+    const key=mkey(V.y,V.m),team=monthTeam(key).filter(w=>V.f==='all'||w.id===V.f);
+    if(!team.length||!confirm(`¿Usar ${MES[V.m-1]} ${V.y} como original para ${team.length} VS? Se quitarán sus marcas de cambio. Se conserva el PDF.`))return;
+    saveVersion('Antes de actualizar la referencia '+key);
+    for(const w of team){w.reference??={};w.reference[key]={cells:cells(V.y,V.m,w.id),imported:false};}
+    save();render();return;
+  }
   if(a==='month-target'){
     const {period,limit}=t.dataset;
     const table=S.config.hoursByMonth??={};
@@ -1485,7 +1522,7 @@ document.addEventListener('click',e=>{
   else if(a==='paymonth'){payPeriod(...t.dataset.date.split('-').map(Number));}
   else if(a==='clearf'){V.f='all';render();}
   else if(a==='substitute')substituteSheet(t.dataset.date,t.dataset.w);
-  else if(a==='planning')planningSheet();
+  else if(a==='planning')openPlanner();
   else if(a==='monthlyEdit')monthlyEditor();
   else if(a==='newVS'){
     [V.y,V.m]=planningMonth().split('-').map(Number);
