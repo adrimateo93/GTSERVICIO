@@ -25,6 +25,7 @@ function prepareState(o){
   }
   o.swaps??=[];o.alarm1??=60;o.alarm2??=0;o.icsTasks??=true;o.zoom??=1;
   fixPay(o);
+  assignLegacyMonths(o);
   o.config.nightStart=o.pay.nightStart='22:00';
   o.config.nightEnd=o.pay.nightEnd='06:00';
   if(!o.config.hol27){
@@ -262,7 +263,7 @@ function personalMonth(wid,now){
   const external=outsideMonth(y,m),valid=external.filter(x=>!x.conflict);
   const outsideDays=new Set(valid.map(x=>x.date));
   const table=cells(y,m,wid),cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
-  const adjustment=+S.payM[period]?.extraH||0;
+  const adjustment=+adjustmentsFor(period,wid).extraH||0;
   const threshold=compFor(y,m)*Math.min(100,Math.max(1,S.pay.jornada||100))/100;
   const sites=new Map();
   for(const x of valid)if(!sites.has(norm(x.name)))sites.set(norm(x.name),x.name);
@@ -1091,9 +1092,29 @@ function outsideMonth(y,m,owner=S.me){
     return {...r,conflict:outsideConflict(r,rows),hours:t.total/60,night:t.night/60,fin:(S.pay.festCrit==='natural'?t.festiveNat:t.festive)/60};
   });
 }
+// Los archivos antiguos solo indicaban el mes. La ficha activa conserva sus ajustes.
+function assignLegacyMonths(state){
+  if(!state.me)return;
+  for(const mm of Object.values(state.payM)){
+    const {matches,adjustments,pFer,pRia,rateFer,rateRia,...legacy}=mm;
+    if(Object.keys(legacy).length){
+      mm.adjustments??={};
+      mm.adjustments[state.me]={...legacy,...adjustments?.[state.me]};
+      for(const field of Object.keys(legacy))delete mm[field];
+    }
+    if(pFer!=null||pRia!=null){
+      mm.matches??={};
+      mm.matches[state.me]??={pFer,pRia,rateFer,rateRia};
+      for(const field of ['pFer','pRia','rateFer','rateRia'])delete mm[field];
+    }
+  }
+}
+function adjustmentsFor(key,owner=S.me){
+  return S.payM[key]?.adjustments?.[owner]||{};
+}
 function football(key){
   const mm=S.payM[key]||{};
-  const data=mm.matches?.[S.me]||mm;
+  const data=mm.matches?.[S.me]||{};
   return {pFer:+data.pFer||0,pRia:+data.pRia||0,rateFer:data.rateFer??70,rateRia:data.rateRia??90};
 }
 function footballEditor(key){
@@ -1139,15 +1160,16 @@ function outsideView(){
   }).join('');
   return head+`<section class="card"><div class="roster-pick"><button class="btn sec" data-a="mm" data-d="-1" aria-label="Mes anterior">‹</button><b>${MES[m-1]} ${y}</b><button class="btn sec" data-a="mm" data-d="1" aria-label="Mes siguiente">›</button></div>
   <p class="muted">${esc(wname(owner))}</p>
-  <h3>Partidos de fútbol</h3>
-  ${count?`<div class="pay-row"><span>Ferrol · ${f.pFer} × ${eur(f.rateFer)}</span><b>${eur(f.pFer*f.rateFer)}</b></div>
-  <div class="pay-row"><span>Riazor · ${f.pRia} × ${eur(f.rateRia)}</span><b>${eur(f.pRia*f.rateRia)}</b></div>`:''}
-  <button class="btn" data-a="games" data-date="${mkey(y,m)}">${count?'Editar partidos · '+eur(f.pFer*f.rateFer+f.pRia*f.rateRia):'Añadir partidos'}</button>
-  <p class="muted">Solo plus económico. No añadas estos partidos al calendario.</p></section>
-  <section class="card"><h3>Turnos por horas</h3><p class="muted">Toca un día para añadir o editar un turno.</p>
+  <h3>Turnos por horas</h3><p class="muted">Toca un día para añadir o editar un turno.</p>
   <div class="plan-days">${[...'LMXJVSD'].map(x=>'<b>'+x+'</b>').join('')}${days}</div>
   <b>${sum('hours')} h extra · ${sum('night')} h nocturnas · ${sum('fin')} h festivas</b>
   <p class="muted">Se pagan como extras desde la primera hora. No repitas estas horas en los ajustes de nómina.</p>
+  </section>
+  <section class="card"><h3>Partidos de fútbol</h3>
+  ${count?`<div class="pay-row"><span>Ferrol · ${f.pFer} × ${eur(f.rateFer)}</span><b>${eur(f.pFer*f.rateFer)}</b></div>
+  <div class="pay-row"><span>Riazor · ${f.pRia} × ${eur(f.rateRia)}</span><b>${eur(f.pRia*f.rateRia)}</b></div>`:''}
+  <button class="btn" data-a="games" data-date="${mkey(y,m)}">${count?'Editar partidos · '+eur(f.pFer*f.rateFer+f.pRia*f.rateRia):'Añadir partidos'}</button>
+  <p class="muted">Solo plus económico. No añadas estos partidos al calendario.</p>
   ${PYEARS.includes(+payDate.slice(0,4))?`<button class="btn sec sm" data-a="outside-pay" data-date="${payDate}">Ver nómina de ${MES[+payDate.slice(5)-1]} ${payDate.slice(0,4)} ›</button>`:'Sin tabla para el mes de cobro.'}</section>
   ${rows.map(r=>`<button class="card job-row" data-a="outside-edit" data-id="${esc(r.id)}"><span class="sp"><b>${+r.date.slice(8)} · ${esc(r.name)}</b><small>${r.start}–${r.end}${r.end<r.start?' (+1 día)':''} · ${r.km} km</small>${r.conflict?`<small class="warn">${r.conflict}. Excluido de nómina.</small>`:''}</span><b>${n1(r.hours)} h ›</b></button>`).join('')||'<p class="muted">Sin turnos externos con horario este mes.</p>'}`;
 }
@@ -1163,7 +1185,7 @@ function outsideEdit(id,date){
     <label>Fecha de inicio<input required type="date" id="job-date" value="${x.date}"></label>
     <label>Horario<select id="job-preset"><option value="">Personalizado</option>${presets.map((s,i)=>`<option value="${i}" ${x.start===s.start&&x.end===s.end?'selected':''}>${esc(s.code)} · ${s.start}–${s.end}</option>`).join('')}</select></label>
     <div class="job-pair"><label>Entrada<input required type="time" id="job-start" value="${x.start}"></label><label>Salida<input required type="time" id="job-end" value="${x.end}"></label></div>
-    <div class="job-pair"><label>Km a abonar<input type="number" step="0.01" min="0" inputmode="decimal" id="job-km" value="${x.km||''}"></label><label>Otro plus sin fútbol (€)<input type="number" step="0.01" min="0" inputmode="decimal" id="job-plus" value="${x.plus||''}"></label></div>
+    <div class="job-pair"><label>Km a abonar<input type="number" step="0.01" min="0" inputmode="decimal" id="job-km" value="${x.km||''}"></label><label>Otro plus más (€)<input type="number" step="0.01" min="0" inputmode="decimal" id="job-plus" value="${x.plus||''}"></label></div>
     <p id="job-info" class="muted"></p><div class="row"><button class="btn sp">Guardar turno</button>${old?'<button type="button" class="btn bad" id="job-delete">Eliminar</button>':''}</div></form>`);
   const field=k=>$('#job-'+k);
   function read(){
@@ -1185,6 +1207,8 @@ function outsideEdit(id,date){
     if(!r.name||r.start===r.end)return alert('Completa el servicio y revisa el horario.');
     const conflict=outsideConflict(r,rows);
     if(conflict)return alert(conflict+'. Revisa la fecha y las horas.');
+    const matches=football(r.date.slice(0,7));
+    if(r.plus>0&&(matches.pFer||matches.pRia)&&(!old||old.plus!==r.plus||old.date!==r.date)&&!confirm('Este mes ya hay partidos de fútbol. ¿Confirmas que este plus es distinto?'))return;
     if(old)Object.assign(old,r);else rows.push({...r,id:uid()});
     [V.y,V.m]=r.date.split('-').map(Number);V.date=r.date;
     save();closeSheet();render();
@@ -1665,8 +1689,10 @@ document.addEventListener('change',e=>{
   if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
   if(a==='ics-external'){S.icsExternal=t.checked;save();return;}
   if(a==='appearance'){S.appearance=t.value;save();render();}
-  else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);S.payM[kk]=Object.assign(S.payM[kk]||{},{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
-  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
+  else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);if(!S.me||!t.validity.valid){t.reportValidity();return;}
+    const mm=S.payM[kk]??={};mm.adjustments??={};
+    mm.adjustments[S.me]=Object.assign(adjustmentsFor(kk),{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
+  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;assignLegacyMonths(S);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();render();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();updateBell();}
@@ -1801,6 +1827,17 @@ function mergedProfiles(keep,duplicate){
   for(const log of [...next.swaps,...(next.edits||[])])for(const c of log.changes)if(c.wid===duplicate)c.wid=keep;
   delete next.lastAction;
   for(const row of next.external||[])if(row.owner===duplicate)row.owner=keep;
+  for(const [key,month] of Object.entries(next.payM)){
+    for(const field of ['matches','adjustments']){
+      const records=month[field],source=records?.[duplicate];
+      if(!source)continue;
+      const dest=records[keep]||{};
+      if(Object.keys(source).some(k=>dest[k]!=null&&source[k]!=null&&dest[k]!==source[k]))
+        throw Error('Hay '+(field==='matches'?'partidos':'ajustes de nómina')+' distintos en '+key+'. Revisa ambas fichas antes de unirlas.');
+      records[keep]={...source,...dest};
+      delete records[duplicate];
+    }
+  }
   if(next.me===duplicate)next.me=keep;
   next.workers=next.workers.filter(w=>w.id!==duplicate);
   return {next,count};
@@ -2310,7 +2347,7 @@ function payInputs(y,m){
     localJobs.push({local:true,name:'Indra',date,start:s.start,end:s.end,hours:h,night:nightPlus(h,b.night/60),fin:(P.festCrit==='natural'?b.festiveNat:b.festive)/60,resp:S.noResp[w.id+'|'+date]?0:h});
     worked++;tot+=h;night+=b.night/60;payableNight+=nightPlus(h,b.night/60);fin+=(P.festCrit==='natural'?b.festiveNat:b.festive)/60;
     if(S.noResp[w.id+'|'+date])nores+=h;else resp+=h;});
-  const mm=S.payM[mkey(y,m)]||{};
+  const mm=adjustmentsFor(mkey(y,m));
   const rows=outsideMonth(y,m),sites=new Map();
   const realNight=rows.reduce((n,x)=>n+(x.conflict?0:x.night),0);
   for(const x of rows){
