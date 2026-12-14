@@ -1,5 +1,5 @@
 import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
-import {widgetSource,drawPreview} from './widget.js?v=51';
+import {widgetSource,drawPreview} from './widget.js?v=52';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=47';
@@ -1296,7 +1296,7 @@ function widgetSetup(){
   const dates=Object.keys(days).sort();
   if(!dates.length)return sheet('<h2>Widget para iPhone</h2><p>No hay turnos registrados para tu perfil. Añádelos en Cuadrante.</p>');
   sheet(`<h2>Widget para iPhone</h2>
-    <div class="job-tabs widget-modes"><button id="week-mode">Semana</button><button id="rolling-mode">7 días</button><button id="month-mode">Mes</button></div>
+    <div class="job-tabs widget-modes"><button id="week-mode">Semanal</button><button id="rolling-mode">7 días</button><button id="month-mode">Mensual</button></div>
     <div id="month-sizes" hidden><div class="job-tabs"><button id="compact-month">Mediano</button><button id="large-month">Grande</button></div></div>
     <canvas id="widget-demo" role="img" aria-label="Vista previa de tus turnos"></canvas>
     <p class="muted" id="widget-caption"></p>
@@ -1309,13 +1309,15 @@ function widgetSetup(){
     <ol class="widget-help"><li>Instala <a href="https://apps.apple.com/es/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>. Copia el código de la vista elegida.</li>
     <li>Abre Scriptable, pulsa +, pega el código y guárdalo como «Turnos Indra». Pulsa ▶ para probarlo.</li>
     <li>Mantén pulsada la pantalla de inicio y añade un widget de Scriptable de tamaño <b id="widget-size"></b>. En Editar widget, selecciona «Turnos Indra».</li>
-    <li>Para ver ambas vistas a la vez, añade dos widgets con el mismo script. En Editar widget → Parámetro escribe <b>7dias</b> en uno y <b>mes</b> en el otro. Si lo dejas vacío se usa la vista elegida aquí.</li></ol>
+    <li>Para ver ambas vistas a la vez, añade dos widgets con el mismo script. En Editar widget → Parámetro escribe <b>semanal</b> en uno y <b>mensual</b> en el otro. Si lo dejas vacío se usa la vista elegida aquí.</li></ol>
     <p class="muted">La fecha avanza sola. Cuando cambies turnos o colores, vuelve a copiar el código y sustituye el anterior en Scriptable. El código contiene tus horarios personales. No lo compartas.</p>
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
   const badges=Object.fromEntries([...new Set(Object.values(days).map(d=>d.c))].map(code=>[code,shiftBadge(code)]));
   const logo=null,png="";
-  let compact=true;
+  let compact=localStorage.getItem('widgetSize')==='medium';
   const select=mode=>{
+    localStorage.setItem('widgetMode',mode);
+    localStorage.setItem('widgetSize',compact?'medium':'large');
     const week=mode!=='mes';
     $('#month-sizes').hidden=week;
     $('#compact-month').setAttribute('aria-pressed',String(compact));
@@ -1341,7 +1343,8 @@ function widgetSetup(){
     catch{source.parentElement.open=true;source.focus();source.select();status.textContent='Selecciona todo el código y toca Copiar.';}
   };
   $('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
-  select('7dias');
+  const saved=localStorage.getItem('widgetMode');
+  select(['mes','7dias','semana'].includes(saved)?saved:'semana');
 }
 function vAjustes(){
   const group=(id,icon,label,detail,content)=>`

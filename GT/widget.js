@@ -35,23 +35,24 @@ function layout(days,now,choice,badges={},compact=false){
   const dy=week?122:Math.floor(322/rows);
   for(let i=0;i<7;i++){
     const index=(at(i).getDay()+6)%7;
-    label(9+i*48,8,44,['L','M','X','J','V','S','D'][index],11,index>4?'#ffbf7e':'#acbdd8');
+    if(!week)label(9+i*48,8,44,['L','M','X','J','V','S','D'][index],11,index>4?'#ffbf7e':'#acbdd8');
   }
   for(let i=0;i<rows*7;i++){
     const d=at(i);
     if(!week&&d.getMonth()!==m)continue;
-    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=26+Math.floor(i/7)*dy;
+    const k=date(d),v=days[k]||{},x=9+(i%7)*48,t=week?23:26+Math.floor(i/7)*dy;
     const active=k===today,code=v.c||'–';
     const radius=week?12:9;
     if(active)box(x,t,44,dy-4,'#8db4ff',radius);
     box(x+1,t+1,42,dy-6,active?'#233961':'#172235',radius-1);
-    label(x,t+(week?20:3),44,d.getDate(),week?16:12,active?'#98bcff':'#edf2fa');
-    const top=t+(week?62:Math.floor(dy/2)-3),height=week?32:17;
+    if(week)label(x,t+10,44,'DLMXJVS'[d.getDay()],12,[0,6].includes(d.getDay())?'#ffbf7e':'#acbdd8');
+    label(x,t+(week?38:3),44,d.getDate(),week?21:14,active?'#98bcff':'#edf2fa');
+    const top=t+(week?78:Math.floor(dy/2)),height=week?28:Math.min(28,Math.floor(dy/2)-9);
     const badge=badges[code]||{};
     cells.push({number:d.getDate(),weekday:['D','L','M','X','J','V','S'][d.getDay()],active,code,
       external:!!v.e,bg:v.c?badge.bg||'#64748b':'#172235',ink:badge.ink||'#ffffff'});
     if(v.c)box(x+4,top,36,height,badge.bg||'#64748b',7);
-    const size=Math.max(7,Math.min(week?13:11,Math.floor(43/code.length)));
+    const size=Math.max(7,Math.min(week?14:13,Math.floor(43/code.length)));
     label(x+4,top+(height-size-4)/2,36,code,size,badge.ink||'#ffffff');
     if(v.e)box(x+34,t+4,6,6,'#56dfbe',3);
   }
@@ -146,28 +147,28 @@ function mediumWidget(widget,frame,png){
     if(i)strip.addSpacer();
     const tile=strip.addStack();
     tile.layoutVertically();
-    tile.size=new Size(35,102);
-    tile.setPadding(10,2,10,2);
+    tile.size=new Size(38,118);
+    tile.setPadding(10,3,10,3);
     tile.cornerRadius=9;
     tile.backgroundColor=color(v.active?'#233961':'#172235');
     if(v.active){tile.borderWidth=1;tile.borderColor=color('#8db4ff');}
-    centered(tile,v.weekday+(v.external?' •':''),10,v.external?'#56dfbe':'#c6d6ee');
+    centered(tile,v.weekday+(v.external?' •':''),12,v.external?'#56dfbe':'SD'.includes(v.weekday)?'#ffbf7e':'#acbdd8');
     tile.addSpacer();
-    centered(tile,v.number,15,v.active?'#98bcff':'#edf2fa');
+    centered(tile,v.number,21,v.active?'#98bcff':'#edf2fa');
     tile.addSpacer();
     const badge=tile.addStack();
-    badge.size=new Size(31,19);
+    badge.size=new Size(32,28);
     badge.centerAlignContent();
     badge.cornerRadius=6;
     badge.backgroundColor=color(v.bg);
-    badge.addSpacer();text(badge,v.code,12,v.ink);badge.addSpacer();
+    badge.addSpacer();text(badge,v.code,v.code.length>2?12:14,v.ink);badge.addSpacer();
   });
   widget.addSpacer();
 }
 function runWidget(days,mode,badges,png,includeWeek,previewMedium){
   const now=new Date();
   const param=String(args.widgetParameter||mode).trim().toLowerCase().replace(/í/g,'i').replace(/ /g,'');
-  const choice=['semana','7dias','mes'].includes(param)?param:mode;
+  const choice=param==='semanal'?'semana':param==='mensual'?'mes':['semana','7dias','mes'].includes(param)?param:mode;
   const week=choice!=='mes';
   const medium=week||(config.runsInWidget?config.widgetFamily==='medium':!!previewMedium);
   const frame=layout(days,now,choice,badges,medium&&!week);
@@ -211,9 +212,10 @@ export function widgetSource(days,mode,badges={},png='',includeWeek=false,previe
 }
 export function drawPreview(canvas,days,mode,badges,logo,compact=false){
   const frame=layout(days,new Date(),mode,badges,compact);
-  canvas.width=700;canvas.height=2*frame.h;
+  const scale=Math.max(2,Math.min(3,window.devicePixelRatio||2));
+  canvas.width=350*scale;canvas.height=scale*frame.h;
   const ctx=canvas.getContext('2d');
-  ctx.scale(2,2);
+  ctx.scale(scale,scale);
   ctx.textAlign='center';ctx.textBaseline='middle';
   for(const op of frame.ops){
     ctx.fillStyle=op.color;

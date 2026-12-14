@@ -31,9 +31,10 @@ for(const mode of ['semana','7dias','mes']){
 }
 
 // El mediano debe funcionar sin rasterizar texto ni usar DrawContext.
+const args={};
 const {runWidget,widgetLink}=Function('config','args','ListWidget','Color','Size','Font','Script',
   source.slice(0,source.indexOf('const result='))+';return {runWidget,widgetLink}')(
-  {runsInWidget:true,widgetFamily:'medium'},{},
+  {runsInWidget:true,widgetFamily:'medium'},args,
   class Stack {
     addStack(){return new Stack()}
     addText(){return {}}
@@ -62,3 +63,7 @@ for(let year=2026;year<=2030;year++){
 assert.equal(layout({},new Date(2026,7,1),'mes',{},true).rows,6);
 assert.ok(runWidget(days,'7dias',palette,'',false).week);
 console.log('60 meses y semana OK');
+args.widgetParameter='mensual';
+assert.equal(runWidget(days,'semana',palette,'',false).week,false);
+args.widgetParameter='semanal';
+assert.equal(runWidget(days,'mes',palette,'',false).week,true);
