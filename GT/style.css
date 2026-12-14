@@ -648,3 +648,18 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 .link-form input[type=checkbox] {vertical-align:middle}
 .link-person select {margin:10px 0 0}
 .count-check {font-size:14px;color:var(--mu);padding-top:16px}
+
+/* Edición mensual por vigilante */
+.roster-pick {display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.roster-pick button {min-width:44px;font-size:20px;padding:7px}
+#plan-vs,#plan-code {display:block;width:100%;margin:0 0 9px;font-size:16px}
+.plan-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;margin:10px 0 14px}
+.plan-days>b {color:var(--mu);font-size:12px}
+.plan-days button {display:grid;gap:3px;padding:4px 2px;background:var(--card);border:1px solid var(--ln);border-radius:10px;color:var(--tx);font:inherit;font-size:13px;min-height:46px;cursor:pointer;touch-action:manipulation}
+.plan-days strong {font-size:12px;line-height:20px;overflow:hidden;text-overflow:ellipsis;border-radius:6px;white-space:nowrap}
+.plan-days button.modified {outline:2px solid var(--ac);outline-offset:-1px;background:color-mix(in srgb,var(--ac) 12%,var(--card))}
+#plan-total {font-size:14px}
+#plan-save:disabled,#plan-undo:disabled {opacity:.5}
+#sheetbox:has(#plan-days) {max-width:560px;max-height:94dvh}
+#sheetbox:has(#plan-days) .row {margin-top:8px}
+.roster-tip {margin:6px 0 10px;font-size:13px}
