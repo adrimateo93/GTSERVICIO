@@ -185,7 +185,7 @@ function render(){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['nomina','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -537,6 +537,7 @@ function payReview(year,month,R){
 
 
 const iconPaths={
+  stats:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
   message:'M4 4h16v13H9l-5 4ZM8 9h8M8 13h5',
   calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
   clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
@@ -574,6 +575,7 @@ function weekPreview(id,from){
 }
 function findActions(){
   const actions=[
+    ['stats','Estadísticas','stats','gráficos equipo personal horas vigilante comparación'],
     ['pay','Mi nómina','gonomina','salario sueldo pluses cobrar horas extras retenciones comparar'],
     ['calendar','Planificar y editar turnos','planning','planificación sustitutos cambios intercambiar cobertura descansos cuadrante'],
     ['folder','Importar o exportar cuadrantes','files','archivos pdf excel cargar subir compartir historial'],
@@ -606,7 +608,8 @@ function jumpTo(key){
     [V.y,V.m]=planningMonth().split('-').map(Number);
     V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
     tab=key==='team'?'personal':'archivos';
-  }else if(key==='records')tab='tareas';
+  }else if(key==='stats')tab='stats';
+  else if(key==='records')tab='tareas';
   else if(['planning','other'].includes(key)){
     [V.y,V.m]=planningMonth().split('-').map(Number);
     Object.assign(V,{mode:'mes',external:key==='other',pair:false,pick:null});
@@ -690,10 +693,13 @@ function vInicio(){
   }
   if(widgetVisit&&!S.workers.length)return h+widgetWelcome()+'</div>';
   if(!S.workers.length){
-    h+=`<div class="card onboarding"><div class="ct">${uiIcon('calendar')}<b>Primeros pasos</b></div>
-      <p>Importa tu cuadrante o crea el equipo a mano. Después podrás elegir tu nombre para ver tus turnos.</p>
-      <button class="btn" data-a="files">Importar cuadrante PDF</button>
-      <button class="btn sec" data-a="team">Crear mi equipo</button></div>`;
+    h+=`<section class="card onboarding welcome">
+      <h2>¿Cómo quieres empezar?</h2>
+      <button class="file-history" data-a="start-pdf">${uiIcon('calendar')}<span>Importar cuadrante<small>Elige un PDF y revisa los turnos antes de aplicarlos.</small></span>›</button>
+      <button class="file-history" data-a="start-backup">${uiIcon('backup')}<span>Restaurar copia de seguridad<small>Recupera tus datos desde un archivo JSON de Gestión Indra.</small></span>›</button>
+      <button class="btn sec" data-a="team">Crear el equipo a mano</button>
+      <div id="impmsg" role="status"></div>
+    </section>`;
   }else if(!m){
     h+='<div class="card onboarding">Elige tu nombre para ver tus turnos y tu resumen mensual.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>';
   }
@@ -1237,7 +1243,7 @@ function statsPage(){
   const person=team.find(w=>w.id===V.sw);
   if(!person)V.sw='';
   const period=m?MES[m-1]+' '+y:'Año '+y;
-  let html=sectionHeader('Estadísticas')+`<section class="card stats-picker">
+  let html=sectionHeader('Estadísticas','<button class="btn sec sm" data-a="pback">‹ Ajustes</button>')+`<section class="card stats-picker">
     <label>Vigilante<select data-a="sw"><option value="">Todo el personal</option>
     ${team.map(w=>`<option value="${esc(w.id)}" ${w===person?'selected':''}>${esc(wname(w))}</option>`).join('')}</select></label>
     <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
@@ -1395,7 +1401,7 @@ function vAjustes(){
     </details>`;
   return sectionHeader('Ajustes')+`
   <button class="card file-history" data-a="files">${uiIcon('folder')}<span>Archivos<small>Importar, exportar y recuperar cuadrantes</small></span>›</button>
-  <button class="card file-history" data-a="gonomina">${uiIcon('pay')}<span>Mi nómina<small>Importes, variables y configuración salarial</small></span>›</button>
+  <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
@@ -1442,8 +1448,9 @@ document.addEventListener('toggle',event=>{
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-t]:not(input),[data-a]');
 
-  if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;render();$('#content-scroll').scrollTo(0,0);return;}
+  if(e.target.closest('#tabs button')){document.activeElement?.blur();tab=e.target.closest('#tabs button').dataset.t;if(tab==='nomina')return currentPay(true);render();$('#content-scroll').scrollTo(0,0);return;}
   if(!t)return;const a=t.dataset.a;
+  if(a==='start-pdf'||a==='start-backup')return $('#'+a).click();
   if(a==='find-action')return findActions();
   if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
@@ -1550,6 +1557,12 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target,a=t.dataset.a;
+  if(t.id==='start-pdf'||t.id==='start-backup'){
+    const file=t.files[0];t.value='';
+    if(!file||tab!=='inicio'||S.workers.length)return;
+    if(t.id==='start-backup')return restoreBackup(file);
+    return importPDF(file);
+  }
   if(a==='restLimit'||a==='minst'){
     if(t.value&&t.checkValidity()){S.config[a==='minst'?'minStaff':'minRest']=Number(t.value);save();updateBell();}
     else t.reportValidity();
@@ -2245,7 +2258,7 @@ function payCalc(y,m,scenario=null){
 const mny=n=>PV.hide?'•••• €':eur(n);
 function vNomina(){
   const {y,m}=PV,P=S.pay;
-  let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="pback">‹ Atrás</button><button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
+  let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
     <section class="card salary-period">
       <div class="salary-pickers">
         <label>Mes de nómina<select data-a="payperiod">${PMES.map((name,i)=>`<option value="${i+1}" ${m===i+1?'selected':''}>${name}</option>`).join('')}</select></label>
@@ -2681,7 +2694,7 @@ setInterval(tick,1000);
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&tab==='inicio'&&$('#sheet').hidden)render();
 });
-setInterval(()=>{checkReminders();if(!document.hidden&&tab!=="inicio")updateBell();if(tab==='inicio'&&$('#sheet').hidden){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
+setInterval(()=>{checkReminders();if(!document.hidden&&tab!=="inicio")updateBell();if(tab==='inicio'&&$('#sheet').hidden&&!$('.welcome')){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 readWidget();
 window.addEventListener('hashchange',()=>{

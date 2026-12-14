@@ -710,7 +710,6 @@ table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px
 .inactive-day {color:var(--mu);background:var(--ln);text-align:center}
 
 /* Estadísticas */
-#tabs > [data-t="stats"] {font-size:clamp(10px,2.7vw,13px)}
 .stats-picker .roster-pick {gap:10px;margin:6px 0 10px}
 .stats-picker select {min-width:0;margin:4px 0;font-size:16px}
 .stats-picker .roster-pick select {text-align:center;flex:1}
@@ -814,7 +813,7 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .file-history svg,#view .settings-group>summary svg,.sv-types button svg,.action-list svg {
   color:var(--tone,var(--focus));background:color-mix(in srgb,currentColor 13%,transparent);width:38px;height:38px;flex:none;padding:8px;border-radius:12px
 }
-#view [data-a="gonomina"],#view [data-group="copias"],.sv-types button:nth-child(1){--tone:light-dark(#087760,#56dfbe)}
+#view [data-key="stats"],#view [data-group="copias"],.sv-types button:nth-child(1){--tone:light-dark(#087760,#56dfbe)}
 #view [data-group="perfil"],.sv-types button:nth-child(4){--tone:light-dark(#7244c5,#c5a6ff)}
 #view [data-group="turnos"],.sv-types button:nth-child(3){--tone:light-dark(#ad5000,#ffc06e)}
 #view .settings-group>summary,.file-history {gap:12px}
@@ -839,3 +838,8 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .month-target small {display:block;color:var(--mu);margin-bottom:9px}
 .month-target button,.widget-modes button {cursor:pointer}
 .pay-target .pay-row {padding:4px 0;font-size:14px}
+.welcome h2 {text-transform:none;color:var(--tx);margin:3px 0 16px;font-size:21px;letter-spacing:-.03em}
+.welcome .file-history {border:1px solid var(--ln);padding:14px 12px;line-height:1.35}
+.welcome [data-a="start-pdf"] {background:var(--accent-soft);border-color:var(--focus)}
+.welcome [data-a="start-backup"] {--tone:light-dark(#087760,#56dfbe)}
+.welcome #impmsg:not(:empty) {margin-top:14px;font-size:14px}
