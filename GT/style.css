@@ -735,3 +735,48 @@ button.service-line {cursor:pointer}
 .widget-help {padding-left:22px;line-height:1.5}
 .widget-help li {margin:10px 0}
 .widget-help a {color:var(--focus)}
+
+/* Controles comunes y revisión de cambios */
+:root {--accent-soft:color-mix(in srgb,var(--ac) 10%,var(--card));--change:light-dark(#a54b00,#ffbd69)}
+body {font-variant-numeric:tabular-nums}
+#view .section-actions,.plan-menu,.roster-tools {gap:8px}
+#view .card:not(.handover,.clock-card,.net-card,.settings-group) {border-radius:16px}
+#view .card summary {cursor:pointer;line-height:1.45}
+#view .card > summary {font-size:15px;font-weight:650}
+#view details.card[open]>summary {padding-bottom:10px;border-bottom:1px solid var(--ln);margin-bottom:8px}
+#view .section-actions .btn,#view .btn.sm {border-radius:11px}
+#view .btn.sm {min-height:38px}
+#view .period-controls .btn {min-height:34px}
+#view .card.net-card {background:linear-gradient(135deg,#15bb951a,transparent 70%),var(--card)}
+#view .card.net-card>div:first-of-type {letter-spacing:-.03em}
+#view .card.net-card .pay-row:last-child {border:none}
+#view .roster-tip {font-size:12px}
+#view .team-card,.plan-menu button {border-radius:15px}
+.plan-menu button {padding:12px}
+.plan-menu .ui-icon {background:var(--accent-soft);padding:7px;width:36px;height:36px;border-radius:11px}
+.plan-menu button span {min-width:0}
+#series-form label,#slip-form label {font-size:14px}
+#series-form .series-check {display:flex;gap:8px;align-items:center;margin:12px 0}
+#series-form input[type=checkbox]{width:20px;height:20px}
+#series-result {margin:12px 0}
+.series-preview {max-height:28dvh;overflow:auto}
+.changed-list summary {color:var(--change)}
+table.q td.c.altered {position:relative;box-shadow:inset 0 -3px var(--change)}
+table.q td.c.altered:after {content:"";position:absolute;top:1px;right:1px;width:6px;height:6px;border-radius:50%;background:var(--change);border:1px solid var(--card);pointer-events:none}
+.slip-row {display:grid;grid-template-columns:1fr minmax(100px,36%);gap:4px 10px;align-items:center;color:var(--tx);border-bottom:1px solid var(--ln);padding:6px 0}
+.slip-row span small {display:block;color:var(--mu);margin-top:4px}
+.slip-row>small {grid-column:1/-1}
+.slip-row input {min-width:0;text-align:right}
+#slip-status {font-size:14px;color:var(--focus)}
+#slip-save {position:sticky;bottom:0;width:100%;margin-top:14px}
+.income-strip {display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:10px;background:transparent;border:0;border-bottom:1px solid var(--ln);color:var(--tx);width:100%;padding:7px 0;text-align:right;cursor:pointer;font:inherit;font-size:13px}
+.income-strip i {display:block;height:7px;border-radius:5px;margin:4px 0;background:#598aff}
+.income-strip i+i {background:#19ba91}
+.site-pay .pay-row {flex-wrap:wrap}
+.site-pay .pay-row b {margin-left:auto}
+@media (prefers-reduced-motion:no-preference){
+ .btn,.plan-menu button,.team-card,.job-row {transition:transform .14s ease,background-color .15s ease}
+ .btn:active,.plan-menu button:active,.team-card:active,.job-row:active {transform:scale(.975)}
+ .service-track i,.income-strip i {transform-origin:left;animation:growbar .32s ease-out}
+ @keyframes growbar {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}

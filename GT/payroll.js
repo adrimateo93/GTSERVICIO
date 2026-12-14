@@ -11,18 +11,16 @@ export const DIETS=[
 export const YEARS=[2026,2027,2028,2029,2030];
 // BOE-A-2026-8569, tablas anuales. El 3 % de 2026 ya está incluido en la primera columna.
 export const INC=Object.freeze({2026:3,2027:3.5,2028:4,2029:4,2030:4.5});
-const FIXED={
-  tcond:{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01]},
-  tran:{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51]},
-  texcond:{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01]},
-  texp:{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51]},
-  expl:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[210.55,217.92,226.64,235.71,246.32],"act":[40.17,41.58,43.24,44.97,47],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.25,116.18,120.82,125.65,131.3]},
-  vig:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[24.08,24.93,25.93,26.97,28.18],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.28,116.21,120.85,125.68,131.34]},
-  guarda:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[201.13,208.17,216.5,225.17,235.31],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[116.19,120.26,125.06,130.06,135.91]},
-  esc:{"base":[1161.28,1201.92,1250,1300,1358.5],"peli":[177.15,183.36,190.69,198.32,207.24],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[115.67,119.72,124.51,129.49,135.32]},
-  oper:{"base":[1139.6,1179.49,1226.67,1275.74,1333.15],"agr":[206.34,213.56,222.1,230.98,241.37]},
-  cont:{"base":[1078.17,1115.91,1160.55,1206.97,1261.28],"agr":[290.98,301.16,313.2,325.73,340.39]},
-};
+const FIXED={"tcond":{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01],"quin":[50.23,51.99,54.07,56.23,58.76],"noct":[1.36,1.41,1.47,1.53,1.6]},
+"tran":{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[179.9,186.2,193.65,201.4,210.46],"act":[210.19,217.55,226.25,235.3,245.89],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51],"quin":[46.59,48.22,50.15,52.16,54.51],"noct":[1.27,1.31,1.36,1.41,1.47]},
+"texcond":{"base":[1285.55,1330.54,1383.76,1439.11,1503.87],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[114.56,118.57,123.31,128.24,134.01],"quin":[50.23,51.74,53.55,55.96,58.76],"noct":[1.36,1.4,1.45,1.52,1.6]},
+"texp":{"base":[1227.74,1270.71,1321.54,1374.4,1436.25],"peli":[191.59,198.3,206.23,214.48,224.13],"act":[152.44,157.78,164.09,170.66,178.34],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[113.27,117.23,121.92,126.8,132.51],"quin":[46.59,47.99,49.67,51.91,54.51],"noct":[1.27,1.31,1.36,1.42,1.49]},
+"expl":{"base":[1161.28,1201.92,1250.0,1300.0,1358.5],"peli":[210.55,217.92,226.64,235.71,246.32],"act":[40.17,41.58,43.24,44.97,47.0],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.25,116.18,120.82,125.65,131.3],"quin":[45.86,47.47,49.37,51.34,53.65],"noct":[1.26,1.3,1.35,1.4,1.46]},
+"vig":{"base":[1161.28,1201.92,1250.0,1300.0,1358.5],"peli":[24.08,24.93,25.93,26.97,28.18],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[112.28,116.21,120.85,125.68,131.34],"quin":[45.86,47.47,49.37,51.34,53.65],"noct":[1.26,1.3,1.35,1.4,1.46]},
+"guarda":{"base":[1161.28,1201.92,1250.0,1300.0,1358.5],"peli":[201.13,208.17,216.5,225.17,235.31],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[116.19,120.26,125.06,130.06,135.91],"quin":[45.86,47.47,49.37,51.34,53.65],"noct":[1.26,1.3,1.35,1.4,1.46]},
+"esc":{"base":[1161.28,1201.92,1250.0,1300.0,1358.5],"peli":[177.15,183.36,190.69,198.32,207.24],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[115.67,119.72,124.51,129.49,135.32],"quin":[45.86,47.47,49.37,51.34,53.65],"noct":[1.26,1.3,1.35,1.4,1.46]},
+"oper":{"base":[1139.6,1179.49,1226.67,1275.74,1333.15],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[68.53,70.93,73.76,76.71,80.16],"quin":[38.74,40.1,41.7,43.37,45.32],"noct":[0.99,1.02,1.06,1.1,1.15]},
+"cont":{"base":[1078.17,1115.91,1160.55,1206.97,1261.28],"act":[80.32,83.13,86.46,89.92,93.97],"trans":[137.81,142.63,148.34,154.27,161.21],"vest":[72.85,75.4,78.4,81.54,85.21],"quin":[38.74,40.1,41.7,43.37,45.32],"noct":[1.06,1.1,1.14,1.19,1.24]}};
 FIXED.vigarma={...FIXED.vig,peli:[179.90,186.20,193.65,201.40,210.46]};
 const fixed=(cat,id,year)=>FIXED[cat]?.[id]?.[year-2026];
 export const MEI={2026:0.15,2027:0.17,2028:0.18,2029:0.20,2030:0.20};
@@ -40,12 +38,12 @@ export const CATS={
   tran:{name:'Transporte de fondos',tri:25.61,quin:46.59,noct:1.27,items:[['base','Salario base',1227.74,'s',1],['peli','Peligrosidad',179.90,'s',1],['act','Plus de actividad',210.19,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',113.27,'x',0]]},
   texcond:{name:'Transporte de explosivos, conductor',tri:27.61,quin:50.23,noct:1.36,items:[['base','Salario base',1285.55,'s',1],['peli','Peligrosidad',191.59,'s',1],['act','Plus de actividad',152.44,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',114.56,'x',0]]},
   texp:{name:'Transporte de explosivos',tri:25.61,quin:46.59,noct:1.27,items:[['base','Salario base',1227.74,'s',1],['peli','Peligrosidad',191.59,'s',1],['act','Plus de actividad',152.44,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',113.27,'x',0]]},
-  oper:{name:'Operador de seguridad',tri:21.28,quin:38.74,noct:0.99,items:[['base','Salario base',1139.60,'s',1],['agr','Transporte y vestuario (agrupados)',206.34,'x',0]]},
-  cont:{name:'Contador-pagador',tri:21.28,quin:38.74,noct:1.06,items:[['base','Salario base',1078.17,'s',1],['agr','Resto de conceptos del anexo (sin desglose)',290.98,'x',0]]}
+  oper:{name:'Operador de seguridad',tri:21.28,quin:38.74,noct:0.99,items:[['base','Salario base',1139.60,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',68.53,'x',0]]},
+  cont:{name:'Contador-pagador',tri:21.28,quin:38.74,noct:1.06,items:[['base','Salario base',1078.17,'s',1],['act','Plus de actividad',80.32,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',72.85,'x',0]]}
 };
 export function fmt(n){return new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' €';}
 export function defaultsS(){return {year:2026,cat:'vig',month:10,contrato:'ind',jornada:100,computo:162,pgAll:'custom',pgMar:'pro',pgJul:'int',pgNav:'int',cap:true,
-  ingreso:'2024-06-01',antigManual:false,quin:0,tri:0,respOn:false,respMode:'hora',respH:0,pFer:0,pRia:0,atep:3.60,
+  ingreso:'',antigManual:false,quin:0,tri:0,respOn:false,respMode:'hora',respH:0,pFer:0,pRia:0,atep:3.60,
   hNoct:0,hFin:0,hArma:0,hRad:0,hAer:0,hRadA:0,hFil:0,hTot:0,hForm:0,otNoct:false,otFin:false,otArma:false,
   d1:0,d2:0,d3:0,d4:0,d5:0,d6:0,dietIrpf:false,
   irpfMode:'fix',irpfFix:15,retExtra:0,sit:'3',desc:0,desc3:0,asc:0,edad:0,disc:0,pensComp:0,movil:false,
@@ -54,7 +52,7 @@ let S=defaultsS(), concepts=[];
 function scaleVal(v,year){let x=v;for(let y=2027;y<=year;y++) x=r2(x*(1+(S.inc[y]||0)/100));if(year>=2027&&S.ipc>0) x=r2(x*(1+S.ipc/100));return x;}
 function buildConcepts(){
   const cat=CATS[S.cat];
-  concepts=cat.items.map(([id,label,def,tipo,inPaga])=>({id,label,def,tipo,inPaga:!!inPaga,on:true,ss:tipo==='s',irpf:true,ov:null}));
+  concepts=cat.items.map(([id,label,def,tipo,inPaga])=>({id,label,def,tipo,inPaga:!!inPaga,on:true,ss:true,irpf:true,ov:null}));
   concepts.push({id:'antig',label:'Antigüedad (quinquenios y trienios)',def:0,tipo:'s',inPaga:true,on:true,ss:true,irpf:true,ov:null});
   if(cat.plusEsc) concepts.push({id:'pesc',label:'Plus funcional de escolta',def:312.99,tipo:'s',inPaga:false,on:true,ss:true,irpf:true,ov:null});
   concepts.push({id:'desc',label:'Ayuda por descendiente o cónyuge con discapacidad',def:150.07,tipo:'x',inPaga:false,on:false,ss:false,irpf:true,ov:null});
@@ -72,7 +70,7 @@ function antigCounts(year){
 }
 function antigDef(year,baseVal){
   const cat=CATS[S.cat], c=antigCounts(year);
-  let a=c.q*scaleVal(cat.quin,year)+c.t*scaleVal(cat.tri,year);
+  let a=c.q*fixed(S.cat,'quin',year)+c.t*scaleVal(cat.tri,year);
   if(S.cap){const yrs=c.yrs;const pct=yrs>=25?.6:yrs>=20?.4:yrs>=15?.25:yrs>=5?.1:0;if(pct>0) a=Math.min(a,pct*baseVal);}
   return r2(a);
 }
@@ -125,7 +123,7 @@ function calc(year,useOv,ord){
   const peli=lines.find(l=>l.id==='peli');
   const otH=r2(Math.max(0,r2((S.hTot||0)-S.computo*f))+(S.simulatedExtra||0));
   const hv=(h,rate,label)=>{ if(h>0) add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true); };
-  hv(S.hNoct,variable(cat.noct),'Nocturnidad');
+  hv(S.hNoct,fixed(S.cat,'noct',workYear),'Nocturnidad');
   if(cat.vig){
     hv(S.hFin,variable(1.02),'Fin de semana y festivo');
     if(S.hArma>0&&!cat.arma){ const t=S.hArma*variable(1.11); const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(variable(1.11))}), diferencia sobre el mínimo`,diff,true,true); }
@@ -136,14 +134,15 @@ function calc(year,useOv,ord){
     if(S.respMode==='pct') add(`Responsable de equipo (10 % del salario base, ${r2(hRes)} h)`,(fixed(S.cat,"base",workYear)||baseFull)*0.10*Math.min(f,hRes/S.computo),true,true);
     else { const rate=[0.72,0.74,0.77,0.80,0.84][workYear-2026]; add(`Responsable de equipo (${r2(hRes)} h × ${fmt(rate)})`,hRes*rate,true,true); }
   }
-  if(S.pFer>0) add(`Plus fútbol Ferrol (${S.pFer} × ${fmt(70)})`,S.pFer*70,true,true);
-  if(S.pRia>0) add(`Plus fútbol Riazor (${S.pRia} × ${fmt(90)})`,S.pRia*90,true,true);
+  if(S.pFer>0) add(`Plus fútbol (${S.pFer} × ${fmt(70)})`,S.pFer*70,true,true);
+  if(S.pRia>0) add(`Plus fútbol (${S.pRia} × ${fmt(90)})`,S.pRia*90,true,true);
   let otRate=hourRate;
-  if(S.otNoct) otRate+=variable(cat.noct);
+  if(S.otNoct) otRate+=fixed(S.cat,'noct',workYear);
   if(cat.vig&&S.otFin) otRate+=variable(1.02);
   if(cat.vig&&(S.otArma||cat.arma)) otRate+=variable(1.11);
   otRate=r2(otRate);
-  if(otH>0) add(`Horas extraordinarias (${otH} h × ${fmt(otRate)})`,otH*otRate,true,true);
+  if(S.special>0)add('Nochebuena / Nochevieja',S.special*[83.48,86.40,89.86,93.45,97.66][workYear-2026],true,true);
+  if(otH>0) add(`Horas extraordinarias (${otH} h × ${fmt(otRate)})`,otH*otRate,true,true,{overtime:true});
   if(S.hForm>0) add(`Formación obligatoria fuera de jornada (${S.hForm} h × ${fmt(hourRate)})`,S.hForm*hourRate,true,true);
   // Los servicios externos ya son horas extra. No entran en el umbral ordinario.
   const mileage=(km,meta={})=>{
@@ -160,9 +159,9 @@ function calc(year,useOv,ord){
   const outside=S.outside||[];
   for(const g of outside){
     const meta={site:g.name};
-    const hourly=(h,rate,label)=>add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true,meta);
+    const hourly=(h,rate,label)=>add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true,{...meta,overtime:label==='Horas extra'});
     hourly(g.hours,otRate,'Horas extra');
-    hourly(g.night,variable(cat.noct),'Nocturnidad');
+    hourly(g.night,fixed(S.cat,'noct',workYear),'Nocturnidad');
     if(cat.vig)hourly(g.fin,variable(1.02),'Fin de semana y festivo');
     add('Plus de servicio',g.plus,true,true,meta);
     mileage(g.km,meta);
@@ -182,22 +181,26 @@ function calc(year,useOv,ord){
   if(nPro>0&&pagaAmt>0) lines.push({label:`Prorrata de pagas extra (${nPro} paga${nPro>1?'s':''} ÷ 12)`,amt:r2(nPro*pagaAmt/12),ssAmt:r2(nPro*pagaSS/12),irpfAmt:r2(nPro*pagaIrpf/12),paga:true});
   if(!ord&&(S.month in PK)&&S[PK[S.month]]==='int'&&pagaAmt>0) lines.push({label:`Paga extra de ${PAGAS[S.month]}`,amt:r2(pagaAmt),ssAmt:0,irpfAmt:r2(pagaIrpf),paga:true});
   const ssBase=lines.reduce((s,l)=>s+l.ssAmt,0)+(3-nPro)*pagaSS/12;
+  const overtime=lines.reduce((n,l)=>n+(l.overtime?l.ssAmt:0),0);
+  const common=Math.min(ssBase-overtime,S.baseMax);
   const ssCap=Math.min(ssBase,S.baseMax);
   const des=S.contrato==='ind'?1.55:1.60, mei=MEI[year];
   const ssLines=[
-    {label:`Contingencias comunes (${S.ssCC.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*S.ssCC/100)},
+    {label:`Contingencias comunes (${S.ssCC.toFixed(2).replace('.',',')} %)`,amt:r2(common*S.ssCC/100)},
     {label:`Desempleo (${des.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*des/100)},
     {label:`Formación profesional (${S.ssFP.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*S.ssFP/100)},
-    {label:`MEI (${mei.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*mei/100)}];
+    {label:`MEI (${mei.toFixed(2).replace('.',',')} %)`,amt:r2(common*mei/100)}];
+  if(overtime)ssLines.push({label:'Cotización adicional por horas extra (4,70 %)',amt:r2(overtime*0.047)});
   const ssTot=ssLines.reduce((s,l)=>s+l.amt,0);
   const meiE={2026:0.75,2027:0.83,2028:0.92,2029:1.00,2030:1.00}[year], desE=S.contrato==='ind'?5.50:6.70;
   const empLines=[
-    {label:'Contingencias comunes (23,60 %)',amt:r2(ssCap*23.60/100)},
+    {label:'Contingencias comunes (23,60 %)',amt:r2(common*23.60/100)},
     {label:`Desempleo (${desE.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*desE/100)},
     {label:'FOGASA (0,20 %)',amt:r2(ssCap*0.20/100)},
     {label:'Formación profesional (0,60 %)',amt:r2(ssCap*0.60/100)},
-    {label:`MEI (${meiE.toFixed(2).replace('.',',')} %)`,amt:r2(ssCap*meiE/100)},
+    {label:`MEI (${meiE.toFixed(2).replace('.',',')} %)`,amt:r2(common*meiE/100)},
     {label:`Accidentes de trabajo y enf. profesional (${String(S.atep.toFixed(2)).replace('.',',')} %)`,amt:r2(ssCap*S.atep/100)}];
+  if(overtime)empLines.push({label:'Cotización adicional por horas extra',amt:r2(overtime*0.236)});
   const empTot=r2(empLines.reduce((s,l)=>s+l.amt,0));
   const irpfMonth=lines.reduce((s,l)=>s+l.irpfAmt,0);
   const annual=12*lines.filter(l=>!l.paga).reduce((s,l)=>s+l.irpfAmt,0)+3*pagaIrpf;
@@ -221,6 +224,7 @@ export function tablaConvenio(catId){
   const c=CATS[catId];
   const rows=c.items.map(([id,label])=>[label,YEARS.map(y=>fixed(catId,id,y))]);
   for(const [label,start] of [['Trienio',c.tri],['Quinquenio',c.quin],['Hora nocturna (plus)',c.noct]]){
+    if(start===c.noct||start===c.quin){rows.push([label,FIXED[catId][start===c.noct?"noct":"quin"]]);continue;}
     let x=start;
     rows.push([label,YEARS.map(y=>y===2026?x:(x=r2(x*(1+INC[y]/100))))]);
   }
