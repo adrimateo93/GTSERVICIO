@@ -462,7 +462,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v71";display:block;text-align:center;
+  content:"Gestión Indra · v72";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -964,3 +964,8 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .planner-actions .btn,.planner-actions #plan-games{flex:1 1 115px;margin:0;min-height:42px}
 #plan-save{margin:10px 0}
 #plan-fill,#plan-base{min-height:42px}
+.order-row{display:grid;grid-template-columns:64px minmax(0,1fr) 44px 44px;gap:6px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
+#team-order .order-row :is(select,button){width:100%;margin:0;min-height:44px;padding:4px}
+#team-order .order-row button{font-size:21px}
+#team-order .order-row button:disabled{opacity:.3}
+.order-row .team-person{font-size:14px}

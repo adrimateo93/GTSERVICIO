@@ -1461,7 +1461,58 @@ function statsPage(){
   }
   return html;
 }
+function orderTeam(){
+  const initial=workers(),draft=initial.slice();
+  const key=mkey(V.y,V.m);
+  sheet(`<h2>Orden del cuadrante</h2>
+    <p class="muted">Elige una posición o usa las flechas. Cada vigilante se mueve con sus turnos en todos los meses en los que participa.</p>
+    <div id="team-order"></div>
+    <p class="muted" id="order-status" role="status"></p>
+    <button class="btn" id="order-save" disabled>Guardar orden</button>`);
+  const list=$('#team-order'),apply=$('#order-save'),box=$('#sheetbox');
+  const changed=()=>draft.some((w,i)=>w!==initial[i]);
+  box.allowClose=()=>!changed()||confirm('¿Descartar el nuevo orden sin guardar?');
+  function draw(){
+    list.innerHTML=draft.map((w,i)=>{
+      const name=esc(wname(w));
+      return `<div class="order-row">
+        <select aria-label="Posición de ${name}" data-position="${i}">${draft.map((_,j)=>`<option value="${j}" ${j===i?'selected':''}>${j+1}º</option>`).join('')}</select>
+        <span class="team-person"><strong>${name}</strong><small>${MES[V.m-1]} · ${included(w,key)?n1(monthHours(cells(V.y,V.m,w.id),V.y,V.m,S.shifts,S.config).total)+' h':'Fuera del cuadrante'}</small></span>
+        ${[-1,1].map(step=>`<button class="btn sec" data-row="${i}" data-step="${step}" aria-label="${step<0?'Subir':'Bajar'} a ${name}" ${draft[i+step]?'':'disabled'}>${step<0?'↑':'↓'}</button>`).join('')}
+      </div>`;
+    }).join('');
+    apply.disabled=!changed();
+  }
+  function move(from,to,step){
+    if(from===to||!draft[from]||!draft[to])return;
+    const [person]=draft.splice(from,1);
+    draft.splice(to,0,person);
+    draw();
+    $('#order-status').textContent=wname(person)+' · Posición '+(to+1)+' de '+draft.length;
+    const target=list.querySelector(`[data-row="${to}"][data-step="${step}"]:enabled`)||list.querySelector(`[data-position="${to}"]`);
+    target.focus({preventScroll:true});
+    target.closest('.order-row').scrollIntoView({block:'nearest'});
+  }
+  list.onchange=e=>move(+e.target.dataset.position,+e.target.value);
+  list.onclick=e=>{
+    const button=e.target.closest('[data-step]');
+    if(button)move(+button.dataset.row,+button.dataset.row + +button.dataset.step,+button.dataset.step);
+  };
+  apply.onclick=()=>{
+    const current=workers();
+    if(current.length!==initial.length||current.some((w,i)=>w!==initial[i]))return alert('El equipo ha cambiado. Vuelve a abrir la lista.');
+    // Mantener los huecos de los archivados y otros servicios. Los turnos siguen ligados al ID.
+    const active=new Set(initial);
+    let next=0;
+    S.workers=S.workers.map(w=>active.has(w)?draft[next++]:w);
+    box.allowClose=null;
+    save();closeSheet();render();
+  };
+  draw();
+}
 function vPersonal(){
+  const active=workers();
+  const order=active.length>1?'<button class="btn sec" data-a="order-team">Ordenar vigilantes</button>':'';
   const ws=workers(true);
   const title=sectionHeader('Equipo','<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button><button class="btn sm" data-a="wedit" data-w="">+ Añadir vigilante</button>');
   const team=ws.map(w=>{
@@ -1473,7 +1524,7 @@ function vPersonal(){
       ${w.responsable?'<span class="tag">Responsable</span>':''}${w.archived?'<span class="tag">Archivado</span>':''}</span>
       <span class="team-arrow" aria-hidden="true">›</span></button>`;
   }).join('');
-  return title+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>${ws.length>1?'<button class="btn sec sm" data-a="mergeProfiles">Unir fichas duplicadas</button>':''}`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
+  return title+order+(team?'<p class="muted">Toca para editar o mantén pulsado para ver acciones rápidas.</p>':'')+(team?`<div class="team-grid">${team}</div>${ws.length>1?'<button class="btn sec sm" data-a="mergeProfiles">Unir fichas duplicadas</button>':''}`:'<div class="card empty-panel">Todavía no hay vigilantes en el equipo.</div>');
 }
 const service=servicePanel({state:()=>S,$,esc,uid,norm,todayStr,save,render,sheet,closeSheet,sectionHeader,uiIcon,shareFile});
 function vTareas(){return service.view();}
@@ -1696,6 +1747,7 @@ document.addEventListener('click',e=>{
   if(a==='undoLast')return undoLatest();
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
+  else if(a==='order-team')orderTeam();
   else if(a==='files'||a==='team')return jumpTo(a);
   else if(a==='backgrid'){navigateTab('cuadrante');}
   else if(a==='snapshots')showSnapshots();
