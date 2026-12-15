@@ -1033,3 +1033,4 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .work-period button{border:0;background:none;color:var(--focus);cursor:pointer;padding:4px 0;font:inherit}
 @media(max-width:370px){#view[data-page=nomina] .pay-switches .salary-source{grid-template-columns:1fr}}
 .category-picker select{width:100%;max-width:100%;min-height:44px;margin-top:6px}
+.backup-state{width:100%;text-align:left;color:inherit}.backup-state[data-due=true]{border-left:4px solid #e89a23}.safe-area .backup-state{margin:0 0 8px}

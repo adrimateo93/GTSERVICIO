@@ -133,7 +133,7 @@ function calc(year,useOv,ord){
   const armedRate=[1.11,1.15,1.20,1.24,1.30][workYear-2026];
   const hourRate=S.workRate||r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
-  const otH=Math.max(0,r2((S.hTot||0)-S.computo*f));
+  const otH=Math.max(0,r2((S.hTot||0)-r2(S.computo*f)));
   const split=S.cat==='vig'&&Array.isArray(S.indraJobs)?splitIndra(S.indraJobs,r2(S.computo*f)):null;
   // Multiplicar en centésimas de hora y céntimos evita perder medio céntimo al redondear.
   const armedAmount=h=>Math.round(Math.round(h*100)*Math.round(armedRate*100)/100)/100;

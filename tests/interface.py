@@ -1,0 +1,98 @@
+"""Pruebas locales. Ejecutar con Python, Playwright y Chromium."""
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright
+import json
+import os
+
+root = Path(__file__).resolve().parents[1] / 'GT'
+server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(root)))
+Thread(target=server.serve_forever, daemon=True).start()
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    p = browser.new_page(viewport=dict(width=393, height=852), timezone_id='Europe/Madrid',
+                         service_workers='block', is_mobile=True, has_touch=True)
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.set_default_timeout(5000)
+    p.clock.set_fixed_time('2026-12-14T09:00:00Z')
+    # Solo se exponen funciones internas en la página aislada de pruebas.
+    p.route('**/app.js*', lambda route: route.fulfill(
+        content_type='text/javascript', body=(root/'app.js').read_text()+
+        '\nwindow.testApp={payCalc,statsRows,overlaps};'))
+    p.goto(f'http://127.0.0.1:{server.server_port}/')
+    p.wait_for_selector('[data-a=start-pdf]')
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      s.workers=['Uno','Dos'].map((name,i)=>({name,id:'w'+i,service:s.service,color:'#4080f0'}));
+      s.me='w0';
+      s.plan['2026-12']={w0:Array(20).fill('M'),w1:Array(20).fill('M')};
+      s.payM['2026-12']={matches:{w0:{pFer:1,pRia:1}}};
+      s.external=['2026-12-01','2026-12-22'].map((date,j)=>({
+        id:'job'+j,owner:'w0',date,start:'09:00',end:'13:00',name:'Otro',kind:'work'}));
+      s.savedAt=Date.now();localStorage.gs_v1=JSON.stringify(s);
+    }""")
+    p.reload()
+    click = p.click
+    click('.backup-state[data-due=true]')
+    with p.expect_download() as downloaded:
+        click('#backup-save')
+    assert json.loads(downloaded.value.path().read_text())['lastBackup']
+    p.wait_for_selector('.backup-state[data-due=false]')
+    p.clock.set_fixed_time('2026-12-21T09:00:00Z')
+    p.reload()
+    p.wait_for_selector('.backup-state[data-due=true]')
+    click('[data-t=nomina]')
+    click('[data-a=pvenc][data-v="0"]')
+    click('[data-a=month-target][data-limit="148.5"]')
+    assert '11,5' in p.inner_text('#extra-detail summary')
+    click('summary:has-text("Convenio y configuración salarial")')
+    cat = '.category-picker select'
+    assert 'con arma' in p.inner_text(cat).lower()
+    p.select_option(cat, 'vigarma')
+    click('[data-a=pvenc][data-v="1"]')
+    assert p.get_attribute(cat,'data-period') == '2026-11'
+    click('[data-a=pvenc][data-v="0"]')
+    assert p.input_value(cat) == 'vigarma'
+    click('[data-a=month-target][data-limit="162"]')
+    assert '0 h' in p.inner_text('#extra-detail summary')
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {payCalc,statsRows,overlaps}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const dec=()=>payCalc(2026,12);
+      let c=dec();
+      check(c.i.conflicts.length===1 && c.i.ext===4 && c.R.otH===4,'Solapamiento externo');
+      check(c.R.lines.filter(l=>l.football).reduce((a,l)=>a+l.amt,0)===160,'Partidos');
+      check(c.R.split.regularArmed===160,'Categoría');
+      s.pay.jornada=50;
+      let rows=statsRows(2026,12,s.workers);
+      check(rows[0].extra===79 && rows[1].extra===0 && dec().base.otH===79,'Jornada parcial');
+      s.plan['2026-12'].w0=['L','L','L','N'];
+      for(const crit of ['natural','inicio']){
+        s.pay.festCrit=crit;
+        check(statsRows(2026,12,s.workers)[0].festive===dec().i.fin,'Festivos');
+      }
+      s.payM['2026-08']={adjustments:{w0:{plus:50}}};
+      check(payCalc(2026,8).hasData,'Plus sin turnos');
+      s.plan['2026-12'].w0=Array(30).fill('L').concat('N20');
+      s.plan['2027-01']={w0:['M']};
+      check(dec().collisions[0]==='2026-12-31','Solapamiento entre meses');
+      s.plan['2027-01'].w0=['D08'];
+      check(dec().R,'Relevo sin solapamiento');
+      s.pay.venc=true;
+      check(payCalc(2027,1).wy===2026 && payCalc(2027,1).wm===12,'Cambio de año');
+    }""")
+    for width in [320,393,1280]:
+        p.set_viewport_size(dict(width=width,height=852))
+        for tab in ['inicio','cuadrante','nomina','tareas','ajustes']:
+            click('[data-t='+tab+']')
+            p.wait_for_timeout(200)
+            assert 'Algo ha fallado' not in p.inner_text('#view')
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && Math.abs(document.querySelector('#tabs').getBoundingClientRect().bottom-innerHeight)<2"), (width,tab)
+    assert not errors, errors
+    browser.close()
+server.shutdown()
+print('Interfaz, copia, cuadrante y nómina OK')
