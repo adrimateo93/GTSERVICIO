@@ -462,7 +462,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v81";display:block;text-align:center;
+  content:"Gestión Indra · v82";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -1018,3 +1018,17 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #net-total{border:0}
 #net-total summary{border:0;padding:12px 0 2px;list-style:none}
 #net-total summary strong{color:light-dark(#087354,#74e2b9)}
+#duty table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:10px 0}
+#duty td,#duty th{padding:9px 2px;text-align:right;border-bottom:1px solid var(--ln)}
+#duty th:first-child{text-align:left}
+#duty tbody tr:last-child{font-weight:750;color:var(--focus)}
+#duty .duty-choice{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;font-size:14px;padding:6px 0;overflow-wrap:anywhere}
+#duty select,#duty input{min-width:0;max-width:100%;width:100%;min-height:44px}
+#duty .duty-choice small{display:block;color:var(--mu)}
+#view .pay-switches{padding:10px 12px}
+#view[data-page=nomina] .pay-switches .salary-source{display:grid;grid-template-columns: minmax(0,1fr) minmax(195px,59%);margin:0 0 7px;color:var(--tx);font-weight:600}
+.pay-switches .seg{display:grid;grid-template-columns:1fr 1.17fr;gap:4px}
+#view .pay-switches .seg button{min-height:40px;padding:6px 3px;font-size:13px;margin:0}
+.work-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px;color:var(--mu);font-size:12px}
+.work-period button{border:0;background:none;color:var(--focus);cursor:pointer;padding:4px 0;font:inherit}
+@media(max-width:370px){#view[data-page=nomina] .pay-switches .salary-source{grid-template-columns:1fr}}

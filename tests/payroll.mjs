@@ -35,3 +35,23 @@ for(const [year,computo] of [[2026,162],[2027,148.5]]){
  assert.equal(run(computo-1).otH,0);
  assert.equal(run(computo+0.25).otH,0.25);
 }
+const servicePay=(indraJobs,armedHours=0,byHour=false)=>payroll({cat:'vig',computo:148.5},2027,2,{
+  hTot:indraJobs.reduce((n,j)=>n+j.hours,0),indraJobs,byHour,
+  outside:[{name:'Evento',hours:6,armedHours,night:0,fin:0,km:0,plus:0}]
+});
+const shift=(hours,armed)=>({hours,armed});
+const full=servicePay([shift(156,true)]);
+assert.equal(full.split.regularArmed,148.5);
+assert.equal(full.split.extraArmed,7.5);
+assert.equal(full.otH,13.5);
+assert.equal(full.lines.find(l=>l.armedExtra).amt,8.63);
+assert.equal(round(full.lines.filter(l=>l.armedOrd||l.id==='peli').reduce((n,l)=>n+l.amt,0)),186.20);
+assert.equal(round(servicePay([shift(156,true)],6).dev-full.dev),6.90);
+const mixed=servicePay([shift(100,false),shift(52,true),shift(4,false)]);
+assert.equal(mixed.split.regularArmed,48.5);
+assert.equal(mixed.split.extraArmed,3.5);
+assert.equal(mixed.lines.find(l=>l.armedExtra).amt,4.03);
+assert.equal(round(mixed.lines.filter(l=>l.armedOrd||l.id==='peli').reduce((n,l)=>n+l.amt,0)),55.78);
+assert.equal(servicePay([shift(8,true)]).lines.some(l=>l.armedOrd),false);
+assert.equal(servicePay([shift(156,true)],0,true).monthly,false);
+console.log('Mixed service OK');

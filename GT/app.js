@@ -3,7 +3,7 @@ import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=69';
+import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=82';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -26,6 +26,13 @@ function prepareState(o){
   o.swaps??=[];o.alarm1??=60;o.alarm2??=0;o.icsTasks??=true;o.zoom??=1;
   fixPay(o);
   assignLegacyMonths(o);
+  if(o.pay.cat==='vigarma'){
+    o.pay.cat='vig';
+    if(o.me){
+      o.pay.duty??={};
+      o.pay.duty[o.me]??={from:'2026-01-01',legacy:true};
+    }
+  }
   o.config.nightStart=o.pay.nightStart='22:00';
   o.config.nightEnd=o.pay.nightEnd='06:00';
   if(!o.config.hol27){
@@ -1351,7 +1358,7 @@ function outsideView(){
   <button class="btn" data-a="games" data-date="${mkey(y,m)}">${count?'Editar partidos · '+eur(f.pFer*f.rateFer+f.pRia*f.rateRia):'Añadir partidos'}</button>
   <p class="muted">Solo plus económico. No añadas estos partidos al calendario.</p>
   ${PYEARS.includes(+payDate.slice(0,4))?`<button class="btn sec sm" data-a="outside-pay" data-date="${payDate}">Ver nómina de ${MES[+payDate.slice(5)-1]} ${payDate.slice(0,4)} ›</button>`:'Sin tabla para el mes de cobro.'}</section>
-  ${rows.map(r=>`<button class="card job-row" data-a="outside-edit" data-id="${esc(r.id)}"><span class="sp"><b>${+r.date.slice(8)} · ${esc(r.name)}</b><small>${r.start}–${r.end}${r.end<r.start?' (+1 día)':''} · ${r.km} km</small>${r.conflict?`<small class="warn">${r.conflict}. Excluido de nómina.</small>`:''}</span><b>${n1(r.hours)} h ›</b></button>`).join('')||'<p class="muted">Sin turnos externos con horario este mes.</p>'}`;
+  ${rows.map(r=>`<button class="card job-row" data-a="outside-edit" data-id="${esc(r.id)}"><span class="sp"><b>${+r.date.slice(8)} · ${esc(r.name)}</b><small>${r.start}–${r.end}${r.end<r.start?' (+1 día)':''} · ${r.km} km · ${r.armed===true?'Con arma':'Sin arma'}</small>${r.conflict?`<small class="warn">${r.conflict}. Excluido de nómina.</small>`:''}</span><b>${n1(r.hours)} h ›</b></button>`).join('')||'<p class="muted">Sin turnos externos con horario este mes.</p>'}`;
 }
 function outsideEdit(id,date){
   const rows=S.external??=[],owner=S.me;
@@ -1366,10 +1373,11 @@ function outsideEdit(id,date){
     <label>Horario<select id="job-preset"><option value="">Personalizado</option>${presets.map((s,i)=>`<option value="${i}" ${x.start===s.start&&x.end===s.end?'selected':''}>${esc(s.code)} · ${s.start}–${s.end}</option>`).join('')}</select></label>
     <div class="job-pair"><label>Entrada<input required type="time" id="job-start" value="${x.start}"></label><label>Salida<input required type="time" id="job-end" value="${x.end}"></label></div>
     <div class="job-pair"><label>Km a abonar<input type="number" step="0.01" min="0" inputmode="decimal" id="job-km" value="${x.km||''}"></label><label>Otro plus más (€)<input type="number" step="0.01" min="0" inputmode="decimal" id="job-plus" value="${x.plus||''}"></label></div>
+    <label>Modalidad del turno<select id="job-armed"><option value="0">Sin arma</option><option value="1" ${x.armed===true?'selected':''}>Con arma</option></select></label>
     <p id="job-info" class="muted"></p><div class="row"><button class="btn sp">Guardar turno</button>${old?'<button type="button" class="btn bad" id="job-delete">Eliminar</button>':''}</div></form>`);
   const field=k=>$('#job-'+k);
   function read(){
-    return {kind:'work',owner,id:old?.id||'',name:field('name').value.trim(),date:field('date').value,start:field('start').value,end:field('end').value,km:+field('km').value,plus:+field('plus').value};
+    return {kind:'work',owner,armed:field('armed').value==='1',id:old?.id||'',name:field('name').value.trim(),date:field('date').value,start:field('start').value,end:field('end').value,km:+field('km').value,plus:+field('plus').value};
   }
   function update(){
     const r=read();
@@ -1919,6 +1927,23 @@ document.addEventListener('change',e=>{
     return;
   }
   if(['pmm','pc'].includes(a)&&!t.reportValidity())return;
+  if(a==='duty'&&me()){
+    if(!t.reportValidity())return;
+    S.pay.duty??={};
+    const d=S.pay.duty[S.me]??={};
+    if(t.id==='duty-from'){d.from=t.value;delete d.legacy;}
+    else if(t.id==='duty-basis')d.byHour=t.value==='hour';
+    else if(t.dataset.job){
+      const job=S.external?.find(x=>x.owner===S.me&&x.id===t.dataset.job);
+      if(!job)return;
+      job.armed=t.value==='1';
+    }else{
+      const k=t.dataset.date,group=k.length===7?'adjust':'days';
+      d[group]??={};
+      if(t.value==='auto')delete d[group][k];else d[group][k]=t.value==='1';
+    }
+    save();render();return;
+  }
   if(a==='payyear')return payPeriod(Number(t.value),PV.m);
   if(a==='payperiod')return payPeriod(PV.y,Number(t.value));
   if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
@@ -2649,11 +2674,12 @@ const r1=n=>Math.round(n*100)/100;
 const defaultHours=y=>y>=2027?148.5:162;
 const compFor=(y,m)=>+(m&&S.config.hoursByMonth?.[mkey(y,m)])||+S.config.hoursByYear?.[y]||defaultHours(y);
 function monthTarget(y,m){
-  const key=mkey(y,m),value=S.config.hoursByMonth?.[key]||0;
-  return `<div class="month-target"><b>Cómputo · ${MES[m-1]} ${y}</b>
-    <div class="job-tabs" role="group" aria-label="Cómputo a jornada completa">
-    ${[0,162,148.5].map(h=>`<button data-a="month-target" data-period="${key}" data-limit="${h}" aria-pressed="${value===h}">${h?n1(h)+' h':'Auto'}</button>`).join('')}</div>
-    <small>Auto usa ${n1(compFor(y))} h. La selección solo afecta a este mes.</small></div>`;
+  const key=mkey(y,m),value=compFor(y,m),manual=!!S.config.hoursByMonth?.[key];
+  return `<div class="salary-source"><span>Tipo de cómputo</span>
+    <div class="seg" role="group" aria-label="Tipo de cómputo">
+    ${[162,148.5].map(h=>`<button class="btn ${value===h?'':'sec'} sm" data-a="month-target" data-period="${key}" data-limit="${h}" aria-pressed="${value===h}">${n1(h)} h</button>`).join('')}</div></div>
+    <div class="work-period"><span>Mes trabajado · ${MES[m-1]} ${y} · ${n1(value)} h</span>
+    ${manual?`<button data-a="month-target" data-period="${key}" data-limit="0">Usar base anual (${n1(compFor(y))} h)</button>`:''}</div>`;
 }
 function hoursSettings(year){
   return `<button class="btn sec sm" data-a="hours-year" data-year="${year}">Base de ${year} · ${n1(compFor(year))} h/mes ›</button>`;
@@ -2684,10 +2710,11 @@ const nightPlus=(h,n)=>n>=4?Math.min(8,h):n;
 function payInputs(y,m){
   const w=me();if(!w)return null;
   const c=cells(y,m,w.id),P=S.pay,ncfg={...S.config,nightStart:P.nightStart,nightEnd:P.nightEnd};
-  const localJobs=[];
+  const localJobs=[],duty=P.duty?.[w.id]||{};
+  const auto=date=>!!duty.from&&date>=duty.from;
   let payableNight=0,tot=0,night=0,fin=0,resp=0,nores=0,worked=0;
   c.forEach((code,i)=>{const s=shiftBy(code);if(!s||s.kind!=='work')return;const date=iso(y,m,i+1),b=breakdown(s,date,ncfg),h=b.total/60;
-    localJobs.push({local:true,name:'Indra',date,start:s.start,end:s.end,hours:h,night:nightPlus(h,b.night/60),fin:(P.festCrit==='natural'?b.festiveNat:b.festive)/60,resp:S.noResp[w.id+'|'+date]?0:h});
+    localJobs.push({local:true,armed:duty.days?.[date]??auto(date),name:'Indra',date,start:s.start,end:s.end,hours:h,night:nightPlus(h,b.night/60),fin:(P.festCrit==='natural'?b.festiveNat:b.festive)/60,resp:S.noResp[w.id+'|'+date]?0:h});
     worked++;tot+=h;night+=b.night/60;payableNight+=nightPlus(h,b.night/60);fin+=(P.festCrit==='natural'?b.festiveNat:b.festive)/60;
     if(S.noResp[w.id+'|'+date])nores+=h;else resp+=h;});
   const mm=adjustmentsFor(mkey(y,m));
@@ -2696,12 +2723,14 @@ function payInputs(y,m){
   for(const x of rows){
     if(x.conflict)continue;
     const key=norm(x.name);
-    if(!sites.has(key))sites.set(key,{name:x.name,hours:0,night:0,fin:0,km:0,plus:0});
-    const g=sites.get(key);
+    if(!sites.has(key))sites.set(key,{name:x.name,armedHours:0,hours:0,night:0,fin:0,km:0,plus:0});
+    const g=sites.get(key);if(x.armed===true)g.armedHours+=x.hours;
     for(const k of ['hours','night','fin','km','plus'])g[k]+=k==='night'?nightPlus(x.hours,x.night):x[k];
   }
   const outside=[...sites.values()],sum=k=>outside.reduce((n,x)=>n+x[k],0);
-  return {w,tot,night,payableNight,localJobs,jobs:rows.filter(x=>!x.conflict),fin,resp,nores,worked,extra:+mm.extraH||0,mm,outside,conflicts:rows.filter(x=>x.conflict),ext:sum('hours'),extNight:realNight,extPaidNight:sum('night'),extFin:sum('fin')};
+  const indraJobs=localJobs.slice();
+  if(+mm.extraH>0)indraJobs.push({hours:+mm.extraH,armed:duty.adjust?.[mkey(y,m)]??auto(iso(y,m,daysInMonth(y,m)))});
+  return {w,duty,indraJobs,tot,night,payableNight,localJobs,jobs:rows.filter(x=>!x.conflict),fin,resp,nores,worked,extra:+mm.extraH||0,mm,outside,conflicts:rows.filter(x=>x.conflict),ext:sum('hours'),extNight:realNight,extPaidNight:sum('night'),extFin:sum('fin')};
 }
 const prevYM=(y,m)=>m===1?[y-1,12]:[y,m-1];
 const wkey=(y,m,k)=>{const P=S.pay;if(P.venc&&['extraH','special','pFer','pRia','locomotion','km','d1','d2','d3','d4','d5','hForm','hRad','hAer','hFil','hRadA'].includes(k)){const [wy,wm]=prevYM(y,m);return mkey(wy,wm);}return mkey(y,m);};
@@ -2710,7 +2739,7 @@ function payCalc(y,m){
   if(y<2026||y>2030)return {range:true,i:i0};
   const P=S.pay,[wy,wm]=P.venc?prevYM(y,m):[y,m],i=P.venc?payInputs(wy,wm):i0,mm=i.mm,mc=i0.mm,hTot=r1(i.tot+i.extra),respOn=!!P.resp&&i.resp>0;
   const otros=[];if(+mc.plus>0)otros.push({name:mc.plusName||'Otro plus',type:'dev',mode:'fijo',amt:+mc.plus,ss:true,irpf:true});if(+mc.ded>0)otros.push({name:'Otro descuento',type:'ded',amt:+mc.ded});
-  const inp={hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,...football(mkey(wy,wm)),otros};
+  const inp={indraJobs:i.indraJobs,byHour:!!i.duty.byHour,hTot,hNoct:r1(i.payableNight),hFin:Math.min(r1(i.fin),hTot),respOn,respH:respOn?r1(i.resp):0,...football(mkey(wy,wm)),otros};
   const comp=compFor(wy,wm);
   const params={...P,computo:comp,otros:[]};
   inp.kmRate=+P.kmRate||KM[wy-2026]||KM[y-2026];
@@ -2726,19 +2755,18 @@ function payCalc(y,m){
     const round=n=>Math.round(n*100)/100;
     const items=[];
     let left=base.otH;
-    // Los ajustes sin fecha se aplican al cierre del mes.
-    const jobs=i.extra>0?[...i.localJobs,{hours:i.extra}]:i.localJobs;
-    for(const job of jobs.slice().reverse()){
+    for(const job of i.indraJobs.slice().reverse()){
       if(left<=0)break;
       const hours=Math.min(left,job.hours);
       if(hours>0)items.unshift({job,hours});
       left=round(left-hours);
     }
-    const estimate=h=>payroll(params,y,m-1,{...inp,outside:i.outside,hTot:h});
-    let previous=estimate(0),running=0;
+    const estimate=(h,extraArmed)=>payroll(params,y,m-1,{...inp,outside:i.outside,hTot:h,extraArmed});
+    let previous=estimate(0,0),running=0,armed=0;
     for(const [index,item] of items.entries()){
       running=round(running+item.hours);
-      const current=index===items.length-1?R:estimate(R.ordH+running);
+      if(item.job.armed)armed=round(armed+item.hours);
+      const current=index===items.length-1?R:estimate(R.ordH+running,armed);
       item.gross=round(current.dev-previous.dev);
       item.net=round(current.liq-previous.liq);
       previous=current;
@@ -2760,6 +2788,51 @@ document.addEventListener('toggle',e=>{
   const d=e.target;
   if(d.id==='pay-annual'&&d.open&&d.isConnected&&!d.lastElementChild.childElementCount)d.lastElementChild.innerHTML=annualView();
 },true);
+function dutyPanel(i,R,y,m){
+  const d=i.duty,s=R.split,key=mkey(y,m);
+  const external=i.outside.reduce((n,g)=>n+g.armedHours,0);
+  const line=(name,total,armed)=>`<tr><th>${name}</th><td>${n1(armed)} h</td><td>${n1(total-armed)} h</td></tr>`;
+  function picker(job){
+    const outside=!!job.id,day=job.date||key;
+    const label=job.date?dateShort(day)+' · '+job.start+'–'+job.end:'Ajuste de horas';
+    const value=outside?job.armed===true:(job.date?d.days?.[day]:d.adjust?.[key]);
+    const auto=!!d.from&&(job.date||iso(y,m,daysInMonth(y,m)))>=d.from;
+    return `<label class="duty-choice"><span>${outside?esc(job.name)+' · ':''}${label}<small>${n1(job.hours)} h</small></span>
+      <select data-a="duty" ${outside?'data-job="'+esc(job.id)+'"':'data-date="'+day+'"'}>
+      ${outside?'':'<option value="auto">Auto · '+(auto?'Con':'Sin')+'</option>'}
+      <option value="0" ${value===false?'selected':''}>Sin arma</option><option value="1" ${value===true?'selected':''}>Con arma</option>
+      </select></label>`;
+  }
+  const ordinary=R.lines.filter(l=>l.id==='peli'||l.armedOrd).reduce((n,l)=>n+l.amt,0);
+  const additional=R.lines.filter(l=>l.armedExtra).reduce((n,l)=>n+l.amt,0);
+  return `<details id="duty" class="card pay-group">
+    <summary>Servicios con y sin arma</summary>
+    <p class="muted">Horas de ${MES[m-1]} ${y} · ${esc(wname(i.w))}</p>
+    ${d.legacy?'<p class="warn">Tu categoría anterior era con arma. Revisa la fecha de inicio de Indra. Los turnos externos se consideran sin arma salvo que los marques.</p>':''}
+    <label>Indra con arma desde<input id="duty-from" data-a="duty" type="date" value="${esc(d.from||'')}"></label>
+    <p class="muted">Se aplica desde el inicio de cada turno, incluidas las extras. Deja la fecha vacía para usar «Sin arma». Las excepciones manuales tienen prioridad.</p>
+    <table><thead><tr><th>Servicio</th><th>Con arma</th><th>Sin arma</th></tr></thead><tbody>
+    ${line('Indra · cómputo',s.regular,s.regularArmed)}
+    ${line('Indra · extras',s.extra,s.extraArmed)}
+    ${line('Otros servicios',i.ext,external)}
+    ${line('Total',s.regular+s.extra+i.ext,s.regularArmed+s.extraArmed+external)}
+    </tbody></table>
+    <details class="card" id="duty-local"><summary>Revisar turnos de Indra</summary>
+    ${i.indraJobs.map(picker).join('')||'<p>Sin turnos este mes.</p>'}
+    ${i.extra?'<small>El ajuste manual se aplica al cierre del mes.</small>':''}</details>
+    <details class="card" id="duty-other"><summary>Otros servicios · ${i.jobs.length} turnos</summary>
+    <p class="muted">Sin arma por defecto. Los partidos con plus fijo no suman horas.</p>
+    ${i.jobs.map(picker).join('')}</details>
+    <details class="card" id="duty-pay"><summary>Peligrosidad · ${mny(ordinary+additional)}</summary>
+    <label>Si todo el cómputo se cubre con arma<select id="duty-basis" data-a="duty">
+      <option value="month">Cuantía mensual</option><option value="hour" ${d.byHour?'selected':''}>Por horas realizadas</option>
+    </select></label>
+    <p class="muted">Estimación según el art. 43 y el anexo 2. En meses mixtos se aplica el mayor entre el mínimo y las horas ordinarias con arma. Las extras con arma llevan el complemento una sola vez.</p>
+    <div class="pay-row"><span>Tarifa por hora</span><b>${mny(R.armedRate)}</b></div>
+    <div class="pay-row"><span>Ordinarias · ${R.monthly?'mensual':'mínimo o importe por horas'}</span><b>${mny(ordinary)}</b></div>
+    <div class="pay-row"><span>Extras de Indra y externas</span><b>${mny(additional)}</b></div>
+    </details></details>`;
+}
 function vNomina(){
   const {y,m}=PV,P=S.pay;
   let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
@@ -2778,7 +2851,8 @@ function vNomina(){
       </div>
 
     </section>`;
-  h+=`<div class="salary-source"><span>Tipo de cobro</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0" aria-pressed="${!P.venc}">Mensual</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1" aria-pressed="${!!P.venc}">Mes vencido</button></div></div>`;
+  const workPeriod=P.venc?prevYM(y,m):[y,m];
+  h+=`<section class="card pay-switches"><div class="salary-source"><span>Tipo de cobro</span><div class="seg" role="group" aria-label="Tipo de cobro"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0" aria-pressed="${!P.venc}">Mensual</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1" aria-pressed="${!!P.venc}">Mes vencido</button></div></div>${monthTarget(...workPeriod)}</section>`;
   const C=payCalc(y,m);
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
@@ -2808,7 +2882,7 @@ function vNomina(){
       </details>
       <details id="extra-detail"><summary><span>Extras de Indra · ${n1(base.otH)} h</span><b class="ot-net">${mny(adicional)}</b></summary>
         ${items.length?`<p class="muted">Importes por turno · Bruto / Neto estimado</p>
-        ${items.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+n1(hours)+' h',mny(gross)+' / '+mny(net),'ot-net')).join('')}
+        ${items.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+n1(hours)+' h'+(R.split?(job.armed?' · Con arma':' · Sin arma'):''),mny(gross)+' / '+mny(net),'ot-net')).join('')}
         ${row('Bruto de horas extra',mny(extraGross),'ot-net')}
         ${row('Descuentos e IRPF aplicados','−'+mny(cents(extraGross-adicional)),'withheld')}`:'<p class="muted">Sin horas por encima del cómputo.</p>'}
       </details>
@@ -2835,8 +2909,9 @@ function vNomina(){
     </section>
     ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
     ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
+    ${R.split?dutyPanel(i,R,wy,wm):''}
     <details class="card pay-group"><summary>Horas y complementos</summary>
-    <section class="pay-target">${monthTarget(wy,wm)}
+    <section class="pay-target">
     ${row('Indra',n1(i.tot)+' h')}
     ${i.extra?row('Ajuste de horas',n1(i.extra)+' h'):''}
     ${row('Cómputo aplicado · '+P.jornada+' %',n1(R.ordH)+' h')}
@@ -2872,7 +2947,7 @@ function vNomina(){
   return `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Suma los meses con turnos o partidos (${n} de 12).</p>`;
   };
   const payTable=tablaConvenio(P.cat);
-  const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
+  const cats=Object.entries(PCATS).filter(([k])=>k!=='vigarma').map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
   h+=`<details class="card salary-table"><summary>Convenio · 2026–2030</summary>
   <label>Categoría profesional<select data-a="pc" data-k="cat">${cats}</select></label>
   <p class="muted">Estimación mensual de ${PMES[m-1].toLowerCase()} con las mismas ${n1(hTot)} h de ${MES[wm-1].toLowerCase()}, pluses y ajustes. El cómputo y la antigüedad se calculan para cada año. La categoría se aplica a toda la nómina.</p>

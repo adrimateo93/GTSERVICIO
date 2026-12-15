@@ -29,7 +29,7 @@ const PAGAS={2:'marzo',6:'julio',11:'Navidad'};
 const PK={2:'pgMar',6:'pgJul',11:'pgNav'};
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 export const CATS={
-  vig:{name:'Vigilante de seguridad (sin arma)',tri:25.51,quin:45.86,noct:1.26,vig:true,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad mínima',24.08,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
+  vig:{name:'Vigilante de seguridad',tri:25.51,quin:45.86,noct:1.26,vig:true,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad mínima',24.08,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
   vigarma:{name:'Vigilante de seguridad con arma',tri:25.51,quin:45.86,noct:1.26,vig:true,arma:true,hourPeli:24.08,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad por servicio armado',179.90,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
   expl:{name:'Vigilante de explosivos',tri:25.51,quin:45.86,noct:1.26,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad',210.55,'s',1],['act','Plus de actividad',40.17,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.25,'x',0]]},
   guarda:{name:'Guarda rural',tri:25.51,quin:45.86,noct:1.26,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad',201.13,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',116.19,'x',0]]},
@@ -103,6 +103,17 @@ function irpfRate(annual,ssAnnual){
   const cuota=Math.max(0,escala(base)-escala(min));
   return Math.round(cuota/annual*10000)/100;
 }
+export function splitIndra(jobs,limit){
+  let remaining=Math.round(limit*60),ordinary=0,extra=0,regularArmed=0,extraArmed=0;
+  const parts=jobs.map(job=>{
+    const minutes=Math.round(job.hours*60),normal=Math.min(remaining,minutes),over=minutes-normal;
+    remaining-=normal;
+    ordinary+=normal;extra+=over;
+    if(job.armed){regularArmed+=normal;extraArmed+=over;}
+    return {job,hours:over/60};
+  });
+  return {regular:r2(ordinary/60),extra:r2(extra/60),regularArmed:r2(regularArmed/60),extraArmed:r2(extraArmed/60),parts};
+}
 function calc(year,useOv,ord){
   const cat=CATS[S.cat], f=Math.min(100,Math.max(1,S.jornada||100))/100, sc=v=>scaleVal(v,year);
   const lines=[]; let pagaAmt=0,pagaSS=0,pagaIrpf=0,hourBase=0,anexo=0;
@@ -123,11 +134,22 @@ function calc(year,useOv,ord){
   const hourRate=S.workRate||r2(hourBase*15/1782);
   const peli=lines.find(l=>l.id==='peli');
   const otH=Math.max(0,r2((S.hTot||0)-S.computo*f));
+  const split=S.cat==='vig'&&Array.isArray(S.indraJobs)?splitIndra(S.indraJobs,r2(S.computo*f)):null;
+  // Multiplicar en centésimas de hora y céntimos evita perder medio céntimo al redondear.
+  const armedAmount=h=>Math.round(Math.round(h*100)*Math.round(armedRate*100)/100)/100;
+  const rateMonthly=fixed('vigarma','peli',workYear);
+  const monthly=split&&split.regularArmed>=r2(S.computo*f)&&!S.byHour;
+  const armedOrd=split?split.regularArmed:S.hArma;
+  const armedExtra=split?Math.min(otH,S.extraArmed??split.extraArmed):0;
   const hv=(h,rate,label)=>{ if(h>0) add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true); };
   hv(S.hNoct,fixed(S.cat,'noct',workYear),'Nocturnidad');
   if(cat.vig){
     hv(S.hFin,variable(1.02),'Fin de semana y festivo');
-    if(S.hArma>0&&!cat.arma){ const t=S.hArma*armedRate; const diff=Math.max(0,t-(peli?peli.amt:0)); if(diff>0) add(`Peligrosidad por servicio armado (${S.hArma} h × ${fmt(armedRate)}), diferencia sobre el mínimo`,diff,true,true); }
+    if(armedOrd>0&&!cat.arma){
+      const amount=monthly?r2(rateMonthly*f):armedAmount(armedOrd);
+      const diff=r2(amount-(peli?.amt||0));
+      if(diff>0)add(`Peligrosidad · diferencia sobre el mínimo (${monthly?'mes completo':armedOrd+' h × '+fmt(armedRate)})`,diff,true,true,{armedOrd:true});
+    }
   }
   hv(S.hRad,variable(0.21),'Radioscopia básica'); hv(S.hAer,variable(0.82),'Plus aeropuerto'); hv(S.hRadA,variable(1.46),'Radioscopia aeroportuaria'); hv(S.hFil,variable(0.74),'Filtro de rotación');
   if(S.respOn){
@@ -141,10 +163,11 @@ function calc(year,useOv,ord){
   let otRate=hourRate;
   if(S.otNoct) otRate+=fixed(S.cat,'noct',workYear);
   if(cat.vig&&S.otFin) otRate+=variable(1.02);
-  if(cat.vig&&(S.otArma||cat.arma)) otRate+=armedRate;
+  if(!split&&cat.vig&&(S.otArma||cat.arma)) otRate+=armedRate;
   otRate=r2(otRate);
   if(S.special>0)add('Nochebuena / Nochevieja',S.special*[83.48,86.40,89.86,93.45,97.66][workYear-2026],true,true);
   if(otH>0) add(`Horas extraordinarias (${otH} h × ${fmt(otRate)})`,otH*otRate,true,true,{overtime:true});
+  if(armedExtra>0)add(`Peligrosidad · extras Indra (${armedExtra} h × ${fmt(armedRate)})`,armedAmount(armedExtra),true,true,{overtime:true,armedExtra:true});
   if(S.hForm>0) add(`Formación obligatoria fuera de jornada (${S.hForm} h × ${fmt(hourRate)})`,S.hForm*hourRate,true,true);
   // Los servicios externos ya son horas extra. No entran en el umbral ordinario.
   const mileage=(km,meta={})=>{
@@ -163,6 +186,10 @@ function calc(year,useOv,ord){
     const meta={site:g.name};
     const hourly=(h,rate,label)=>add(`${label} (${r2(h)} h × ${fmt(rate)})`,h*rate,true,true,{...meta,overtime:label==='Horas extra'});
     hourly(g.hours,otRate,'Horas extra');
+    if(split&&g.armedHours>0){
+      const hours=r2(Math.min(g.hours,g.armedHours));
+      add(`Peligrosidad · extras externas (${hours} h × ${fmt(armedRate)})`,armedAmount(hours),true,true,{...meta,overtime:true,armedExtra:true});
+    }
     hourly(g.night,fixed(S.cat,'noct',workYear),'Nocturnidad');
     if(cat.vig)hourly(g.fin,variable(1.02),'Fin de semana y festivo');
     add('Plus de servicio',g.plus,true,true,meta);
@@ -211,7 +238,7 @@ function calc(year,useOv,ord){
   const dev=lines.reduce((s,l)=>s+l.amt,0);
   const dedOther=deds.reduce((s,l)=>s+l.amt,0);
   const ded=ssTot+irpf+dedOther;
-  return {empLines,empTot,cost:r2(lines.reduce((s,l)=>s+l.amt,0)+empTot),lines,ssLines,ssTot:r2(ssTot),irpf,tipo,deds,dev:r2(dev),ded:r2(ded),liq:r2(dev-ded),ssBase:r2(ssCap),irpfMonth:r2(irpfMonth),annual:r2(annual),hourRate,otRate,pagaAmt:r2(pagaAmt),anexo:r2(anexo),base:sc(CATS[S.cat].items[0][2]),otH:r2(otH+outsideHours)};
+  return {split,armedRate,rateMonthly,monthly,empLines,empTot,cost:r2(lines.reduce((s,l)=>s+l.amt,0)+empTot),lines,ssLines,ssTot:r2(ssTot),irpf,tipo,deds,dev:r2(dev),ded:r2(ded),liq:r2(dev-ded),ssBase:r2(ssCap),irpfMonth:r2(irpfMonth),annual:r2(annual),hourRate,otRate,pagaAmt:r2(pagaAmt),anexo:r2(anexo),base:sc(CATS[S.cat].items[0][2]),otH:r2(otH+outsideHours)};
 }
 // API: P = configuración fija, inp = datos del mes (horas…). month: 0..11
 export function payroll(P,year,month,inp){
