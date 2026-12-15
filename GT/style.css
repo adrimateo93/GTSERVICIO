@@ -467,7 +467,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v66";display:block;text-align:center;
+  content:"Gestión Indra · v67";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -961,3 +961,12 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #sheetbox,#sheetbox:has(#plan-days){max-height:100%;overscroll-behavior:contain;padding-bottom:18px}
 #lock{padding-bottom:var(--keyboard,0px)}
 @media (pointer:coarse){body :is(input,textarea,select):not([type=checkbox],[type=radio]){font-size:16px}}
+#sheet{padding-top:max(8px,env(safe-area-inset-top,0px))}
+#sheetbox.planner-panel{padding-top:0;scroll-padding-top:62px;max-width:620px}
+.planner-head{position:sticky;top:0;z-index:12;display:grid;grid-template-columns:74px minmax(0,1fr) 74px;align-items:center;margin:0 -18px 12px;padding:4px 6px;background:var(--card);border-bottom:1px solid var(--ln);text-align:center}
+.planner-head strong{font-size:clamp(14px,4vw,18px);line-height:1.2;overflow-wrap:anywhere}
+#sheetbox .planner-head button{position:static;width:auto;height:44px;background:transparent;color:var(--focus);border:0;font:inherit;font-weight:650;font-size:14px;padding:0}
+.planner-actions{display:flex;gap:8px;flex-wrap:wrap}
+.planner-actions .btn,.planner-actions #plan-games{flex:1 1 115px;margin:0;min-height:42px}
+#plan-save{margin:10px 0}
+#plan-fill,#plan-base{min-height:42px}
