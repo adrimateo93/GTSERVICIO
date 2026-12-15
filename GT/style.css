@@ -467,7 +467,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v67";display:block;text-align:center;
+  content:"Gestión Indra · v68";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
