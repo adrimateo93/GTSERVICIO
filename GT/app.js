@@ -139,7 +139,7 @@ function setCell(y,m,wid,d,code){
     w.reference[k]??={cells:storedCells(y,m,wid),imported:false};
   }
   S.plan[k]??={};S.plan[k][wid]=storedCells(y,m,wid);S.plan[k][wid][d-1]=code||null;}
-const codeOn=(wid,date)=>{const [y,m,d]=date.split('-').map(Number);return cells(y,m,wid)[d-1];};
+const codeOn=(wid,date)=>enrolled(wid,date)?S.plan[date.slice(0,7)]?.[wid]?.[Number(date.slice(8,10))-1]??null:null;
 const addDays=(date,n)=>{const [y,m,d]=date.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d+n));return iso(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate());};
 const todayStr=(dt=new Date())=>iso(dt.getFullYear(),dt.getMonth()+1,dt.getDate());
 const hm=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;};
@@ -654,6 +654,7 @@ function widgetWelcome(){
 }
 function vInicio(){
   const dt=new Date(),w=working(dt),nr=nextRelevo(dt),m=me(),td=todayStr(dt);
+  const nextShifts=m?upcoming(m.id,dt,4,366):[];
   const mc=m?codeOn(m.id,td):null,ms=mc?shiftBy(mc):null;
   const day=dt.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
   let h=`<div class="home-layout"><header class="today-strip">
@@ -687,10 +688,10 @@ function vInicio(){
         </div>
       </div>
     </section>`;
-    if(m)h+=clockCard('Mi próxima entrada',upcoming(m.id,dt,1,366)[0],m.id);
+    if(m)h+=clockCard('Mi próxima entrada',nextShifts[0],m.id);
   }
   if(m){
-    const later=upcoming(m.id,dt,4,366).slice(1);
+    const later=nextShifts.slice(1);
     if(later.length)h+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     h+=personalMonth(m.id,dt);
@@ -715,26 +716,86 @@ const mondayOf=d=>{const [y,m,dd]=d.split('-').map(Number);return addDays(d,-((d
 function hoursFor(wid,dates){let t=0,n=0,f=0;for(const d of dates){const r=breakdown(shiftBy(codeOn(wid,d)),d,S.config);t+=r.total;n+=r.night;f+=r.festive;}return {total:t/60,night:n/60,festive:f/60};}
 
 const snapshotKey='daily-snapshots';
-async function storeSnapshot(){
-  if(!S.workers.length&&!S.tasks.length&&!Object.keys(S.plan).length)return;
+let snapshotDay='';
+async function storeSnapshot(reason=''){
+  const today=todayStr();
+  if(!reason&&(snapshotDay===today||(!S.workers.length&&!S.tasks.length&&!Object.keys(S.plan).length)))return true;
   const db=await dbp();
-  if(!db)return;
-  const transaction=db.transaction('kv','readwrite');
-  const kv=transaction.objectStore('kv');
-  const request=kv.get(snapshotKey);
-  request.onsuccess=()=>{
-    const today=todayStr();
-    const snapshots=request.result||[];
-    if(snapshots.some(copy=>copy.day===today))return;
-    const {history,...data}=S;
-    snapshots.unshift({day:today,data});
-    kv.put(snapshots.slice(0,30),snapshotKey);
-  };
+  if(!db)return false;
+  return new Promise(resolve=>{
+    try{
+      const t=db.transaction('kv','readwrite'),kv=t.objectStore('kv');
+      t.oncomplete=()=>{if(!reason)snapshotDay=today;resolve(true);};
+      t.onabort=()=>resolve(false);
+      const request=kv.get(snapshotKey);
+      request.onsuccess=()=>{
+        const snapshots=request.result||[];
+        if(!reason&&snapshots.some(copy=>copy.day===today))return;
+        const {history,...data}=S;
+        const day=reason?today+' · '+reason+' · '+new Date().toLocaleTimeString('es-ES'):today;
+        snapshots.unshift({day,data});
+        kv.put(snapshots.slice(0,30),snapshotKey);
+      };
+    }catch{resolve(false);}
+  });
+}
+function monthRecovery(source){
+  const keys=Object.keys(source.plan).filter(k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k)).sort().reverse();
+  if(!keys.length)return alert('La copia no contiene meses de cuadrante.');
+  sheet(`<h2>Recuperar un mes</h2>
+    <p>Solo se recuperan los turnos de Indra de las fichas coincidentes y su participación ese mes. Se conservan los demás meses, otros servicios, notas y ajustes de nómina.</p>
+    <label>Mes del cuadrante<select id="recover-period">${keys.map(k=>`<option value="${k}">${MES[+k.slice(5)-1]} ${k.slice(0,4)}</option>`).join('')}</select></label>
+    <div id="recover-preview"></div><button class="btn" id="recover-apply">Recuperar este mes</button>`);
+  const select=$('#recover-period'),apply=$('#recover-apply');
+  function preview(){
+    const key=select.value,[y,m]=key.split('-').map(Number);
+    const plan=source.plan[key],rows=[],warnings=[];
+    for(const [id,codes] of Object.entries(plan)){
+      const w=workers(true).find(x=>x.id===id),old=source.workers.find(x=>x.id===id);
+      if(!w||!old||w.archived||personKey(w.name)!==personKey(old.name)){
+        warnings.push('Sin ficha activa coincidente · '+(old?.name||'Desconocida'));continue;
+      }
+      if(!Array.isArray(codes)||codes.slice(daysInMonth(y,m)).some(Boolean)||codes.some(c=>c&&!shiftBy(c))){
+        warnings.push('Revisa los códigos de '+wname(w));continue;
+      }
+      const current=storedCells(y,m,id);
+      const count=current.filter((c,i)=>(c||null)!==(codes[i]||null)).length;
+      rows.push({id,old,codes,count,name:wname(w)});
+    }
+    const conflicts=rows.flatMap(r=>included(r.old,key)?overlaps(r.codes.flatMap((to,j)=>to?[{wid:r.id,date:iso(y,m,j+1),to}]:[])):[]);
+    if(conflicts.length)warnings.push('Coincidencia con otros servicios. Revisa los horarios antes de recuperar.');
+    $('#recover-preview').innerHTML=rows.map(r=>`<div class="pay-row"><span>${esc(r.name)}</span><b>${r.count} cambios${included(r.old,key)?'':' · fuera del mes'}</b></div>`).join('')+
+      warnings.map(t=>`<p class="warn">${esc(t)}</p>`).join('')+'<p class="muted">Antes de continuar se guardará una copia local.</p>';
+    apply.disabled=!rows.length||!!warnings.length;
+    apply.onclick=async()=>{
+      if(apply.disabled||!confirm('¿Recuperar los turnos de '+MES[m-1]+' '+y+' de las fichas indicadas?'))return;
+      apply.disabled=select.disabled=true;
+      const next=structuredClone(S);
+      next.plan[key]??={};
+      for(const {id,old,codes} of rows){
+        const w=next.workers.find(x=>x.id===id);
+        next.plan[key][id]=codes.slice();
+        w.excludedMonths=(w.excludedMonths||[]).filter(k=>k!==key);
+        if(!included(old,key))w.excludedMonths.push(key);
+        w.reference??={};
+        w.reference[key]=structuredClone(old.reference?.[key]||{cells:codes,imported:false});
+      }
+      delete next.lastAction;
+      try{
+        await replaceState(next);
+        closeSheet();
+        Object.assign(V,{y,m,date:iso(y,m,1),mode:'mes',external:false,f:'all'});
+        tab='cuadrante';render();$('#content-scroll').scrollTop=0;
+      }catch(err){alert(err.message);apply.disabled=select.disabled=false;}
+    };
+  }
+  select.onchange=preview;preview();
 }
 async function showSnapshots(){
   const copies=await idbGet('kv',snapshotKey)||[];
   sheet(`<h2>Copias automáticas</h2><p class="muted">Hasta 30 puntos locales. La copia previa a restaurar archivos incluye los PDF. Las demás conservan los PDF actuales.</p>
-    ${copies.map(({day,data,files},i)=>`<div class="wl"><span class="sp"><b>${esc(day)}</b><br><small>${data.workers.length} fichas · ${Object.keys(data.plan).length} meses${files?' · '+files.length+' PDF':''}</small></span><button class="btn sec sm" data-snapshot="${i}">Recuperar</button></div>`).join('')||'Todavía no hay copias.'}`);
+    ${copies.map(({day,data,files},i)=>`<div class="wl"><span class="sp"><b>${esc(day)}</b><br><small>${data.workers.length} fichas · ${Object.keys(data.plan).length} meses${files?' · '+files.length+' PDF':''}</small></span><div class="snapshot-actions">${Object.keys(data.plan).length?'<button class="btn sec sm" data-month-copy="'+i+'">Un mes</button>':''}<button class="btn sec sm" data-snapshot="${i}">Todo</button></div></div>`).join('')||'Todavía no hay copias.'}`);
+  for(const b of document.querySelectorAll('[data-month-copy]'))b.onclick=()=>monthRecovery(copies[+b.dataset.monthCopy].data);
   for(const button of document.querySelectorAll('[data-snapshot]')){
     button.onclick=async()=>{
       const snapshot=copies[Number(button.dataset.snapshot)];
@@ -886,17 +947,21 @@ function openPlanner(){
 function planningSheet(){
   const [year,month]=planningMonth().split('-').map(Number);
   const groups=[
-    ['Equipo del mes',[
-      ...(workers().length?[['roster','person','Vigilantes por mes','Incluir o quitar sin borrar fichas ni turnos']]:[]),
-      ['newVS','person','Añadir vigilante (VS)','Crear la ficha y asignar sus turnos']
+    ['Editar turnos',[
+      ['series','relay','Copiar entre fechas','Repetir turnos en uno o varios meses'],
+      ['swap','relay','Cambio de turno','Intercambio o sustitución con registro'],
+      ['whatsapp','message','Preparar WhatsApp','Compartir el cuadrante o los cambios']
     ]],
-    ['Turnos y cobertura',[
-      ['series','relay','Copiar entre fechas','Semanas o secuencias entre varios meses'],
-      ['review','check','Revisar cobertura y descansos','Detectar huecos y avisos del mes'],
-      ['substitute','shifts','Buscar sustitutos','Consultar disponibilidad y horas'],
-      ['swap','relay','Cambio de turno','Intercambio, cambio cruzado o sustitución']
+    ['Gestionar equipo',[
+      ...(workers().length?[['roster','person','Vigilantes por mes','Elegir quién participa sin borrar fichas']]:[]),
+      ...(workers().length>1?[['order-team','relay','Ordenar vigilantes','Mover filas completas en todos los meses']]:[]),
+      ['newVS','person','Añadir vigilante','Crear ficha y asignar turnos']
     ]],
-    ['Comunicación',[['whatsapp','message','Preparar WhatsApp','Cambios, aviso de cuadrante o texto libre']]]
+    ['Comprobar cuadrante',[
+      ['review','check','Cobertura y descansos','Revisar huecos y descansos del mes'],
+      ['balance','person','Equidad del equipo','Comparar horas, noches y fines de semana'],
+      ['substitute','shifts','Buscar sustitutos','Consultar disponibilidad y horas']
+    ]]
   ];
   sheet(`<h2>Herramientas</h2>${me()&&!monthTeam(planningMonth()).length?`<button class="btn sec" data-a="games" data-date="${planningMonth()}">Mis partidos de fútbol</button>`:''}<p class="muted">${MES[month-1]} ${year} · ${monthTeam(planningMonth()).length} VS · Cómputo de ${n1(compFor(year,month))} h</p>
     ${groups.map(([label,items])=>`<h3>${label}</h3><div class="plan-menu">${items.map(([action,icon,title,detail])=>`
@@ -910,7 +975,18 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   if(!w)return rosterSelection(...period.split('-').map(Number));
 
   const [y,m]=period.split('-').map(Number);
-  const original=cells(y,m,w.id),draft=original.slice(),stack=[];
+  const original=cells(y,m,w.id),draft=original.slice(),stack=[],redo=[];
+  function remember(){stack.push(draft.slice());redo.length=0;}
+  function timeline(){
+    const states=[...stack,draft,...redo.slice().reverse()];
+    if(states.length===1)return '';
+    return '<h3>Historial de esta edición</h3>'+states.map((state,j)=>{
+      const prior=states[j-1];
+      const changed=prior?state.flatMap((c,i)=>prior[i]===c?[]:['Día '+(i+1)+' · '+(prior[i]||'—')+' → '+(c||'—')]):[];
+      const title=j?changed.slice(0,2).join(', ')+(changed.length>2?' y '+(changed.length-2)+' más':''):'Al abrir el mes';
+      return `<button class="btn sec sm" data-revision="${j}" ${j===stack.length?'disabled':''}>${j===stack.length?'Actual · ':''}${esc(title)}</button>`;
+    }).reverse().join('');
+  }
   const total=row=>monthHours(row,y,m,S.shifts,S.config).total;
   const changes=()=>draft.flatMap((to,i)=>original[i]===to?[]:[{wid:w.id,date:iso(y,m,i+1),from:original[i],to}]);
   const options=S.shifts.map(s=>`<option value="${esc(s.code)}">${esc(s.code)} · ${esc(s.name)} ${s.start?esc(s.start+'–'+s.end):''}</option>`).join('');
@@ -919,14 +995,14 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     <div class="roster-pick"><button class="btn sec" id="prev-plan" aria-label="Mes anterior">‹</button>
     <b>${MES[m-1]} ${y}</b><button class="btn sec" id="next-plan" aria-label="Mes siguiente">›</button></div>
     <select aria-label="Vigilante" id="plan-vs">${team.map(x=>`<option value="${esc(x.id)}" ${x===w?'selected':''}>${esc(wname(x))}</option>`).join('')}</select>
-    <div class="planner-actions"><button class="btn sec sm" id="plan-back">Herramientas</button>
+    <div class="planner-actions"><button class="btn sec sm" id="plan-back">Equipo y revisión</button>
     <button class="btn sec sm" id="plan-pair">Intercambiar casillas</button>
     ${me()?'<button class="btn sec sm" id="plan-games" >Mis partidos</button>':''}</div>
     <p class="muted">Elige un turno y toca los días para asignarlo.</p>
     <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
     <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
     <div class="plan-days" id="plan-days"></div>
-    <div class="row"><strong class="sp" id="plan-total" aria-live="polite"></strong><button class="btn sec sm" id="plan-undo">Deshacer</button></div>
+    <div class="row"><strong class="sp" id="plan-total" aria-live="polite"></strong><button class="btn sec sm" id="plan-undo">Deshacer</button><button class="btn sec sm" id="plan-redo">Rehacer</button></div>
     <button class="btn" id="plan-save">Guardar cambios</button>
     <h3>Edición rápida</h3>
     <details id="plan-copy" class="card"><summary>Copiar y repetir turnos</summary>
@@ -938,7 +1014,18 @@ function monthlyEditor(id=V.f,period=planningMonth()){
 
 
     <button class="btn sec sm" id="plan-base">Guardar como original de este VS</button>
-    <div id="plan-summary"></div>`);
+    <details class="plan-log"><summary>Revisión y cambios</summary><div id="plan-summary"><div id="plan-review"></div><div id="plan-history"></div></div></details>`);
+  const log=$('.plan-log'),history=$('#plan-history');
+  log.ontoggle=()=>{if(log.open)history.innerHTML=timeline();};
+  $('#plan-summary').onclick=e=>{
+    const button=e.target.closest('[data-revision]');
+    if(!button)return;
+    const index=Number(button.dataset.revision);
+    const states=[...stack,draft.slice(),...redo.slice().reverse()];
+    stack.splice(0,stack.length,...states.slice(0,index));
+    redo.splice(0,redo.length,...states.slice(index+1).reverse());
+    draft.splice(0,draft.length,...states[index]);draw();
+  };
   const box=$('#sheetbox'),select=$('#plan-code');
   const discard=()=>!changes().length||confirm('¿Descartar los cambios sin guardar?');
   box.allowClose=discard;
@@ -968,14 +1055,17 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     }).join('');
     $('#plan-total').textContent=total(original)+' → '+total(draft)+' h · '+edits.length+(edits.length===1?' cambio':' cambios');
     copyPreview();
-    $('#plan-undo').disabled=!stack.length;
+    $('#plan-undo').disabled=!stack.length;$('#plan-redo').disabled=!redo.length;
     $('#plan-save').disabled=!edits.length;
     $('#plan-fill').disabled=!draft.some(c=>!c)||!shiftBy('L');
     $('#plan-base').disabled=!draft.some((c,j)=>c!==referenceCode(w,iso(y,m,j+1)))&&!edits.length;
     const collisions=overlaps(edits);
     if(collisions.length)$('#plan-save').disabled=true;
     const issues=planningIssues(w.id,y,m,(yy,mm,id)=>yy===y&&mm===m?draft:cells(yy,mm,id));
-    $('#plan-summary').innerHTML=collisions.map(c=>`<p class="warn">Solapamiento · ${esc(c)}</p>`).join('')+issues.map(i=>`<div class="chg">⚠ Día ${i.day} · ${esc(i.msg)}</div>`).join('')+
+    $('.plan-log summary').textContent='Revisión · '+(issues.length+collisions.length)+' avisos · '+edits.length+' cambios';
+    if(collisions.length)$('.plan-log').open=true;
+    if($('.plan-log').open)$('#plan-history').innerHTML=timeline();
+    $('#plan-review').innerHTML=collisions.map(c=>`<p class="warn">Solapamiento · ${esc(c)}</p>`).join('')+issues.map(i=>`<div class="chg">⚠ Día ${i.day} · ${esc(i.msg)}</div>`).join('')+
       edits.map(c=>`<div class="chg">Día ${+c.date.slice(-2)} · ${esc(c.from||'—')} → ${esc(c.to||'—')}</div>`).join('');
   }
   $('#plan-days').onclick=e=>{
@@ -984,7 +1074,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     if(select.selectedIndex===0){select.focus();select.reportValidity();return;}
     const i=+button.dataset.index,to=select.value||null;
     if(draft[i]===to)return;
-    stack.push(draft.slice());draft[i]=to;draw();
+    remember();draft[i]=to;draw();
   };
   select.setCustomValidity('Elige un turno o la opción de borrar.');
   select.onchange=()=>{
@@ -1018,7 +1108,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     if(!pending.length)return;
     const count=pending.filter(([j])=>draft[j]).length;
     if(count&&!confirm('¿Sustituir '+count+' turnos ya asignados?'))return;
-    stack.push(draft.slice());
+    remember();
     pending.forEach(([j,code])=>draft[j]=code);
     $('#plan-copy').open=false;
     draw();
@@ -1026,10 +1116,15 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   $('#plan-fill').onclick=()=>{
     const count=draft.filter(c=>!c).length;
     if(!confirm(`¿Marcar como libres los ${count} días sin turno de ${wname(w)} en ${MES[m-1]} ${y}? Comprueba que no falten turnos por cargar.`))return;
-    stack.push(draft.slice());
+    remember();
     draft.forEach((c,j)=>{if(!c)draft[j]='L';});draw();
   };
-  $('#plan-undo').onclick=()=>{draft.splice(0,draft.length,...stack.pop());draw();};
+  function replay(source,dest){
+    if(!source.length)return;
+    dest.push(draft.slice());draft.splice(0,draft.length,...source.pop());draw();
+  }
+  $('#plan-undo').onclick=()=>replay(stack,redo);
+  $('#plan-redo').onclick=()=>replay(redo,stack);
   $('#plan-save').onclick=()=>commit(false);
   $('#plan-base').onclick=()=>commit(true);
   function commit(asBase){
@@ -1665,8 +1760,9 @@ function vAjustes(){
     <p class="muted">${S.lastBackup?'Última exportación · '+new Date(S.lastBackup).toLocaleDateString('es-ES'):'Aún no has exportado una copia.'}</p>
     ${!S.lastBackup||Date.now()-S.lastBackup>7*86400000?'<p class="backup-note">Guarda una copia en iCloud Drive. Las copias automáticas solo están en este dispositivo.</p>':''}
     <button class="btn" data-a="bk">Guardar copia JSON</button>
-    <div class="job-pair"><label class="btn sec" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept=".json,application/json" hidden></label>
+    <div class="job-pair"><label class="btn sec" style="color:var(--tx)">Restaurar todo<input type="file" id="rest" accept=".json,application/json" hidden></label>
     <button class="btn sec" data-a="snapshots">Copias locales</button></div>
+    <label class="btn sec restore-one">Recuperar un mes desde JSON<input type="file" id="restore-month" accept=".json,application/json" hidden></label>
     <small>Las nuevas copias se guardan sin contraseña. Solo las copias antiguas cifradas requieren la clave original.</small></section>
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <section class="card safe-area"><div class="ct">${uiIcon('lock')}<b>Bloqueo de la aplicación</b></div>
@@ -1765,6 +1861,12 @@ document.addEventListener('click',e=>{
     [V.y,V.m]=planningMonth().split('-').map(Number);
     editWorker(null,true);
   }
+  else if(a==='balance'){
+    const period=planningMonth(),[y,m]=period.split('-').map(Number);
+    const rows=statsRows(y,m,monthTeam(period));
+    sheet(`<h2>Equidad · ${MES[m-1]} ${y}</h2><section class="compare">${equityPanel(rows)}</section>`+
+      rows.map(r=>`<div class="pay-row"><span>${esc(wname(r.w))}</span><b>${n1(r.total)} h · ${r.nights} noches</b></div>`).join(''));
+  }
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${rosterForView().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
@@ -1832,6 +1934,7 @@ document.addEventListener('change',e=>{
   else if(a==='tdone'){const k=S.tasks.find(x=>x.id===t.dataset.t);if(k)service.complete(k,t.checked);}
   else if(t.id==='pdf'&&t.files[0]){const f=t.files[0];t.value='';importPDF(f);}
   else if(t.id==='jsonq'&&t.files[0]){const file=t.files[0];t.value='';file.text().then(x=>{try{previewImport(JSON.parse(x),file.name);}catch{alert('JSON no válido.');}});}
+  else if(t.id==='restore-month'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file,null,false,true);}
   else if(t.id==='rest'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file);}
 });
 function editCell(wid,date){
@@ -2234,7 +2337,17 @@ function previewImport(res,fname,file,reviewed=false){
   const known=new Set(S.shifts.map(s=>s.code)),unknown=new Set(),newNames=new Set(),changes=[],discrepancies=[];let nuevas=0,dudosas=0,okTot=0,rows=0;
   for(const m of res.months)for(const w of m.workers){
     const ex=workers().find(x=>x.id===w.profileId);if(!ex)newNames.add(w.name);
-    w.cells.forEach((c,i)=>{if(c&&!known.has(c))unknown.add(c);if(i>=daysInMonth(m.year,m.month))return;const old=ex?storedCells(m.year,m.month,ex.id)[i]:null;if(old&&c&&old!==c)changes.push({y:m.year,m:m.month,wid:ex.id,name:ex.name,d:i+1,from:old,to:c,on:true});else if(!old&&c)nuevas++;});
+    const existing=ex?storedCells(m.year,m.month,ex.id):[];
+    const reference=ex?.reference?.[mkey(m.year,m.month)];
+    const sameSource=reference?.imported&&Array.isArray(reference.cells)&&existing.every((_,i)=>(reference.cells[i]||null)===(w.cells[i]||null));
+    w.cells.forEach((c,i)=>{
+      if(!c||i>=daysInMonth(m.year,m.month))return;
+      if(!known.has(c))unknown.add(c);
+      const old=existing[i];
+      if(c===old)return;
+      if(old||sameSource)changes.push({y:m.year,m:m.month,wid:ex.id,name:ex.name,d:i+1,from:old,to:c,on:!sameSource});
+      else nuevas++;
+    });
     dudosas+=w.doubtful.filter(d=>d.why!=='Casilla vacía').length;
     // validación contra los totales que declara el propio PDF
     if(w.reported.length){
@@ -2250,8 +2363,10 @@ function previewImport(res,fname,file,reviewed=false){
       }).filter(Boolean).join(' · '));
     }
   }
-  window.__imp={res,changes,unknown:[...unknown],newNames:[...newNames],fname,file};
-  sheet(`<h2>Vista previa</h2><p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>w.profileId))).size} vigilantes</p>
+  const onlyExisting=!nuevas&&!newNames.size&&!res.months.some(m=>m.workers.some(w=>w.rename&&w.rename!==workers().find(x=>x.id===w.profileId)?.name));
+  const repeated=onlyExisting&&!changes.length;
+  window.__imp={res,changes,onlyExisting,unknown:[...unknown],newNames:[...newNames],fname,file};
+  sheet(`<h2>Vista previa</h2>${repeated?'<p class="card">Todos los turnos detectados ya están guardados. Se conservarán el cuadrante y sus cambios.</p>':''}<p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>w.profileId))).size} vigilantes</p>
   ${res.skipped.length?`<p class="muted">Páginas omitidas: ${res.skipped.map(s=>esc('p.'+s.page+' · '+(s.reason||'Formato sin reconocer'))).join(', ')}.</p>`:''}
   ${rows?`<p>${okTot===rows?'✓':'⚠'} Horas verificadas en <b>${okTot} de ${rows}</b> filas.</p>`:'<p class="muted">El archivo no incluye totales de horas para comparar.</p>'}
   ${discrepancies.length?`<details class="card" open><summary>Revisar diferencias de horas</summary>${discrepancies.map(x=>`<p class="warn">${esc(x)}</p>`).join('')}</details>`:''}
@@ -2267,17 +2382,28 @@ function previewImport(res,fname,file,reviewed=false){
   <tbody>${m.workers.map(w=>`<tr><th>${esc(w.name)}</th>${Array.from({length:daysInMonth(m.year,m.month)},(_,i)=>`<td>${esc(w.cells[i]||'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   ${m.workers.flatMap(w=>w.doubtful.filter(d=>d.why!=='Casilla vacía').map(d=>`<div class="warn">${esc(w.name)} · día ${esc(d.day)} · ${esc(d.why)}</div>`)).join('')}</details>`).join('')}</details>
   <p>Casillas nuevas: ${nuevas} · <b>Cambios sobre lo existente: ${changes.length}</b></p>
-  ${changes.length?`<div style="max-height:30vh;overflow:auto">${changes.map((c,i)=>`<label class="chg" style="display:block;color:var(--tx)"><input type="checkbox" checked data-ci="${i}"> ${esc(c.name)} · ${c.d}/${c.m}/${c.y}: ${esc(c.from)} → <b>${esc(c.to)}</b></label>`).join('')}</div>`:''}
-  <div class="row" style="margin-top:12px"><button class="btn" id="imok">Aplicar</button><button class="btn sec" id="review-back">Volver a fichas</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
-  $('#sheetbox').querySelectorAll('[data-ci]').forEach(c=>c.onchange=()=>{changes[+c.dataset.ci].on=c.checked;});
+  ${changes.some(c=>!c.on)?'<p class="muted">Ya importaste este cuadrante. Tus cambios manuales se conservan. Marca solo las casillas que quieras sustituir por el original.</p>':''}
+  ${changes.length?`<div style="max-height:30vh;overflow:auto">${changes.map((c,i)=>`<label class="chg" style="display:block;color:var(--tx)"><input type="checkbox" ${c.on?'checked':''} data-ci="${i}"> ${esc(c.name)} · ${c.d}/${c.m}/${c.y}: ${esc(c.from||'Vacío')} → <b>${esc(c.to)}</b></label>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:12px"><button class="btn" id="imok">${repeated?'Conservar y cerrar':'Aplicar'}</button><button class="btn sec" id="review-back">Volver a fichas</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
+  const showAction=()=>{$('#imok').textContent=onlyExisting&&!changes.some(c=>c.on)?'Conservar y cerrar':'Aplicar';};
+  $('#sheetbox').querySelectorAll('[data-ci]').forEach(c=>c.onchange=()=>{changes[+c.dataset.ci].on=c.checked;showAction();});
+  showAction();
   $('#imok').onclick=()=>{if($('#imok').disabled)return;$('#imok').disabled=true;applyImport();};
 }
-function applyImport(){
+async function applyImport(){
 
-  const {res,changes,unknown,fname,file}=window.__imp;
+  const pending=window.__imp;
+  const {res,changes,unknown,fname,file,onlyExisting}=pending;
+  if(onlyExisting&&!changes.some(c=>c.on)){if(file)archiveRoster(file,fname);closeSheet();return;}
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
   const conflicts=overlaps(res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to}]:[]))));
   if(conflicts.length&&!confirm('Hay turnos que coinciden con otros servicios. Los externos solapados quedarán excluidos de nómina. ¿Importar igualmente?\n'+conflicts.join('\n'))){$('#imok').disabled=false;return;}
+  const options=$('#sheetbox').querySelectorAll('[data-ci]');
+  options.forEach(c=>c.disabled=true);
+  const saved=await storeSnapshot('Antes de importar');
+  options.forEach(c=>c.disabled=false);
+  if(window.__imp!==pending||!$('#lock').hidden){if(window.__imp===pending)$('#imok').disabled=false;return;}
+  if(!saved&&!confirm('No se pudo guardar la copia local. ¿Continuar sin ella?')){$('#imok').disabled=false;return;}
   delete window.__imp;
   if(file)archiveRoster(file,fname);
   S.history.unshift({ts:Date.now(),desc:`Antes de importar ${fname}`,plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);
@@ -2302,6 +2428,11 @@ function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;save();closeSheet();render();}});}
 
 // ---------- exportar ----------
+async function backupDigest(data){
+  const bytes=new TextEncoder().encode(JSON.stringify(data));
+  const result=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(result),v=>v.toString(16).padStart(2,'0')).join('');
+}
 async function exportBackup(previous=null){
   sheet(`<h2>Guardar copia</h2><p>El archivo JSON contiene datos personales y los PDF incluidos. Cualquiera que tenga el archivo podrá leerlos. Guárdalo en una carpeta privada.</p>
     <p role="status" id="backup-status">Preparando archivo…</p>
@@ -2310,7 +2441,10 @@ async function exportBackup(previous=null){
   try{
     const copy=previous?{...previous,pinHash:null}:await backup();
     if(!button.isConnected)return;
-    const blob=new Blob([JSON.stringify(copy)],{type:'application/json'});
+    const payload=structuredClone(copy);
+    if(globalThis.crypto?.subtle)payload.integrity=await backupDigest(payload);
+    if(!button.isConnected)return;
+    const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
     const name='gestion-indra-'+(previous?'convertida-':'')+todayStr()+'.json';
     msg.textContent=copy.workers.length+' fichas · '+Object.keys(copy.plan).length+' meses · '+(copy.pdfs?.length||0)+' PDF';
     button.disabled=false;
@@ -2325,12 +2459,12 @@ async function exportBackup(previous=null){
     };
   }catch(err){msg.textContent='No se pudo crear la copia. '+err.message;}
 }
-function openLegacyBackup(file){
+function openLegacyBackup(file,one=false){
   sheet(`<h2>Copia antigua cifrada</h2>
     <form id="secret-form">
       <p>Esta copia necesita su contraseña original. Puedes guardar una versión sin contraseña sin cambiar los datos del dispositivo.</p>
       <label>Contraseña original<input id="pass" type="password" required autocomplete="current-password"></label>
-      <p role="status"></p><button class="btn">Restaurar copia</button>
+      <p role="status"></p><button class="btn">${one?'Elegir mes':'Restaurar copia'}</button>
       <button class="btn sec" value="convert">Guardar sin contraseña</button>
     </form>`);
   const form=$('#secret-form'),msg=form.querySelector('p[role]');
@@ -2344,7 +2478,7 @@ function openLegacyBackup(file){
       const data=await unseal(file,$('#pass').value);
       if(!form.isConnected||!$('#lock').hidden)return;
       closeSheet();
-      await restoreBackup(null,data,convert);
+      await restoreBackup(null,data,convert,one);
     }catch{msg.textContent='Contraseña incorrecta o archivo dañado. Tus datos siguen intactos.';}
     finally{buttons.forEach(b=>b.disabled=false);}
   };
@@ -2363,11 +2497,13 @@ async function backup(){
     const copy={...S,pinHash:null,lastBackup:Date.now(),pdfs};
     return copy;
 }
-async function restoreBackup(file,decoded=null,convert=false){
+async function restoreBackup(file,decoded=null,convert=false,one=false){
   try{
     const input=decoded||JSON.parse(await file.text());
-    if(!decoded&&input.format==='indra-aes-v1')return openLegacyBackup(input);
-    const {pdfs,...state}=input;
+    if(!decoded&&input.format==='indra-aes-v1')return openLegacyBackup(input,one);
+    const {integrity,...payload}=input;
+    if('integrity' in input&&integrity!==await backupDigest(payload))throw Error('El archivo cambió o está dañado. Se conservan tus datos.');
+    const {pdfs,...state}=payload;
     if(state.v!==1||!Array.isArray(state.workers)||!state.plan||typeof state.plan!=='object')throw new Error('El archivo no es una copia válida.');
     const restored=Object.assign(fresh(),state);
     const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -2406,7 +2542,8 @@ async function restoreBackup(file,decoded=null,convert=false){
       const blob=new Blob([bytes],{type:'application/pdf'});
       return {id,name,ts,type:blob.type,size:blob.size,blob};
     });
-    if(convert)return exportBackup(input);
+    if(convert)return exportBackup(payload);
+    if(one)return monthRecovery(restored);
     if(!confirm(`Copia verificada · ${restored.workers.length} fichas · ${Object.keys(restored.plan).length} ${Object.keys(restored.plan).length===1?'mes':'meses'}${files?' · '+files.length+' PDF':''}. Se reemplazarán los datos${files?' y los PDF':''} de este dispositivo. ¿Restaurar?`))return;
     restored.pinHash=S.pinHash;
     await replaceState(restored,files);
@@ -2618,6 +2755,11 @@ function payCalc(y,m){
   return {R,projection,base,i,i0,overtimeRows,hTot:r1(hTot+i.ext),wy,wm,mc};
 }
 const mny=n=>PV.hide?'•••• €':eur(n);
+let annualView;
+document.addEventListener('toggle',e=>{
+  const d=e.target;
+  if(d.id==='pay-annual'&&d.open&&d.isConnected&&!d.lastElementChild.childElementCount)d.lastElementChild.innerHTML=annualView();
+},true);
 function vNomina(){
   const {y,m}=PV,P=S.pay;
   let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
@@ -2634,13 +2776,13 @@ function vNomina(){
         ${PV.auto?'<strong>Mes actual · Automático</strong>':'<button class="btn ol sm" data-a="paynow">Volver al mes actual</button>'}
         <button class="btn sec sm" aria-label="Mes siguiente" data-a="pm" data-d="1" ${!PYEARS.includes(y)||y===2030&&m===12?'disabled':''}>›</button>
       </div>
-      ${PYEARS.includes(y)?`<div class="muted">Subida de convenio respecto a ${y-1}, ya incluida en la estimación.</div>`:''}
+
     </section>`;
   h+=`<div class="salary-source"><span>Horas y pluses de</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1">Mes anterior</button></div></div>`;
   const C=payCalc(y,m);
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
-  const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0&&!i.ext;
+  const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=i.worked===0&&i.extra===0&&!i.ext&&!R.lines.some(l=>l.football);
   const {base}=C,rate=KM[wy-2026]||KM[y-2026];
   const row=(label,value,cls='')=>`<div class="pay-row ${cls}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const income=l=>row(PV.hide?l.label.split(' (')[0]:l.label,mny(l.amt),'earned');
@@ -2649,23 +2791,24 @@ function vNomina(){
   const bonus=R.lines.find(l=>l.separatePay);
   const bonusTax=cents((bonus?.irpfAmt||0)*R.tipo/100);
   const extraNet=cents((bonus?.amt||0)-bonusTax);
-  const monthlyNet=cents(R.liq-extraNet);
+  const items=base.otH?C.overtimeRows():[];
+  const adicional=cents(items.reduce((sum,r)=>sum+r.net,0));
+  const monthlyNet=cents(R.liq-extraNet-adicional);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
   h+=`<section class="card net-card pay-split">
     <small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small>
-    <details><summary><span>Salario del mes<small>${n1(hTot)} h · Horas y pluses de ${PMES[wm-1].toLowerCase()} ${wy}</small></span><b>${mny(monthlyNet)}</b></summary>
-      ${R.lines.filter(l=>!l.separatePay&&!l.site).map(income).join('')}
-      ${i.outside.map(g=>`<h3>${esc(g.name)}</h3>${R.lines.filter(l=>l.site===g.name).map(income).join('')}`).join('')}
-      ${row('Bruto del mes',mny(cents(R.dev-(bonus?.amt||0))),'earned')}
-      ${[...R.ssLines,...R.deds].map(deduct).join('')}
-      ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(cents(R.irpf-bonusTax)),'taxed')}
-    </details>
-    <details><summary><span>${bonus?esc(bonus.label):'Paga extraordinaria'}<small>${bonus?'Abono separado':'Sin abono separado este mes'}</small></span><b>${mny(extraNet)}</b></summary>
-      ${bonus?row('Paga bruta',mny(bonus.amt),'earned')+row('IRPF','−'+mny(bonusTax),'taxed'):'<p class="muted">Las pagas prorrateadas se incluyen en el salario mensual. Puedes revisar las fechas en Configuración de la nómina.</p>'}
-    </details>
-    <footer><span>Total neto</span><strong>${mny(R.liq)}</strong></footer>
+    <section class="net-parts">
+      ${row('Salario y pluses',mny(monthlyNet),'earned')}
+      ${row('Extras de Indra · '+n1(base.otH)+' h',mny(adicional),'ot-net')}
+      ${row('Paga extraordinaria',mny(extraNet),'bonus-net')}
     </section>
-    <section class="card pay-target">${monthTarget(wy,wm)}
+    <footer><span>Total neto</span><strong>${mny(R.liq)}</strong></footer>
+    <p class="muted">${n1(hTot)} h · ${PMES[wm-1]} ${wy}. ${i.ext||R.lines.some(l=>l.football)?'Otros servicios y partidos incluidos en el salario. ':''}Extras de Indra a partir de ${n1(R.ordH)} h.</p>
+    </section>
+    ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
+    ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
+    <details class="card pay-group"><summary>Horas y complementos</summary>
+    <section class="pay-target">${monthTarget(wy,wm)}
     ${row('Indra',n1(i.tot)+' h')}
     ${i.extra?row('Ajuste de horas',n1(i.extra)+' h'):''}
     ${row('Cómputo aplicado · '+P.jornada+' %',n1(R.ordH)+' h')}
@@ -2677,28 +2820,21 @@ function vNomina(){
       ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     </section>
-    ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
-    ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
-    <h2>Detalle del mes</h2>
-    <details class="card"><summary>Bruto y descuentos conjuntos</summary>
-      ${row('Bruto total',mny(R.dev),'earned')}
-      ${row('Cotizaciones y descuentos','−'+mny(cents(R.ded-R.irpf)),'withheld')}
-      ${row('IRPF total','−'+mny(R.irpf),'taxed')}
-      ${row('Total neto',mny(R.liq),'earned')}</details>
     ${!PV.hide?`<details class="card" id="extra-detail"><summary>Horas extra · Bruto y neto adicional</summary>
     <p class="muted">Indra · ${PMES[wm-1]} ${wy} · Solo el exceso sobre ${n1(R.ordH)} h. Los pluses y otros servicios se mantienen aparte.</p>
     ${base.otH?(()=>{
-      const rows=C.overtimeRows();
+      const rows=items;
       return rows.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+String(hours).replace('.',',')+' h extra',eur(gross)+' / '+eur(net),'earned')).join('')+
         row('Total bruto',eur(rows.reduce((n,x)=>n+x.gross,0)),'earned')+
         row('Neto adicional estimado',eur(rows.reduce((n,x)=>n+x.net,0)),'earned');
     })():'<p>Sin horas por encima del cómputo.</p>'}</details>`:''}
-    <h2>Ajustes del mes</h2>
-    <details class="card"><summary>Horas, formación y otros pluses</summary>
+    </details>
+    <details class="card pay-group"><summary>Pluses y conceptos manuales</summary>
+    <section class="manual-pay">
       ${PV.hide?'Muestra los importes para editar.':`<p class="muted">${PMES[wm-1]} ${wy} · No repitas turnos ni pluses ya registrados en otros servicios.</p>
       ${wm===12?`<label>Noches del 24 y 31 con compensación económica<input data-a="pmm" data-k="special" type="number" step="1" min="0" max="2" value="${mm.special||0}"></label>`:''}
       ${fields([['extraH','Horas a sumar al cómputo'],['hForm','Formación fuera de jornada (h)'],])}<details><summary>Aeropuerto y radioscopia</summary>${fields([['hRad','Radioscopia (h)'],['hAer','Aeropuerto (h)'],['hRadA','Radioscopia aeroportuaria (h)'],['hFil','Filtro de rotación (h)']])}</details>
-      <p class="muted">Ajustes de la nómina de ${PMES[m-1]} ${y}</p><label>Concepto del plus<input data-a="pmm" data-k="plusName" maxlength="50" placeholder="Ej. EZ" value="${esc(mc.plusName||'')}"></label>${fields([['plus' ,'Otro plus bruto (€)'],['ded','Otro descuento (€)']],mc)}`}</details>
+      <h3>Otros conceptos · ${PMES[m-1]} ${y}</h3><label>Concepto del plus<input data-a="pmm" data-k="plusName" maxlength="50" placeholder="Ej. EZ" value="${esc(mc.plusName||'')}"></label>${fields([['plus' ,'Otro plus bruto (€)'],['ded','Otro descuento (€)']],mc)}`}</section>
     <details class="card"><summary>Locomoción y dietas</summary>
       ${PV.hide?'Muestra los importes para editar.':`<p class="muted">Km de ${PMES[wm-1]} · ${n1(i.outside.reduce((n,g)=>n+g.km,0))} ya registrados en otros servicios. Añade solo lo que falte, en kilómetros o en importe fijo.</p>
       ${fields([['km','Km adicionales a abonar'],['locomotion','Locomoción fija (€ brutos)']])}
@@ -2707,11 +2843,31 @@ function vNomina(){
       <p class="muted">Tarifa vacía = convenio del año trabajado (${eur(rate)}/km). Tarifa fija y exenciones se aplican a todos los meses. Por defecto todo cotiza y tributa en esta estimación. Indica solo exenciones verificadas en tu nómina.</p>
       ${fields(DIETS.map(([label,...rates],j)=>['d'+(j+1),label+' · '+eur(rates[wy-2026]??rates[y-2026]),1]))}
       <label><input type="checkbox" data-a="pcb" data-k="dietExempt" ${P.dietExempt?'checked':''}> Dietas exentas de IRPF y cotización</label>`}</details>
-    <h2>Historial y convenio</h2>`;
-  // resumen del año
-  let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext&&!cc.R.lines.some(l=>l.football)))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
+    </details>
+    <details class="card pay-group"><summary>Deducciones e impuestos</summary>
+    <section class="total-deductions">
+      ${row('Bruto total',mny(R.dev),'earned')}
+      ${row('Cotizaciones y descuentos','−'+mny(cents(R.ded-R.irpf)),'withheld')}
+      ${row('IRPF total','−'+mny(R.irpf),'taxed')}
+      ${row('Total neto',mny(R.liq),'earned')}</section>
+    <details class="card"><summary>Detalle del salario con extras de Indra</summary>
+      ${R.lines.filter(l=>!l.separatePay&&!l.site).map(income).join('')}
+      ${i.outside.map(g=>`<h3>${esc(g.name)}</h3>${R.lines.filter(l=>l.site===g.name).map(income).join('')}`).join('')}
+      ${row('Bruto del mes',mny(cents(R.dev-(bonus?.amt||0))),'earned')}
+      ${[...R.ssLines,...R.deds].map(deduct).join('')}
+      ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(cents(R.irpf-bonusTax)),'taxed')}
+    </details>
+    <details class="card"><summary><span>${bonus?esc(bonus.label):'Paga extraordinaria'}<small>${bonus?'Abono separado':'Sin abono separado este mes'}</small></span><b>${mny(extraNet)}</b></summary>
+      ${bonus?row('Paga bruta',mny(bonus.amt),'earned')+row('IRPF','−'+mny(bonusTax),'taxed'):'<p class="muted">Las pagas prorrateadas se incluyen en el salario mensual. Puedes revisar las fechas en Configuración de la nómina.</p>'}
+    </details>
+    </details>
+    <details class="card pay-group"><summary>Convenio y configuración salarial</summary>`;
+  h+=`<details class="card" id="pay-annual"><summary>Resumen ${y}</summary><div></div></details>`;
+  annualView=()=>{
+  let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=k+1===m?C:payCalc(y,k+1);if(!cc.R||(cc.i.worked===0&&cc.i.extra===0&&!cc.i.ext&&!cc.R.lines.some(l=>l.football)))return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
     return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
-  h+=`<details class="card"><summary>Resumen ${y}</summary><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Suma los meses con turnos o partidos (${n} de 12).</p></details>`;
+  return `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Suma los meses con turnos o partidos (${n} de 12).</p>`;
+  };
   const payTable=tablaConvenio(P.cat);
   const cats=Object.entries(PCATS).map(([k,c])=>`<option value="${k}" ${P.cat===k?'selected':''}>${esc(c.name)}</option>`).join('');
   h+=`<details class="card salary-table"><summary>Convenio · 2026–2030</summary>
@@ -2744,7 +2900,7 @@ function vNomina(){
   <label>Horas festivas: criterio</label><select data-a="pc" data-k="festCrit"><option value="inicio" ${P.festCrit==='inicio'?'selected':''}>Como el cuadrante de la empresa (turno entero si empieza en festivo)</option><option value="natural" ${P.festCrit==='natural'?'selected':''}>Solo las horas que caen en día festivo</option></select>
   
   <p class="muted">Estimación con el cómputo configurado. En cuadrante anual contrasta las extras con la jornada asignada. El plus nocturno cubre la jornada hasta 8 h si hay al menos 4 h nocturnas. Para festivos por día natural, elige solo las horas de ese día. Comprueba cotizaciones, topes, IRPF y pluses en tu recibo.</p></div></details>`;
-  return h;
+  return h+'</details>';
 }
 
 // ---------- cambios de turno ----------
@@ -2939,6 +3095,8 @@ function openIncidents(){
 }
 function updateBell(){
   const count=openIncidents().length,bell=$('#alerts');
+  if(bell.dataset.count===String(count))return;
+  bell.dataset.count=count;
   bell.innerHTML=uiIcon('bell')+(count?'<span>'+count+'</span>':'');
   bell.setAttribute('aria-label','Avisos · '+count);
 }
@@ -3117,7 +3275,7 @@ setInterval(tick,1000);
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&tab==='inicio'&&$('#sheet').hidden)render();
 });
-setInterval(()=>{checkReminders();if(!document.hidden&&tab!=="inicio")updateBell();if(tab==='inicio'&&$('#sheet').hidden&&!$('.welcome')){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
+setInterval(()=>{checkReminders();if(!document.hidden&&tab!=="inicio")updateBell();if(!document.hidden&&tab==='inicio'&&$('#sheet').hidden&&!$('.welcome')){const y=$('#content-scroll').scrollTop;render();$('#content-scroll').scrollTo(0,y);}},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 readWidget();
 window.addEventListener('hashchange',()=>{
