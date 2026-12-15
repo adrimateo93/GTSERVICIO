@@ -294,7 +294,7 @@ table.q th.n { z-index: 4; }
   display:grid; gap:5px; width:100%; text-align:left; font:inherit;
   color:var(--tx); border-top:3px solid var(--focus);
 }
-button.clock-card, .month-days button, .receipt, summary { cursor:pointer; }
+button.clock-card, .receipt, summary { cursor:pointer; }
 .clock-card strong { font-size:clamp(24px,5vw,34px); font-variant-numeric:tabular-nums; letter-spacing:-.04em; }
 .clock-card small, .balance small { color:var(--mu); }
 .clock-card span { overflow-wrap:anywhere; }
@@ -312,11 +312,6 @@ button.clock-card, .month-days button, .receipt, summary { cursor:pointer; }
 .scroll-table th:first-child { position:sticky; left:0; background:var(--card); text-align:left; border-right:1px solid var(--ln); }
 .holiday,.receipt { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:12px 0; border:0; border-bottom:1px solid var(--ln); color:inherit; font:inherit; background:none; width:100%; }
 .holiday span,.receipt small { color:var(--mu); font-size:14px; }
-.month-picker summary { font-weight:600; }
-.month-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; margin-top:14px; }
-.month-days button { display:grid; place-items:center; border:0; padding:5px 0; border-radius:9px; background:var(--bg); color:var(--tx); font:inherit; min-height:46px; }
-.month-days small { font-size:11px; font-weight:650; color:var(--focus); overflow-wrap:anywhere; }
-.month-days [aria-current] { outline:2px solid var(--focus); }
 
 .handover { border-top: 3px solid var(--focus); }
 .handover h2 { margin: 0 0 16px; font-size: 16px; text-transform: none; letter-spacing: -.02em; color: var(--tx); }
@@ -467,7 +462,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v70";display:block;text-align:center;
+  content:"Gestión Indra · v71";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -630,7 +625,6 @@ table.q th.week-cell,table.q td.we {background:color-mix(in srgb,var(--focus) 17
 table.q .holiday-cell,table.q td.holiday-cell {background:color-mix(in srgb,#ffa520 28%,var(--card))}
 table.q .my-row td,.wl.my-row {border-block:2px solid var(--focus)}
 table.q .my-row td.n {background:var(--navy-panel);color:white}
-table.q td.picked,.wl.picked {outline:3px solid var(--focus);outline-offset:-3px}
 #differences ins,#differences del {padding:4px 8px;border-radius:8px}
 #differences ins {background:#d6f7e6;color:#105935;text-decoration:none}
 #differences del {background:#fee4df;color:#882a20}

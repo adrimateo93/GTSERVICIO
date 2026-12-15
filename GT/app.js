@@ -113,7 +113,7 @@ function rosterSelection(year,month){
         team.forEach((w,i)=>w.excludedMonths=[...draft[i]].sort());
         save();
       }
-      Object.assign(V,{y:year,m:month,mode:'mes',date:iso(year,month,1),f:'all',pick:null,pair:false});
+      Object.assign(V,{y:year,m:month,mode:'mes',date:iso(year,month,1),f:'all'});
       box.allowClose=null;closeSheet();render();
     };
   }
@@ -257,9 +257,7 @@ function navigateTab(dest){
   if(saved?.period===V.y+'-'+V.m&&$('.grid'))$('.grid').scrollLeft=saved.left;
 }
 function render(){
-  const left=V.pair?$('.grid')?.scrollLeft:0;
   updateBell();
-  if(tab!=='cuadrante'){V.pick=null;V.pair=false;}
   document.documentElement.dataset.theme=S.appearance||'auto';
   const view=$('#view');
   const page=view.dataset.page;
@@ -270,7 +268,7 @@ function render(){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'&&!V.pair)scrollToday();else if(left&&$('.grid'))$('.grid').scrollLeft=left; }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -618,7 +616,7 @@ function jumpTo(key){
   else if(key==='records')tab='tareas';
   else if(['planning','other'].includes(key)){
     [V.y,V.m]=planningMonth().split('-').map(Number);
-    Object.assign(V,{mode:'mes',external:key==='other',pair:false,pick:null});
+    Object.assign(V,{mode:'mes',external:key==='other'});
     tab='cuadrante';
   }else{tab='ajustes';V.settings=key;}
   render();$('#content-scroll').scrollTop=0;
@@ -716,21 +714,6 @@ const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(
 const mondayOf=d=>{const [y,m,dd]=d.split('-').map(Number);return addDays(d,-((dow(y,m,dd)+6)%7));};
 function hoursFor(wid,dates){let t=0,n=0,f=0;for(const d of dates){const r=breakdown(shiftBy(codeOn(wid,d)),d,S.config);t+=r.total;n+=r.night;f+=r.festive;}return {total:t/60,night:n/60,festive:f/60};}
 
-function monthPicker(){
-  const {y,m}=V;
-  const first=(dow(y,m,1)+6)%7;
-  const selected=monthTeam(mkey(y,m)).find(w=>w.id===(V.f==='all'?S.me:V.f));
-  const codes=selected?cells(y,m,selected.id):[];
-  const days=Array.from({length:daysInMonth(y,m)},(_,i)=>{
-    const date=iso(y,m,i+1);
-    const shift=shiftBy(codes[i]);
-    return `<button data-a="pickday" data-date="${date}" ${date===todayStr()?'aria-current="date"':''}
-      style="${i===0?'grid-column:'+(first+1):''}">${i+1}<small>${esc(shift?.code||'')}</small></button>`;
-  });
-  return `<details class="card month-picker"><summary>Ir a un día${selected?' · '+esc(wname(selected)):''}</summary>
-    <div class="month-days">${['L','M','X','J','V','S','D'].map(d=>'<b>'+d+'</b>').join('')}${days.join('')}</div></details>`;
-}
-
 const snapshotKey='daily-snapshots';
 async function storeSnapshot(){
   if(!S.workers.length&&!S.tasks.length&&!Object.keys(S.plan).length)return;
@@ -794,7 +777,7 @@ async function replaceState(restored,files){
   positions.clear();
   PV.auto=true;
   PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();
-  Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false,pick:null,pair:false});
+  Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false});
   save();lockInit();render();
 }
 
@@ -892,7 +875,7 @@ function seriesSheet(){
     saveVersion('Antes de aplicar una secuencia');
     edits.forEach(c=>putCell(c.wid,c.date,c.to));recordEdits(edits);
     V.date=edits[0].date;[V.y,V.m]=V.date.split('-').map(Number);
-    Object.assign(V,{f:'all',mode:'mes',pair:false,pick:null});save();closeSheet();render();
+    Object.assign(V,{f:'all',mode:'mes'});save();closeSheet();render();
   };
 }
 function openPlanner(){
@@ -937,7 +920,8 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     <b>${MES[m-1]} ${y}</b><button class="btn sec" id="next-plan" aria-label="Mes siguiente">›</button></div>
     <select aria-label="Vigilante" id="plan-vs">${team.map(x=>`<option value="${esc(x.id)}" ${x===w?'selected':''}>${esc(wname(x))}</option>`).join('')}</select>
     <div class="planner-actions"><button class="btn sec sm" id="plan-back">Herramientas</button>
-    ${me()?'<button class="btn sec sm" id="plan-games">Mis partidos</button>':''}</div>
+    <button class="btn sec sm" id="plan-pair">Intercambiar casillas</button>
+    ${me()?'<button class="btn sec sm" id="plan-games" >Mis partidos</button>':''}</div>
     <p class="muted">Elige un turno y toca los días para asignarlo.</p>
     <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
     <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
@@ -961,6 +945,10 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   if($('#plan-games'))$('#plan-games').onclick=()=>{
     if(changes().length)return alert('Guarda o deshaz los cambios de turnos antes de abrir los partidos.');
     footballEditor(period);
+  };
+  $('#plan-pair').onclick=()=>{
+    if(changes().length)return alert('Guarda o deshaz los cambios antes de intercambiar casillas.');
+    pairPlanner(w.id,y,m);
   };
   $('#plan-back').onclick=()=>{
     if(changes().length)return alert('Guarda o deshaz los cambios antes de abrir las herramientas.');
@@ -1054,7 +1042,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     edits.forEach(c=>putCell(c.wid,c.date,c.to));
     if(edits.length)recordEdits(edits);
     if(asBase){w.reference??={};w.reference[period]={cells:draft.slice(),imported:false};}
-    Object.assign(V,{y,m,mode:'mes',f:'all',pair:false,pick:null,date:iso(y,m,1)});
+    Object.assign(V,{y,m,mode:'mes',f:'all',date:iso(y,m,1)});
     box.allowClose=null;save();closeSheet();render();
     $('#content-scroll').scrollTop=0;
   };
@@ -1344,9 +1332,7 @@ function vCuadrante(){
   }
   if(!ws.length&&workers().length)return h+`<div class="card">Sin vigilantes seleccionados para este periodo.<p><button class="btn" data-a="roster">Vigilantes por mes</button></p></div>`;
   if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Ajustes → Archivos.</div>`;
-  if(mode==='mes')h+=monthPicker();
   if(mode==='año'){
-    V.pair=false;V.pick=null;
     const w=V.f!=='all'?ws[0]:(ws.find(w=>w.id===S.me)||ws[0]);
     h+=`<div class="card"><b>${esc(wname(w))}</b><div style="overflow:auto"><table class="q" style="font-size:10px">`+[...Array(12)].map((_,mi)=>{const m=mi+1,n=daysInMonth(V.y,m),c=cells(V.y,m,w.id),hh=hoursFor(w.id,[...Array(n)].map((_,i)=>iso(V.y,m,i+1)));
       return `<tr data-a="gomonth" data-m="${m}"><td class="n" style="min-width:34px;max-width:34px">${MES[mi].slice(0,3)}</td>`+[...Array(31)].map((_,i)=>{const x=i<n?c[i]:null,s=shiftBy(x);return `<td style="min-width:9px;height:18px;padding:1px">${i<n?`<div style="height:14px;border-radius:3px;background:${x?(s?s.color:'#64748b'):'var(--ln)'}"></div>`:''}</td>`;}).join('')+`<td style="min-width:42px;padding-left:4px">${hh.total}h</td></tr>`;}).join('')+`</table></div><p class="muted">Toca un mes para abrirlo. Las casillas grises están vacías.</p></div>`;
@@ -1363,10 +1349,10 @@ function vCuadrante(){
     <small>Se compara con la última referencia guardada o importada de cada vigilante.</small>
     ${diff.map(c=>`<div class="chg">${esc(wname(c.w))} · ${dateShort(c.date)} · ${esc(c.orig||'—')} → ${esc(c.now||'—')}</div>`).join('')}</details>`;
   if(mode==='dia'){
-    h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl ${S.me===w.id?'my-row':''} ${V.pick?.id===w.id&&V.pick.date===V.date?'picked':''}" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">Nota · ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
+    h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl ${S.me===w.id?'my-row':''}" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">Nota · ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
   } else {
     h+=`<div class="grid"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n" scope="col">Personal</th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${S.config.holidays.includes(d)?'holiday-cell':[0,6].includes(dow(y,m,dd))?'week-cell':''} ${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
-    for(const w of ws)h+=`<tr class="${w.id===S.me?'my-row':''}"><td class="n" data-quick="${esc(w.id)}" data-a="quick"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{if(!included(w,d.slice(0,7)))return '<td class="inactive-day" title="Fuera del cuadrante">—</td>';const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${referenceCode(w,d)!==x?'altered':''} ${V.pick?.id===w.id&&V.pick.date===d?'picked':''} ${S.config.holidays.includes(d)?'holiday-cell':''} ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
+    for(const w of ws)h+=`<tr class="${w.id===S.me?'my-row':''}"><td class="n" data-quick="${esc(w.id)}" data-a="quick"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{if(!included(w,d.slice(0,7)))return '<td class="inactive-day" title="Fuera del cuadrante">—</td>';const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${referenceCode(w,d)!==x?'altered':''} ${S.config.holidays.includes(d)?'holiday-cell':''} ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
     h+=`</table></div>`;
   }
   h+=`<h2>Horas · nocturnas · festivas</h2><div class="card">`+ws.map(w=>{const hh=hoursFor(w.id,dates),iss=mode==='mes'?planningIssues(w.id,V.y,V.m):[];return `<div class="wl"><span class="dot" style="background:${w.color}"></span><b>${esc(wname(w))}</b><span class="sp"></span><span>${hh.total}h</span><span class="muted" style="font-size:12.5px">N ${hh.night} · F ${hh.festive}</span>${iss.length?`<span class="warn" data-a="iss" data-w="${w.id}">⚠${iss.length}</span>`:''}</div>`;}).join('')+`</div>`;
@@ -1687,7 +1673,7 @@ document.addEventListener('click',e=>{
   }
   if(a==='job-view'){
     [V.y,V.m]=planningMonth().split('-').map(Number);
-    Object.assign(V,{external:t.dataset.job==='1',mode:'mes',pair:false,pick:null,date:iso(V.y,V.m,1)});
+    Object.assign(V,{external:t.dataset.job==='1',mode:'mes',date:iso(V.y,V.m,1)});
     render();return;
   }
   if(a==='outside-edit')return outsideEdit(t.dataset.id,t.dataset.date);
@@ -1708,13 +1694,11 @@ document.addEventListener('click',e=>{
   if(a==='quick')return quickPerson(t.dataset.quick);
   if(a==='compare')return compareVersions();
   if(a==='undoLast')return undoLatest();
-  if(a==='pair'){V.pair=!V.pair;V.pick=null;render();return;}
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
   else if(a==='files'||a==='team')return jumpTo(a);
   else if(a==='backgrid'){navigateTab('cuadrante');}
   else if(a==='snapshots')showSnapshots();
-  else if(a==='pickday'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='showdate'){
     V.date=t.dataset.date;
     [V.y,V.m]=V.date.split('-').map(Number);
@@ -1748,7 +1732,7 @@ document.addEventListener('click',e=>{
   }
   else if(a==='stats-open'){V.sm=+t.dataset.m;render();$('#content-scroll').scrollTop=0;}
   else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
-  else if(a==='cell')(V.pair?pickCell:editCell)(t.dataset.w,t.dataset.date);
+  else if(a==='cell')editCell(t.dataset.w,t.dataset.date);
   else if(a==='day'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='iss'){const w=S.workers.find(x=>x.id===t.dataset.w);sheet(`<h2>${esc(wname(w))}</h2>`+planningIssues(w.id,V.y,V.m).map(i=>`<div class="chg">Día ${i.day}: ${esc(i.msg)}</div>`).join('')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);}
   else if(a==='close'){if(canDismiss())closeSheet();}
@@ -1833,7 +1817,7 @@ function editWorker(id,assign=false){
     if($('#leave').value==='')delete o.leave[V.y];
     else o.leave[V.y]=Number($('#leave').value);
     Object.assign(o,{name:n,color:$('#wc').value,responsable:$('#wr').checked,notes:$('#wt').value});if(!id)S.workers.push(o);
-    if(assign)Object.assign(V,{f:'all',pair:false,pick:null});
+    if(assign)Object.assign(V,{f:'all'});
     const period=planningMonth();
     save();closeSheet();render();
     if(assign)monthlyEditor(o.id,period);
@@ -2987,11 +2971,48 @@ function compareVersions(){
   }
   $('#vfrom').onchange=$('#vto').onchange=diff;diff();
 }
-function pickCell(id,date){
-  const first=V.pick;
-  if(!enrolled(id,date)||first&&!enrolled(first.id,first.date)){V.pick=null;return alert('Vigilante fuera del cuadrante de este mes.');}
-  if(!first){V.pick={id,date};render();return;}
-  if(first.id===id&&date===first.date){V.pick=null;render();return;}
+function pairPlanner(id,y,m){
+  let first=null;
+  sheet(`<h2>Intercambiar casillas</h2>
+    <div class="roster-pick"><button class="btn sec" id="pair-prev" aria-label="Mes anterior">‹</button>
+    <b id="pair-month"></b><button class="btn sec" id="pair-next" aria-label="Mes siguiente">›</button></div>
+    <select aria-label="Vigilante" id="pair-vs"></select>
+    <p role="status" id="pair-status"></p>
+    <button class="btn sec sm" id="pair-reset" hidden>Quitar selección</button>
+    <div class="plan-days" id="pair-days"></div>`);
+  const select=$('#pair-vs'),days=$('#pair-days'),reset=$('#pair-reset');
+  function draw(){
+    const team=monthTeam(mkey(y,m));
+    const person=team.find(w=>w.id===id)||team[0];
+    $('#pair-month').textContent=MES[m-1]+' '+y;
+    select.innerHTML=team.map(w=>`<option value="${esc(w.id)}">${esc(wname(w))}</option>`).join('');
+    select.disabled=!person;
+    if(person)select.value=id=person.id;
+    reset.hidden=!first;
+    $('#pair-status').textContent=first
+      ?first.name+' · '+first.date.split('-').reverse().join('/')+' · '+(first.code||'Sin turno')+'. Elige la segunda casilla. Puedes cambiar de vigilante o de mes.'
+      :'Elige la primera casilla del intercambio.';
+    if(!person){days.innerHTML='<p style="grid-column:1/-1">No hay vigilantes este mes.</p>';return;}
+    days.innerHTML=[...'LMXJVSD'].map(l=>'<b>'+l+'</b>').join('')+cells(y,m,id).map((code,i)=>{
+      const date=iso(y,m,i+1),s=shiftBy(code),chosen=first?.id===id&&first.date===date;
+      return `<button data-day="${date}" aria-pressed="${chosen}" class="${chosen?'modified':''}" style="${i===0?'grid-column:'+((dow(y,m,1)+6)%7+1):''}">${i+1}<strong style="${s?'background:'+s.color+';color:'+shiftInk(s.color):''}">${esc(code||'–')}</strong></button>`;
+    }).join('');
+  }
+  for(const [key,step] of [['prev',-1],['next',1]]){
+    $('#pair-'+key).onclick=()=>{[y,m]=addDays(iso(y,m,step<0?1:daysInMonth(y,m)),step).split('-').map(Number);draw();};
+  }
+  select.onchange=()=>{id=select.value;draw();};
+  reset.onclick=()=>{first=null;draw();};
+  days.onclick=e=>{
+    const date=e.target.closest('[data-day]')?.dataset.day;
+    if(!date)return;
+    if(!first){first={id,date,name:wname(workers().find(w=>w.id===id)),code:codeOn(id,date)};draw();return;}
+    if(first.id===id&&first.date===date){first=null;draw();return;}
+    reviewPair(first,id,date);
+  };
+  draw();
+}
+function reviewPair(first,id,date){
   const a=codeOn(first.id,first.date),b=codeOn(id,date);
   if(a===b)return alert('Las dos casillas son iguales. Elige otra.');
   const changes=[{wid:first.id,date:first.date,from:a,to:b},{wid:id,date,from:b,to:a}];
@@ -2999,13 +3020,16 @@ function pickCell(id,date){
   sheet(`<h2>Intercambiar dos casillas</h2>${changes.map(c=>`<p>${esc(wname(workers().find(w=>w.id===c.wid)))} · ${dateShort(c.date)} <b>${esc(c.from||'—')} → ${esc(c.to||'—')}</b></p>`).join('')}
     ${risk.hours.map(l=>'<p>'+esc(l)+'</p>').join('')}${risk.issues.map(l=>'<p class="warn">'+esc(l)+'</p>').join('')}
     <p>Solo se intercambian los códigos. Las notas se mantienen en su casilla.</p>
-    <button class="btn" id="pair-ok">Confirmar intercambio</button> <button class="btn sec" data-a="close">Cancelar</button>`);
+    <button class="btn" id="pair-ok">Confirmar intercambio</button>`);
   $('#pair-ok').onclick=()=>{
     if(!allowEdits(changes))return;
     if(risk.issues.length&&!confirm('Hay avisos. ¿Confirmas el cambio?'))return;
     saveVersion('Antes de intercambiar casillas');
     recordEdits(changes);changes.forEach(c=>putCell(c.wid,c.date,c.to));
-    V.pick=null;V.pair=false;save();closeSheet();render();
+    const [y,m]=first.date.split('-').map(Number);
+    Object.assign(V,{y,m,date:first.date,mode:'mes',external:false,f:'all'});
+    save();closeSheet();render();
+    document.querySelector('.grid [data-date="'+first.date+'"]')?.scrollIntoView({block:'nearest',inline:'center'});
   };
 }
 function undoLatest(){
@@ -3031,10 +3055,8 @@ function undoLatest(){
   delete S.lastAction;save();render();
 }
 function rosterTools(){
-  return `<div class="roster-tools"><button class="btn sm ${V.pair?'':'sec'}" data-a="pair">${V.pair?'Cancelar selección':'Intercambiar casillas'}</button>
-    ${S.lastAction?'<button class="btn sec sm" data-a="undoLast">Deshacer</button>':''}</div>
-    ${!V.pair?'<p class="muted roster-tip">Toca una casilla para editarla o entra en Planificación para cambiar varios días.</p>':''}
-    ${V.pair?'<p class="muted" role="status">'+(V.pick?'Selecciona la segunda casilla.':'Selecciona la primera casilla.')+'</p>':''}`;
+  return (S.lastAction?'<div class="roster-tools"><button class="btn sec sm" data-a="undoLast">Deshacer</button></div>':'')+
+    '<p class="muted roster-tip">Toca una casilla para editarla o entra en Planificación para cambiar varios días.</p>';
 }
 
 
