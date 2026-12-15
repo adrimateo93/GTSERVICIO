@@ -261,14 +261,14 @@ function render(){
   document.documentElement.dataset.theme=S.appearance||'auto';
   const view=$('#view');
   const page=view.dataset.page;
-  const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
+  const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.id||d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
   const opened=tab==='nomina'?(details||positions.get(tab)?.details):null;
   if(page!==tab){
     if(page)positions.set(page,{top:$('#content-scroll').scrollTop,left:$('.grid')?.scrollLeft||0,period:V.y+'-'+V.m,details});
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -2778,7 +2778,7 @@ function vNomina(){
       </div>
 
     </section>`;
-  h+=`<div class="salary-source"><span>Horas y pluses de</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0">Este mes</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1">Mes anterior</button></div></div>`;
+  h+=`<div class="salary-source"><span>Tipo de cobro</span><div class="seg"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0" aria-pressed="${!P.venc}">Mensual</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1" aria-pressed="${!!P.venc}">Mes vencido</button></div></div>`;
   const C=payCalc(y,m);
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.range)return h+`<div class="card muted">Las tablas del convenio van de 2026 a 2030.</div>`;
@@ -2794,15 +2794,43 @@ function vNomina(){
   const items=base.otH?C.overtimeRows():[];
   const adicional=cents(items.reduce((sum,r)=>sum+r.net,0));
   const monthlyNet=cents(R.liq-extraNet-adicional);
+  const extraGross=cents(items.reduce((sum,r)=>sum+r.gross,0));
+  const salaryGross=cents(R.dev-(bonus?.amt||0)-extraGross);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
   h+=`<section class="card net-card pay-split">
     <small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small>
     <section class="net-parts">
-      ${row('Salario y pluses',mny(monthlyNet),'earned')}
-      ${row('Extras de Indra · '+n1(base.otH)+' h',mny(adicional),'ot-net')}
-      ${row('Paga extraordinaria',mny(extraNet),'bonus-net')}
+      <details id="salary-detail"><summary><span>Salario y pluses</span><b class="earned">${mny(monthlyNet)}</b></summary>
+        ${R.lines.filter(l=>!l.separatePay&&!l.site&&!l.overtime).map(income).join('')}
+        ${i.outside.map(g=>`<h3>${esc(g.name)}</h3>${R.lines.filter(l=>l.site===g.name).map(income).join('')}`).join('')}
+        ${row('Bruto de salario y pluses',mny(salaryGross),'earned')}
+        ${row('Descuentos e IRPF aplicados','−'+mny(cents(salaryGross-monthlyNet)),'withheld')}
+      </details>
+      <details id="extra-detail"><summary><span>Extras de Indra · ${n1(base.otH)} h</span><b class="ot-net">${mny(adicional)}</b></summary>
+        ${items.length?`<p class="muted">Importes por turno · Bruto / Neto estimado</p>
+        ${items.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+n1(hours)+' h',mny(gross)+' / '+mny(net),'ot-net')).join('')}
+        ${row('Bruto de horas extra',mny(extraGross),'ot-net')}
+        ${row('Descuentos e IRPF aplicados','−'+mny(cents(extraGross-adicional)),'withheld')}`:'<p class="muted">Sin horas por encima del cómputo.</p>'}
+      </details>
+      <details id="bonus-detail"><summary><span>Paga extraordinaria</span><b class="bonus-net">${mny(extraNet)}</b></summary>
+        ${bonus?row(bonus.label+' · Bruto',mny(bonus.amt),'bonus-net')+row('IRPF','−'+mny(bonusTax),'taxed'):'<p class="muted">Sin paga separada este mes. Las prorratas se incluyen en el salario.</p>'}
+      </details>
+      <small class="net-caption">Ya descontado del bruto</small>
+      <details id="deduction-detail"><summary><span>Deducciones</span><b class="withheld">−${mny(cents(R.ded-R.irpf))}</b></summary>
+        ${[...R.ssLines,...R.deds].map(deduct).join('')}
+      </details>
+      <details id="tax-detail"><summary><span>Impuestos · IRPF</span><b class="taxed">−${mny(R.irpf)}</b></summary>
+        ${row('Base sujeta a IRPF',mny(R.irpfMonth))}
+        ${row('Tipo de retención',n1(R.tipo)+' %')}
+        ${row('Salario, pluses y horas extra','−'+mny(cents(R.irpf-bonusTax)),'taxed')}
+        ${bonus?row('Paga extraordinaria','−'+mny(bonusTax),'taxed'):''}
+      </details>
     </section>
-    <footer><span>Total neto</span><strong>${mny(R.liq)}</strong></footer>
+    <details id="net-total"><summary><span>Total neto</span><strong>${mny(R.liq)}</strong></summary>
+      ${row('Bruto total',mny(R.dev),'earned')}
+      ${row('Deducciones','−'+mny(cents(R.ded-R.irpf)),'withheld')}
+      ${row('IRPF','−'+mny(R.irpf),'taxed')}
+    </details>
     <p class="muted">${n1(hTot)} h · ${PMES[wm-1]} ${wy}. ${i.ext||R.lines.some(l=>l.football)?'Otros servicios y partidos incluidos en el salario. ':''}Extras de Indra a partir de ${n1(R.ordH)} h.</p>
     </section>
     ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
@@ -2820,14 +2848,6 @@ function vNomina(){
       ${row('Con plus de responsable',n1(P.resp?i.resp:0)+' h')}
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     </section>
-    ${!PV.hide?`<details class="card" id="extra-detail"><summary>Horas extra · Bruto y neto adicional</summary>
-    <p class="muted">Indra · ${PMES[wm-1]} ${wy} · Solo el exceso sobre ${n1(R.ordH)} h. Los pluses y otros servicios se mantienen aparte.</p>
-    ${base.otH?(()=>{
-      const rows=items;
-      return rows.map(({job,hours,gross,net})=>row((job.date?dateShort(job.date)+' · '+job.start+'–'+job.end:'Ajuste mensual')+' · '+String(hours).replace('.',',')+' h extra',eur(gross)+' / '+eur(net),'earned')).join('')+
-        row('Total bruto',eur(rows.reduce((n,x)=>n+x.gross,0)),'earned')+
-        row('Neto adicional estimado',eur(rows.reduce((n,x)=>n+x.net,0)),'earned');
-    })():'<p>Sin horas por encima del cómputo.</p>'}</details>`:''}
     </details>
     <details class="card pay-group"><summary>Pluses y conceptos manuales</summary>
     <section class="manual-pay">
@@ -2843,23 +2863,6 @@ function vNomina(){
       <p class="muted">Tarifa vacía = convenio del año trabajado (${eur(rate)}/km). Tarifa fija y exenciones se aplican a todos los meses. Por defecto todo cotiza y tributa en esta estimación. Indica solo exenciones verificadas en tu nómina.</p>
       ${fields(DIETS.map(([label,...rates],j)=>['d'+(j+1),label+' · '+eur(rates[wy-2026]??rates[y-2026]),1]))}
       <label><input type="checkbox" data-a="pcb" data-k="dietExempt" ${P.dietExempt?'checked':''}> Dietas exentas de IRPF y cotización</label>`}</details>
-    </details>
-    <details class="card pay-group"><summary>Deducciones e impuestos</summary>
-    <section class="total-deductions">
-      ${row('Bruto total',mny(R.dev),'earned')}
-      ${row('Cotizaciones y descuentos','−'+mny(cents(R.ded-R.irpf)),'withheld')}
-      ${row('IRPF total','−'+mny(R.irpf),'taxed')}
-      ${row('Total neto',mny(R.liq),'earned')}</section>
-    <details class="card"><summary>Detalle del salario con extras de Indra</summary>
-      ${R.lines.filter(l=>!l.separatePay&&!l.site).map(income).join('')}
-      ${i.outside.map(g=>`<h3>${esc(g.name)}</h3>${R.lines.filter(l=>l.site===g.name).map(income).join('')}`).join('')}
-      ${row('Bruto del mes',mny(cents(R.dev-(bonus?.amt||0))),'earned')}
-      ${[...R.ssLines,...R.deds].map(deduct).join('')}
-      ${row('IRPF · '+n1(R.tipo)+' %','−'+mny(cents(R.irpf-bonusTax)),'taxed')}
-    </details>
-    <details class="card"><summary><span>${bonus?esc(bonus.label):'Paga extraordinaria'}<small>${bonus?'Abono separado':'Sin abono separado este mes'}</small></span><b>${mny(extraNet)}</b></summary>
-      ${bonus?row('Paga bruta',mny(bonus.amt),'earned')+row('IRPF','−'+mny(bonusTax),'taxed'):'<p class="muted">Las pagas prorrateadas se incluyen en el salario mensual. Puedes revisar las fechas en Configuración de la nómina.</p>'}
-    </details>
     </details>
     <details class="card pay-group"><summary>Convenio y configuración salarial</summary>`;
   h+=`<details class="card" id="pay-annual"><summary>Resumen ${y}</summary><div></div></details>`;

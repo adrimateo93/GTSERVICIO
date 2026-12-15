@@ -462,7 +462,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v80";display:block;text-align:center;
+  content:"Gestión Indra · v81";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -937,15 +937,15 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #plan-base,#month-base{margin:10px 0}
 .changed-list summary{color:var(--mu)}
 .pay-split details{margin:0;border-bottom:1px solid var(--ln)}
-.pay-split details>summary,.pay-split footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 0}
+.pay-split details>summary,#net-total summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 0}
 .pay-split summary span{flex:1 1 124px;font-weight:650;min-width:0}
 .pay-split summary span:before{content:'› ';color:var(--focus)}
 .pay-split details[open] summary span:before{content:'⌄ '}
 .pay-split summary::after{display:none}
 .pay-split summary small{display:block;font-size:12px;font-weight:400;letter-spacing:0;margin-top:5px}
-.pay-split summary b,.pay-split footer strong{margin-left:auto;font-variant-numeric:tabular-nums;color:light-dark(#087354,#74e2b9);font-size:clamp(16px,4.7vw,21px)}
-.pay-split footer{padding-bottom:0;font-weight:700}
-.pay-split footer strong{font-size:clamp(22px,6.6vw,32px)}
+.pay-split summary b,#net-total summary strong{margin-left:auto;font-variant-numeric:tabular-nums;font-size:clamp(16px,4.7vw,21px)}
+#net-total summary{padding-bottom:0;font-weight:700}
+#net-total summary strong{font-size:clamp(22px,6.6vw,32px)}
 #view[data-page=nomina] .pay-row{flex-wrap:wrap;gap:5px}
 #view[data-page=nomina] .pay-row span{flex:1 1 130px;overflow-wrap:anywhere}
 #view[data-page=nomina] .pay-row b{margin-left:auto;max-width:100%;white-space:normal}
@@ -985,12 +985,12 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .pay-group details.card+details{border-top:1px solid var(--ln)}
 #view .pay-group details.card>summary{font-size:14px}
 .net-parts{margin-top:8px;font-variant-numeric:tabular-nums}
-.net-parts .pay-row b{font-size:clamp(16px,4.6vw,21px)}
+.net-parts .pay-row b{font-size:14px}
 .net-parts .ot-net{color:light-dark(#1852ad,#91bdff)}
 .net-parts .bonus-net{color:light-dark(#7342b4,#c7a6ff)}
 .net-parts .ot-net span:before{background:#568eef}
 .net-parts .bonus-net span:before{background:#ac78f2}
-.pay-split footer{border-top:1px solid var(--ln)}
+#net-total summary{border-top:1px solid var(--ln)}
 .pay-split>p.muted{font-size:12px;line-height:1.45;margin:8px 0 0}
 #sheetbox .planner-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
 #sheetbox .planner-actions .btn{font-size:13px;padding:7px;line-height:1.25}
@@ -1010,3 +1010,11 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view[data-page=nomina] .pay-group details>summary small{display:block;color:var(--mu)}
 #plan-summary [data-revision]{display:block;text-align:left;width:100%;margin:5px 0}
 #plan-summary [data-revision]:disabled{color:var(--focus);opacity:1;border:1px solid currentColor}
+.pay-split .net-parts summary{padding:10px 0;min-height:46px;list-style:none}
+.pay-split summary::-webkit-details-marker{display:none}
+.pay-split .net-caption{display:block;font-size:12px;letter-spacing:0;margin:13px 0 2px}
+.pay-split .net-parts details[open]{padding-bottom:8px}
+.pay-split .net-parts .pay-row{font-size:13px}
+#net-total{border:0}
+#net-total summary{border:0;padding:12px 0 2px;list-style:none}
+#net-total summary strong{color:light-dark(#087354,#74e2b9)}
