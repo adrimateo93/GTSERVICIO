@@ -3,7 +3,7 @@ import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=58';
+import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=69';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -200,10 +200,25 @@ function sheet(html){
     bar.querySelector('strong').id='panel-title';
     if(planner)box.querySelectorAll('[data-a="planning"]').forEach(el=>el.remove());
   }
+  if(box.querySelector('#job-form,#tsv,#sv-note,#ws,#ssv')){
+    const bar=box.querySelector('.planner-head');
+    bar.dataset.editable='yes';
+  }
   $('#sheet').hidden=false;
   box.scrollTop=0;
 }
+const sheetBox=$('#sheetbox');
+function markEdited(){
+  const bar=sheetBox.querySelector('.planner-head[data-editable]');
+  if(bar)bar.dataset.dirty='yes';
+}
+sheetBox.addEventListener('input',markEdited);
+sheetBox.addEventListener('click',e=>{if(e.target.closest('#sv-gallery [data-remove]'))markEdited();});
+function canDismiss(){
+  return !sheetBox.querySelector('.planner-head[data-dirty]')||confirm('¿Descartar los cambios sin guardar?');
+}
 function plannerBack(){
+  if(!canDismiss())return;
   const box=$('#sheetbox');
   if(!panels?.stack.length)return closeSheet();
   if(box.allowClose&&!box.allowClose())return;
@@ -220,11 +235,11 @@ function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClos
   panels=null;
   delete window.__imp;
   if($('#sv-note')||$('#sv-key')||$('#widget-source')||$('#secret-form')||$('#pay-form'))$('#sheetbox').replaceChildren();}
-$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'&&canDismiss())closeSheet();});
 
 // ---------- vistas ----------
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!e.defaultPrevented&&!$('#sheet').hidden){
+  if(e.key==='Escape'&&$('#lock').hidden&&!e.defaultPrevented&&!$('#sheet').hidden){
     e.preventDefault();
     plannerBack();
   }
@@ -776,6 +791,9 @@ async function replaceState(restored,files){
     }catch{tx.abort();}
   });
   S=restored;widgetVisit=null;
+  positions.clear();
+  PV.auto=true;
+  PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();
   Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false,pick:null,pair:false});
   save();lockInit();render();
 }
@@ -1207,7 +1225,7 @@ function footballEditor(key){
     <button class="btn">Guardar partidos</button></form>`);
   const form=$('#games');
   let dirty=false;
-  if(planner)$('#sheetbox').allowClose=()=>!dirty||confirm('¿Descartar los partidos sin guardar?');
+  $('#sheetbox').allowClose=()=>!dirty||confirm('¿Descartar los partidos sin guardar?');
   form.addEventListener('input',()=>{dirty=true;});
   const read=()=>Object.fromEntries([...new FormData(form)].map(([key,v])=>[key,Number(v)]));
   form.oninput=()=>{const v=read();$('#game-total').textContent='Plus bruto · '+eur(v.pFer*v.rateFer+v.pRia*v.rateRia);};
@@ -1733,7 +1751,7 @@ document.addEventListener('click',e=>{
   else if(a==='cell')(V.pair?pickCell:editCell)(t.dataset.w,t.dataset.date);
   else if(a==='day'){V.date=t.dataset.date;V.mode='dia';render();}
   else if(a==='iss'){const w=S.workers.find(x=>x.id===t.dataset.w);sheet(`<h2>${esc(wname(w))}</h2>`+planningIssues(w.id,V.y,V.m).map(i=>`<div class="chg">Día ${i.day}: ${esc(i.msg)}</div>`).join('')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='close')closeSheet();
+  else if(a==='close'){if(canDismiss())closeSheet();}
   else if(a==='wedit')editWorker(t.dataset.w);
   else if(a==='sedit')editShift(t.dataset.c);
   else if(a==='csv')exportCSV(); else if(a==='ics')exportICS(); else if(a==='pdf')exportPDF(); else if(a==='xls')exportXLSX();
@@ -1745,7 +1763,7 @@ document.addEventListener('click',e=>{
     else if(a==='fopen'){const l=document.createElement('a');l.href=URL.createObjectURL(f.blob);l.target='_blank';l.rel='noopener';l.click();}
     else if(a==='freimp'){tab='archivos';importPDF(new File([f.blob],f.name,{type:f.type}));}
     else if(confirm('¿Eliminar este PDF guardado? Los turnos ya cargados se quitan aparte, en «Meses en el cuadrante».'))idbDel('files',f.id).then(loadFiles);});
-  else if(a==='mdel'||a==='mdelall'){const ks=a==='mdel'?[t.dataset.k]:Object.keys(S.plan);const txt=a==='mdel'?(()=>{const [y,m]=ks[0].split('-').map(Number);return `${MES[m-1]} ${y}`;})():'todos los meses';if(confirm(`¿Quitar el cuadrante de ${txt}? Se borrarán sus turnos.`)){S.history.unshift({ts:Date.now(),desc:`Antes de quitar ${txt}`,plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);S.lastAction={type:'version',ts:S.history[0].ts};ks.forEach(k=>{delete S.plan[k];});save();render();}}
+  else if(a==='mdel'||a==='mdelall'){const ks=a==='mdel'?[t.dataset.k]:Object.keys(S.plan);const txt=a==='mdel'?(()=>{const [y,m]=ks[0].split('-').map(Number);return `${MES[m-1]} ${y}`;})():'todos los meses';if(confirm(`¿Quitar el cuadrante de ${txt}? Se borrarán sus turnos.`)){S.history.unshift({ts:Date.now(),desc:`Antes de quitar ${txt}`,plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);S.lastAction={type:'version',ts:S.history[0].ts};ks.forEach(k=>{delete S.plan[k];for(const w of S.workers)if(w.reference)delete w.reference[k];});save();render();}}
   else if(a==='hist')showHistory(); else if(a==='pin')setPin();
   else if(a==='wipe'){if(confirm('¿Borrar TODOS los datos de este dispositivo?')&&confirm('Esta acción no se puede deshacer. ¿Seguro?')){localStorage.removeItem(KEY);idbDel('kv','state');idbDel('kv',snapshotKey);idbAll('files').then(a=>(a||[]).forEach(f=>idbDel('files',f.id)));S=fresh();render();}}
 });
@@ -1826,8 +1844,51 @@ function editShift(code){
   const s=shiftBy(code)||{code:'',name:'',start:'',end:'',color:'#64748b',kind:'work'};
   sheet(`<h2>${code?'Turno '+esc(code):'Nuevo turno'}</h2><label>Código</label><input id="sc" value="${esc(s.code)}"><label>Nombre</label><input id="sn" value="${esc(s.name)}"><label>Tipo</label><select id="sk"><option value="work" ${s.kind==='work'?'selected':''}>Trabajo</option><option value="off" ${s.kind==='off'?'selected':''}>Libre</option><option value="absence" ${s.kind==='absence'?'selected':''}>Ausencia (vacaciones, baja…)</option></select><div class="row"><div class="sp"><label>Inicio</label><input id="s1" type="time" value="${s.start||''}"></div><div class="sp"><label>Fin</label><input id="s2" type="time" value="${s.end||''}"></div></div><label>Color</label><input type="color" id="sl" value="${s.color}">
   <div class="row"><button class="btn" id="ssv">Guardar</button>${code?'<button class="btn bad" id="sdl">Eliminar</button>':''}<button class="btn sec" data-a="close">Cerrar</button></div>`);
-  $('#ssv').onclick=()=>{const c=$('#sc').value.trim().toUpperCase();if(!c)return;if(c!==code&&shiftBy(c)){alert('Ya existe ese código.');return;}const o=code?s:{};Object.assign(o,{code:c,name:$('#sn').value,kind:$('#sk').value,color:$('#sl').value,start:$('#s1').value||undefined,end:$('#s2').value||undefined});if(!code)S.shifts.push(o);else if(c!==code)for(const k in S.plan)for(const w in S.plan[k])S.plan[k][w]=S.plan[k][w].map(x=>x===code?c:x);save();closeSheet();render();};
-  if(code)$('#sdl').onclick=()=>{if(confirm('¿Eliminar este tipo de turno? Las casillas que lo usan quedarán con código desconocido.')){S.shifts=S.shifts.filter(x=>x.code!==code);save();closeSheet();render();}};
+  function changeCode(next){
+    const replace=value=>value===code?next:value;
+    function update(plan,team){
+      for(const month of Object.values(plan))for(const id of Object.keys(month))month[id]=month[id].map(replace);
+      for(const person of team)for(const ref of Object.values(person.reference||{})){
+        if(Array.isArray(ref?.cells))ref.cells=ref.cells.map(replace);
+      }
+    }
+    const history=S.history.map(entry=>{
+      const plan=JSON.parse(entry.plan),team=JSON.parse(entry.workers);
+      update(plan,team);
+      return {...entry,plan:JSON.stringify(plan),workers:JSON.stringify(team)};
+    });
+    const current=structuredClone({plan:S.plan,workers:S.workers,swaps:S.swaps,edits:S.edits,lastAction:S.lastAction});
+    update(current.plan,current.workers);
+    for(const action of [...current.swaps,...(current.edits||[]),current.lastAction]){
+      for(const item of action?.changes||[]){
+        item.from=replace(item.from);
+        item.to=replace(item.to);
+      }
+    }
+    Object.assign(S,current,{history});
+  }
+  const reserved=['L','V'].includes(code);
+  if(reserved)$('#sc').readOnly=true;
+  $('#ssv').onclick=()=>{
+    const c=$('#sc').value.trim().toUpperCase(),kind=$('#sk').value;
+    const start=$('#s1').value,end=$('#s2').value;
+    if(!c)return alert('Introduce el código del turno.');
+    if(c!==code&&shiftBy(c))return alert('Ya existe ese código.');
+    if((c==='L'&&kind!=='off')||(c==='V'&&kind!=='absence'))return alert('L se utiliza para libres y V para vacaciones.');
+    if(kind==='work'&&(!start||!end||start===end))return alert('Indica una hora de inicio y otra de fin distintas.');
+    if(code&&c!==code){
+      try{changeCode(c);}catch{return alert('No se pudo actualizar el historial. Revisa las versiones guardadas.');}
+    }
+    Object.assign(s,{code:c,name:$('#sn').value.trim()||c,kind,color:$('#sl').value,start:kind==='work'?start:undefined,end:kind==='work'?end:undefined});
+    if(!code)S.shifts.push(s);
+    save();closeSheet();render();
+  };
+  if(code)$('#sdl').onclick=()=>{
+    if(reserved)return alert('Este código se necesita para registrar libres o vacaciones.');
+    const used=Object.values(S.plan).some(month=>Object.values(month).some(row=>row.includes(code)));
+    if(used)return alert('El turno sigue asignado en un cuadrante. Sustituye sus casillas antes de eliminarlo.');
+    if(confirm('¿Eliminar este tipo de turno?')){S.shifts=S.shifts.filter(x=>x.code!==code);save();closeSheet();render();}
+  };
 }
 
 // ---------- importación ----------
@@ -2202,7 +2263,7 @@ function applyImport(){
   const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.external=false;V.f='all';save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;
 }
 function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<button class="btn sm" data-a="compare">Comparar versiones</button>':''}`+(S.history.length?S.history.map((h,i)=>`<div class="wl"><div class="sp">${esc(h.desc)}<div class="muted">${new Date(h.ts).toLocaleString('es-ES')}</div></div><button class="btn sec sm" data-r="${i}">Restaurar</button></div>`).join(''):'<p class="muted">Aún no hay versiones.</p>')+`<br><button class="btn sec" data-a="close">Cerrar</button>`);
-  $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;save();closeSheet();render();}});}
+  $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;save();closeSheet();render();}});}
 
 // ---------- exportar ----------
 function backupForm(file=null){
@@ -2261,23 +2322,43 @@ async function restoreBackup(file,decoded=null){
     if(state.v!==1||!Array.isArray(state.workers)||!state.plan||typeof state.plan!=='object')throw new Error('El archivo no es una copia válida.');
     const restored=Object.assign(fresh(),state);
     const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
+    const validTime=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+    const validMonth=k=>/^\d{4}-(0[1-9]|1[0-2])$/.test(k);
+    const duplicateIds=rows=>{
+      const ids=rows.map(r=>r?.id).filter(Boolean);
+      return new Set(ids).size!==ids.length;
+    };
+    function validRoster(plan,team){
+      return record(plan)&&Array.isArray(team)&&!duplicateIds(team)&&
+        team.every(w=>w?.id&&typeof w.name==='string'&&(w.excludedMonths==null||Array.isArray(w.excludedMonths)))&&
+        Object.entries(plan).every(([key,month])=>validMonth(key)&&record(month)&&
+          Object.values(month).every(row=>Array.isArray(row)&&row.every(code=>code==null||typeof code==='string')));
+    }
     if(!record(state.plan)||!record(restored.config)||!Array.isArray(restored.services)||
       !restored.services.some(s=>s?.id===restored.service)||!Array.isArray(restored.shifts)||
       !Array.isArray(restored.tasks)||!Array.isArray(restored.external||[])||
-      restored.workers.some(w=>!w?.id||typeof w.name!=='string')||
-      new Set(restored.workers.map(w=>w.id)).size!==restored.workers.length||
-      Object.values(state.plan).some(month=>!record(month)||Object.values(month).some(row=>!Array.isArray(row)))||
+      restored.services.some(s=>!s?.id||typeof s.name!=='string')||duplicateIds(restored.services)||
+      restored.shifts.some(s=>!s?.code||typeof s.code!=='string'||(s.kind==='work'&&(!validTime(s.start)||!validTime(s.end)||s.start===s.end)))||
+      new Set(restored.shifts.map(s=>s.code)).size!==restored.shifts.length||
+      !Array.isArray(restored.history)||!Array.isArray(restored.swaps)||restored.swaps.some(x=>!Array.isArray(x?.changes))||
+      restored.tasks.some(t=>!t?.id||typeof t.title!=='string'||(t.sub!=null&&!Array.isArray(t.sub)))||duplicateIds(restored.tasks)||
+      !record(restored.payM)||Object.values(restored.payM).some(mm=>!record(mm))||
+      !record(restored.pay)||!record(restored.noResp)||!record(restored.notes)||
+      !validRoster(state.plan,restored.workers)||duplicateIds(restored.external||[])||
+      restored.history.some(h=>!h||!validRoster(JSON.parse(h.plan),JSON.parse(h.workers)))||
       (restored.external||[]).some(job=>!usableJob(job)))
       throw new Error('Hay datos incompletos o repetidos. Se conserva la información actual.');
     prepareState(restored);
-    const files=pdfs?.map(({id,name,ts,type,data})=>{
+    if(pdfs!=null&&(!Array.isArray(pdfs)||duplicateIds(pdfs)))throw Error('Archivo de documentos no válido.');
+    const files=pdfs?.map(({id,name,ts,data})=>{
       if(typeof id!=='string'||typeof name!=='string'||typeof data!=='string'||!Number.isFinite(ts))throw new Error('El archivo contiene un PDF no válido.');
       const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
-      const blob=new Blob([bytes],{type:type||'application/pdf'});
+      if(!new TextDecoder().decode(bytes.subarray(0,1024)).includes('%PDF-'))throw Error('No se reconoce la cabecera de un PDF.');
+      const blob=new Blob([bytes],{type:'application/pdf'});
       return {id,name,ts,type:blob.type,size:blob.size,blob};
     });
     if(!confirm(`Copia verificada · ${restored.workers.length} fichas · ${Object.keys(restored.plan).length} ${Object.keys(restored.plan).length===1?'mes':'meses'}${files?' · '+files.length+' PDF':''}. Se reemplazarán los datos${files?' y los PDF':''} de este dispositivo. ¿Restaurar?`))return;
-    if(S.pinHash)restored.pinHash=S.pinHash;
+    restored.pinHash=S.pinHash;
     await replaceState(restored,files);
   }catch(e){alert('No se pudo restaurar la copia: '+e.message);}
 }

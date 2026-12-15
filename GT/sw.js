@@ -1,4 +1,27 @@
-const C='gs-v68',F=['./','index.html','style.css?v=68','app.js?v=68','security.js?v=50','widget.js?v=54','service.js?v=38','engine.js','importer.js?v=55','payroll.js?v=58','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json','icon-192.png','icon-512.png','icon-180.png'];
+const C='gs-v69',F=['./','index.html','style.css?v=69','app.js?v=69','security.js?v=50','widget.js?v=54','service.js?v=38','engine.js','importer.js?v=55','payroll.js?v=69','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(path=>new Request(path,{cache:'reload'})))));self.skipWaiting();});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>/^gs-v\d+$/.test(x)&&x!==C).map(x=>caches.delete(x))))));
-self.addEventListener('fetch',e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request))));
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET')return;
+  const url=new URL(request.url);
+  const scope=new URL(self.registration.scope);
+  if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
+  const path=url.pathname.slice(scope.pathname.length);
+  const home=request.mode==='navigate'&&(path===''||path==='index.html');
+  event.respondWith((async()=>{
+    const cache=await caches.open(C);
+    if(home&&url.search){
+      try{
+        const response=await fetch(request);
+        if(response.ok)return response;
+        return await cache.match('index.html')||response;
+      }catch(error){
+        const offline=await cache.match('index.html');
+        if(offline)return offline;
+        throw error;
+      }
+    }
+    return await cache.match(request)||fetch(request);
+  })());
+});

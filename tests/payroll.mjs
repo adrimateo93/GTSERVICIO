@@ -27,3 +27,11 @@ const games=inputs=>payroll({cat:'vig',computo:162},2026,10,{hTot:172,...inputs}
 assert.equal(round(games({pFer:2,pRia:1}).dev-games({}).dev),230);
 assert.equal(round(games({pFer:2,pRia:1,rateFer:75.25}).dev-games({}).dev),240.50);
 assert.equal(games({pFer:2,pRia:1}).otH,10);
+// Las simulaciones antiguas no deben alterar una nómina real.
+assert.equal(games({simulatedExtra:50}).otH,10);
+for(const [year,computo] of [[2026,162],[2027,148.5]]){
+ const run=hTot=>payroll({cat:'vig',computo,simulatedExtra:12},year,0,{hTot});
+ assert.equal(run(computo).otH,0);
+ assert.equal(run(computo-1).otH,0);
+ assert.equal(run(computo+0.25).otH,0.25);
+}
