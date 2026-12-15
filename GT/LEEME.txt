@@ -13,8 +13,8 @@ Revisa los festivos en Ajustes → Turnos y cómputo.
 
 Nómina
 Selecciona el tipo de cobro y el cómputo. «Mes vencido» utiliza las horas y los pluses del mes trabajado anterior.
-En Nómina → Convenio y configuración salarial puedes elegir la categoría profesional del mes trabajado.
-En modo automático, «Servicios con y sin arma» permite indicar desde qué fecha cambia Indra. Las excepciones por turno tienen prioridad.
+En Cuadrante → Planificación → Mis horas elige la categoría de Indra o usa la fecha de cambio automática. Las excepciones por turno tienen prioridad.
+Anota la formación y las horas con plus en Mis horas. En Nómina → Pluses y ajustes indica dietas, locomoción, noches especiales y otros importes.
 Los turnos externos tienen su propia modalidad. Los partidos con plus fijo se anotan bajo el cuadrante de Otros servicios.
 Los importes son estimaciones. Comprueba los conceptos y las deducciones en la nómina de la empresa.
 

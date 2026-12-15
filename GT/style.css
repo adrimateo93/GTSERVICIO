@@ -1022,9 +1022,9 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #duty td,#duty th{padding:9px 2px;text-align:right;border-bottom:1px solid var(--ln)}
 #duty th:first-child{text-align:left}
 #duty tbody tr:last-child{font-weight:750;color:var(--focus)}
-#duty .duty-choice{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;font-size:14px;padding:6px 0;overflow-wrap:anywhere}
+#personal-hours .duty-choice{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;font-size:14px;padding:6px 0;overflow-wrap:anywhere}
 #duty select,#duty input{min-width:0;max-width:100%;width:100%;min-height:44px}
-#duty .duty-choice small{display:block;color:var(--mu)}
+#personal-hours .duty-choice small{display:block;color:var(--mu)}
 #view .pay-switches{padding:10px 12px}
 #view[data-page=nomina] .pay-switches .salary-source{display:grid;grid-template-columns: minmax(0,1fr) minmax(195px,59%);margin:0 0 7px;color:var(--tx);font-weight:600}
 .pay-switches .seg{display:grid;grid-template-columns:1fr 1.17fr;gap:4px}
@@ -1034,3 +1034,11 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 @media(max-width:370px){#view[data-page=nomina] .pay-switches .salary-source{grid-template-columns:1fr}}
 .category-picker select{width:100%;max-width:100%;min-height:44px;margin-top:6px}
 .backup-state{width:100%;text-align:left;color:inherit}.backup-state[data-due=true]{border-left:4px solid #e89a23}.safe-area .backup-state{margin:0 0 8px}
+.supplements h3{margin:0 0 4px;font-size:17px}
+.supplements>details,#personal-hours details,#duty{border-top:1px solid var(--border,#8293ad40);margin-top:10px;padding:10px 0 4px}
+.supplements summary,#personal-hours summary,#duty summary{cursor:pointer;font-weight:600;line-height:1.55}
+.supplements label,#personal-hours label:not(.duty-choice){display:block;margin:10px 0;min-width:0}
+#personal-hours input,#personal-hours select,.supplements input,.supplements select{width:100%;min-width:0;box-sizing:border-box}
+#personal-hours button[type=submit]{margin-top:16px;width:100%}
+#personal-hours [hidden]{display:none}
+#sheetbox .planner-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
