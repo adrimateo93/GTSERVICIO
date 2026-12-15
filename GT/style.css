@@ -467,7 +467,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v69";display:block;text-align:center;
+  content:"Gestión Indra · v70";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -898,7 +898,7 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 @media(min-width:650px){#sheetbox{border-radius:24px}}
 #lock {background:linear-gradient(150deg,#07152d,#173d6d)}
 .lockbox {max-width:350px;padding:24px;border-radius:22px;background:var(--card)}
-.lockbox:before {content:'';display:block;width:60px;height:60px;background:url(icon-192.png) center/cover;margin:auto;border-radius:16px}
+.lockbox:before {content:'';display:block;width:60px;height:60px;background:url(icon-192.png?v=70) center/cover;margin:auto;border-radius:16px}
 #pin {text-align:center;letter-spacing:4px}
 #pin::placeholder{letter-spacing:0}
 .safe-area .btn,#pay-form .btn,#secret-form .btn,.pay-ledger .btn,.pay-sim{display:block;width:100%;margin-top:10px;text-align:center;min-height:44px}

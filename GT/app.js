@@ -1,4 +1,4 @@
-import {seal,unseal,hashPIN,checkPIN} from './security.js?v=50';
+import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
@@ -234,7 +234,7 @@ function closeSheet(){const box=$('#sheetbox');if(box.allowClose&&!box.allowClos
   if(panels?.opener?.matches('button'))panels.opener.focus({preventScroll:true});
   panels=null;
   delete window.__imp;
-  if($('#sv-note')||$('#sv-key')||$('#widget-source')||$('#secret-form')||$('#pay-form'))$('#sheetbox').replaceChildren();}
+  if($('#backup-save')||$('#sv-note')||$('#sv-key')||$('#widget-source')||$('#secret-form')||$('#pay-form'))$('#sheetbox').replaceChildren();}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'&&canDismiss())closeSheet();});
 
 // ---------- vistas ----------
@@ -651,7 +651,7 @@ function widgetWelcome(){
     <details><summary>Usar una copia en este navegador</summary>
       <p>En la app original, ve a Ajustes → Copias y seguridad → Guardar copia. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
       <p class="muted">Restaurar sustituye los datos de este navegador. Las dos copias no se sincronizan. Conserva el icono original.</p>
-      <label class="btn sec">Restaurar copia<input id="rest" type="file" accept="application/json" hidden></label>
+      <label class="btn sec">Restaurar copia<input id="rest" type="file" accept=".json,application/json" hidden></label>
     </details></section>`;
 }
 function vInicio(){
@@ -1500,7 +1500,7 @@ function shiftCategories(){
 }
 function vArchivos(){
   return sectionHeader('Archivos','<button class="btn sec sm" data-a="pback">‹ Ajustes</button>')+`
-  <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">Elige un PDF con texto. Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept="application/json"></details></div>
+  <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">Elige un PDF con texto. Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept=".json,application/json"></details></div>
   <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
   <button class="card file-history" data-a="hist">${uiIcon('backup')}<span>Versiones anteriores · ${S.history.length}<small>Recuperar turnos y fichas anteriores a un cambio</small></span>›</button>
@@ -1627,15 +1627,15 @@ function vAjustes(){
   <section class="card safe-area"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div>
     <p class="muted">${S.lastBackup?'Última exportación · '+new Date(S.lastBackup).toLocaleDateString('es-ES'):'Aún no has exportado una copia.'}</p>
     ${!S.lastBackup||Date.now()-S.lastBackup>7*86400000?'<p class="backup-note">Guarda una copia en iCloud Drive. Las copias automáticas solo están en este dispositivo.</p>':''}
-    <button class="btn" data-a="bk">Guardar copia cifrada</button>
+    <button class="btn" data-a="bk">Guardar copia JSON</button>
     <div class="job-pair"><label class="btn sec" style="color:var(--tx)">Restaurar<input type="file" id="rest" accept=".json,application/json" hidden></label>
     <button class="btn sec" data-a="snapshots">Copias locales</button></div>
-    <small>Admite copias JSON anteriores y cifradas. Puedes revisar el contenido antes de confirmar.</small></section>
+    <small>Las nuevas copias se guardan sin contraseña. Solo las copias antiguas cifradas requieren la clave original.</small></section>
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <section class="card safe-area"><div class="ct">${uiIcon('lock')}<b>Bloqueo de la aplicación</b></div>
     ${S.pinHash?`<label>Bloquear tras un periodo de inactividad<select data-a="lock-delay">${[1,5,15,30].map(n=>`<option value="${n}" ${(S.lockMinutes||5)===n?'selected':''}>${n} min</option>`).join('')}</select></label><button class="btn" data-a="lock-now">Bloquear ahora</button>`:''}
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
-    <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. La copia exportada usa su propia contraseña.</small></section>
+    <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <div class="card"><div class="ct">${uiIcon('warning')}<b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
   `)}`;
 }
@@ -1732,7 +1732,7 @@ document.addEventListener('click',e=>{
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${rosterForView().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='bk')backupForm(); else if(a==='lock-now')lockInit(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){navigateTab('ajustes');} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
+  else if(a==='bk')exportBackup(); else if(a==='lock-now')lockInit(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){navigateTab('ajustes');} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){const d=new Date(PV.y,PV.m-1+Number(t.dataset.d),1);payPeriod(d.getFullYear(),d.getMonth()+1);}
   else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
@@ -2266,41 +2266,54 @@ function showHistory(){sheet(`<h2>Versiones anteriores</h2>${S.history.length?'<
   $('#sheetbox').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const h=S.history[+b.dataset.r];if(confirm('¿Restaurar esta versión? El estado actual se guardará antes en el historial.')){S.history.unshift({ts:Date.now(),desc:'Antes de restaurar',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);delete S.lastAction;S.plan=JSON.parse(h.plan);S.workers=JSON.parse(h.workers);V.f="all";if(!me())S.me=null;save();closeSheet();render();}});}
 
 // ---------- exportar ----------
-function backupForm(file=null){
-  const creating=!file;
-  sheet(`<h2>${creating?'Guardar copia cifrada':'Abrir copia cifrada'}</h2>
+async function exportBackup(previous=null){
+  sheet(`<h2>Guardar copia</h2><p>El archivo JSON contiene datos personales y los PDF incluidos. Cualquiera que tenga el archivo podrá leerlos. Guárdalo en una carpeta privada.</p>
+    <p role="status" id="backup-status">Preparando archivo…</p>
+    <button class="btn" id="backup-save" disabled>Guardar archivo</button>`);
+  const msg=$('#backup-status'),button=$('#backup-save');
+  try{
+    const copy=previous?{...previous,pinHash:null}:await backup();
+    if(!button.isConnected)return;
+    const blob=new Blob([JSON.stringify(copy)],{type:'application/json'});
+    const name='gestion-indra-'+(previous?'convertida-':'')+todayStr()+'.json';
+    msg.textContent=copy.workers.length+' fichas · '+Object.keys(copy.plan).length+' meses · '+(copy.pdfs?.length||0)+' PDF';
+    button.disabled=false;
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        if(!await shareFile(blob,name)||!button.isConnected)return;
+        if(!previous){S.lastBackup=copy.lastBackup;save();}
+        closeSheet();render();
+      }catch{msg.textContent='No se pudo guardar el archivo. Vuelve a intentarlo.';}
+      finally{button.disabled=false;}
+    };
+  }catch(err){msg.textContent='No se pudo crear la copia. '+err.message;}
+}
+function openLegacyBackup(file){
+  sheet(`<h2>Copia antigua cifrada</h2>
     <form id="secret-form">
-    <p class="muted">${creating?'Incluye los datos y PDF. Guarda el archivo en iCloud Drive. Si pierdes la contraseña, no podrás recuperar esta copia.':'Introduce la contraseña de esta copia. Podrás revisar su contenido antes de restaurar.'}</p>
-    <label>Contraseña de la copia<input id="pass" type="password" required autocomplete="${creating?'new-password':'current-password'}" ${creating?'minlength="10" placeholder="Al menos 10 caracteres"':''}></label>
-    ${creating?'<label>Repetir contraseña<input id="pass-again" type="password" required autocomplete="new-password"></label>':''}
-    <p role="status"></p><button class="btn">${creating?'Cifrar y guardar':'Verificar copia'}</button>
+      <p>Esta copia necesita su contraseña original. Puedes guardar una versión sin contraseña sin cambiar los datos del dispositivo.</p>
+      <label>Contraseña original<input id="pass" type="password" required autocomplete="current-password"></label>
+      <p role="status"></p><button class="btn">Restaurar copia</button>
+      <button class="btn sec" value="convert">Guardar sin contraseña</button>
     </form>`);
-  const form=$('#secret-form'),msg=form.querySelector('p[role]'),button=form.querySelector('button');
+  const form=$('#secret-form'),msg=form.querySelector('p[role]');
   form.onsubmit=async e=>{
     e.preventDefault();
-    const secret=$('#pass').value;
-    if(creating&&secret!==$('#pass-again').value){msg.textContent='Las contraseñas no coinciden.';return;}
-    button.disabled=true;msg.textContent=creating?'Preparando copia…':'Verificando…';
+    const convert=e.submitter?.value==='convert';
+    const buttons=form.querySelectorAll('button');
+    buttons.forEach(b=>b.disabled=true);
+    msg.textContent='Verificando…';
     try{
-      if(creating){
-        const copy=await backup(secret);
-        if(!form.isConnected)return;
-        const blob=new Blob([JSON.stringify(copy)],{type:'application/json'});
-        const name='gestion-indra-cifrada-'+todayStr()+'.json';
-        form.innerHTML='<p>Copia cifrada preparada. Pulsa para elegir dónde guardarla.</p><button type="button" class="btn">Guardar archivo</button>';
-        form.querySelector('button').onclick=async()=>{
-          if(await shareFile(blob,name)){S.lastBackup=Date.now();save();closeSheet();render();}
-        };
-      }else{
-        const data=await unseal(file,secret);
-        if(!form.isConnected||!$('#lock').hidden)return;
-        closeSheet();await restoreBackup(null,data);
-      }
-    }catch(err){msg.textContent=creating?'No se pudo crear la copia. '+err.message:'Contraseña incorrecta o archivo dañado. Tus datos siguen intactos.';}
-    finally{button.disabled=false;}
+      const data=await unseal(file,$('#pass').value);
+      if(!form.isConnected||!$('#lock').hidden)return;
+      closeSheet();
+      await restoreBackup(null,data,convert);
+    }catch{msg.textContent='Contraseña incorrecta o archivo dañado. Tus datos siguen intactos.';}
+    finally{buttons.forEach(b=>b.disabled=false);}
   };
 }
-async function backup(password){
+async function backup(){
     const files=await idbAll('files');
     if(!files)throw new Error('No se pudo leer el archivo de PDFs de este dispositivo.');
     const pdfs=await Promise.all(files.map(async ({blob,...file})=>({
@@ -2312,12 +2325,12 @@ async function backup(password){
       })
     })));
     const copy={...S,pinHash:null,lastBackup:Date.now(),pdfs};
-    return seal(copy,password);
+    return copy;
 }
-async function restoreBackup(file,decoded=null){
+async function restoreBackup(file,decoded=null,convert=false){
   try{
     const input=decoded||JSON.parse(await file.text());
-    if(!decoded&&input.format==='indra-aes-v1')return backupForm(input);
+    if(!decoded&&input.format==='indra-aes-v1')return openLegacyBackup(input);
     const {pdfs,...state}=input;
     if(state.v!==1||!Array.isArray(state.workers)||!state.plan||typeof state.plan!=='object')throw new Error('El archivo no es una copia válida.');
     const restored=Object.assign(fresh(),state);
@@ -2357,6 +2370,7 @@ async function restoreBackup(file,decoded=null){
       const blob=new Blob([bytes],{type:'application/pdf'});
       return {id,name,ts,type:blob.type,size:blob.size,blob};
     });
+    if(convert)return exportBackup(input);
     if(!confirm(`Copia verificada · ${restored.workers.length} fichas · ${Object.keys(restored.plan).length} ${Object.keys(restored.plan).length===1?'mes':'meses'}${files?' · '+files.length+' PDF':''}. Se reemplazarán los datos${files?' y los PDF':''} de este dispositivo. ¿Restaurar?`))return;
     restored.pinHash=S.pinHash;
     await replaceState(restored,files);
