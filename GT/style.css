@@ -1042,3 +1042,17 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #personal-hours button[type=submit]{margin-top:16px;width:100%}
 #personal-hours [hidden]{display:none}
 #sheetbox .planner-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pay-sections{position:sticky;top:0;z-index:8;display:grid;grid-template-columns:1.13fr .91fr 1.16fr .8fr;gap:3px;background:var(--card);border:1px solid var(--ln);border-radius:15px;padding:4px;margin:0 0 12px;box-shadow:0 4px 12px #07173112}
+.pay-sections button,.month-jump{background:none;color:var(--mu);border:none;min-width:0;min-height:44px;font:inherit;font-size:clamp(12px,3.55vw,15px);font-weight:650;padding:0 1px;border-radius:11px;cursor:pointer}
+.pay-sections [aria-current]{background:#2954b8;color:white}
+.month-jump{color:var(--focus);white-space:nowrap;min-width:40px}
+#pay-annual td{padding:6px 3px;text-align:right;font-size:clamp(11px,3.25vw,14px);font-variant-numeric:tabular-nums}
+#pay-annual td:first-child{text-align:left}
+#pay-annual .cur{background:var(--accent-soft)}
+#pay-annual h3,.salary-table h3{margin:0 0 12px}
+#view[data-page=nomina] :is(button,input,summary,select){scroll-margin-top:64px}
+#view .pay-back{width:100%;margin:4px 0 14px}
+#view[data-pay-panel=annual] .salary-period :is(.salary-nav,.salary-pickers label:first-child){display:none}
+#view[data-pay-panel=annual] .salary-pickers{grid-template-columns:1fr}
+#view[data-pay-panel=annual] .salary-pickers label:last-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#view[data-pay-panel=annual] .salary-pickers select{width:auto;margin:0}

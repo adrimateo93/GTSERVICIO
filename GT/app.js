@@ -3,7 +3,7 @@ import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=85';
+import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=86';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -255,7 +255,10 @@ const positions=new Map();
 function navigateTab(dest){
   const area=$('#content-scroll');
   document.activeElement?.blur();
-  if(tab===dest){area.scrollTop=0;return;}
+  if(tab===dest){
+    if(tab==='nomina'&&PV.panel!=='summary')showPayroll('summary');
+    area.scrollTop=0;return;
+  }
   tab=dest;
   if(tab==='nomina'&&PV.auto)currentPay(true);
   else render();
@@ -263,13 +266,16 @@ function navigateTab(dest){
   area.scrollTop=saved?.top||0;
   if(saved?.period===V.y+'-'+V.m&&$('.grid'))$('.grid').scrollLeft=saved.left;
 }
+const payOpen=new Map();
 function render(){
   updateBell();
   document.documentElement.dataset.theme=S.appearance||'auto';
   const view=$('#view');
   const page=view.dataset.page;
   const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.id||d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
-  const opened=tab==='nomina'?(details||positions.get(tab)?.details):null;
+  if(details&&view.dataset.payPanel)payOpen.set(view.dataset.payPanel,details);
+  const opened=tab==='nomina'?payOpen.get(PV.panel):null;
+  if(tab==='nomina')view.dataset.payPanel=PV.panel;
   if(page!==tab){
     if(page)positions.set(page,{top:$('#content-scroll').scrollTop,left:$('.grid')?.scrollLeft||0,period:V.y+'-'+V.m,details});
     view.dataset.page=tab;
@@ -1829,6 +1835,11 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button'))return navigateTab(e.target.closest('#tabs button').dataset.t);
   if(!t)return;const a=t.dataset.a;
+  if(a==='pay-section')return showPayroll(t.dataset.panel);
+  if(a==='annual-month'){
+    PV.panel='summary';
+    return payPeriod(PV.y,+t.dataset.month);
+  }
   if(a==='start-pdf'||a==='start-backup')return $('#'+a).click();
   if(a==='find-action')return findActions();
   if(a==='jump')return jumpTo(t.dataset.key);
@@ -2697,7 +2708,7 @@ function exportICS(){
 
 
 // ---------- nómina ----------
-const PV={y:null,m:null,hide:false,auto:true};
+const PV={panel:'summary',y:null,m:null,hide:false,auto:true};
 const raiseLabel=y=>'+'+INC[y].toLocaleString('es-ES')+' %';
 function payPeriod(y,m,auto=false){
   if(!auto&&(!PYEARS.includes(y)||m<1||m>12))return;
@@ -2842,11 +2853,6 @@ function payCalc(y,m){
   return {R,hasData,projection,base,i,i0,overtimeRows,hTot:r1(hTot+i.ext),wy,wm,mc};
 }
 const mny=n=>PV.hide?'•••• €':eur(n);
-let annualView;
-document.addEventListener('toggle',e=>{
-  const d=e.target;
-  if(d.id==='pay-annual'&&d.open&&d.isConnected&&!d.lastElementChild.childElementCount)d.lastElementChild.innerHTML=annualView();
-},true);
 const hourFields=[['hForm','Formación fuera de jornada'],['hRad','Radioscopia'],['hAer','Aeropuerto'],['hRadA','Radioscopia aeroportuaria'],['hFil','Filtro de rotación']];
 function personalHours(key){
   const [y,m]=key.split('-').map(Number),i=payInputs(y,m);
@@ -2932,9 +2938,27 @@ function dutyPanel(i,R,y,m){
     <div class="pay-row"><span>Extras de Indra y externas</span><b>${mny(additional)}</b></div>
     </details>`;
 }
+const payrollPanels={summary:'Resumen',supplements:'Pluses',agreement:'Convenio',annual:'Anual'};
+function showPayroll(panel){
+  if(!Object.hasOwn(payrollPanels,panel))return;
+  const input=document.activeElement;
+  if(input?.matches('#view input')&&!input.reportValidity())return;
+  input?.blur();
+  PV.panel=panel;
+  render();
+  $('#content-scroll').scrollTop=0;
+  $('.pay-sections [aria-current]')?.focus({preventScroll:true});
+}
+// El cambio de un campo puede reconstruir el formulario antes del clic.
+document.addEventListener('mousedown',e=>{
+  if(e.target.closest('[data-a="pay-section"]')&&document.activeElement?.matches('#view input'))e.preventDefault();
+});
 function vNomina(){
   const {y,m}=PV,P=S.pay;
   let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
+    <nav class="pay-sections" aria-label="Apartados de nómina">
+      ${Object.entries(payrollPanels).map(([id,label])=>`<button data-a="pay-section" data-panel="${id}" ${PV.panel===id?'aria-current="page"':''}>${id==='summary'&&PV.panel!==id?'‹ ':''}${label}</button>`).join('')}
+    </nav>
     <section class="card salary-period">
       <div class="salary-pickers">
         <label>Mes de nómina<select data-a="payperiod">${PMES.map((name,i)=>`<option value="${i+1}" ${m===i+1?'selected':''}>${name}</option>`).join('')}</select></label>
@@ -2951,8 +2975,13 @@ function vNomina(){
 
     </section>`;
   const workPeriod=P.venc?prevYM(y,m):[y,m];
-  h+=`<section class="card pay-switches"><div class="salary-source"><span>Tipo de cobro</span><div class="seg" role="group" aria-label="Tipo de cobro"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0" aria-pressed="${!P.venc}">Mensual</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1" aria-pressed="${!!P.venc}">Mes vencido</button></div></div>${monthTarget(...workPeriod)}</section>`;
+  const switches=`<section class="card pay-switches"><div class="salary-source"><span>Tipo de cobro</span><div class="seg" role="group" aria-label="Tipo de cobro"><button class="btn ${P.venc?'sec':''} sm" data-a="pvenc" data-v="0" aria-pressed="${!P.venc}">Mensual</button><button class="btn ${P.venc?'':'sec'} sm" data-a="pvenc" data-v="1" aria-pressed="${!!P.venc}">Mes vencido</button></div></div>${monthTarget(...workPeriod)}</section>`;
+  const back='<button class="btn sec pay-back" data-a="pay-section" data-panel="summary">‹ Volver al resumen</button>';
   const C=payCalc(y,m);
+  if(PV.panel==='annual'&&!C.noMe){
+    return h+`<section class="card" id="pay-annual"><h3>Resumen anual · ${y}</h3>${annualView()}</section>`+back;
+  }
+  if(PV.panel==='summary'||!C.R)h+=switches;
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.collisions)return h+`<div class="card warn">Hay turnos de Indra que se solapan con el día siguiente. Revisa en Planificación los turnos del ${C.collisions.map(dateShort).join(', ')}. El cálculo queda pendiente para evitar sumar horas dos veces.</div>`;
   if(C.range)return h+`<div class="card muted">${y===2026&&m===1?'Mes vencido requiere las tarifas de diciembre de 2025, que no están disponibles. Selecciona Mensual para consultar enero.':'Las tablas del convenio van de 2026 a 2030.'}</div>`;
@@ -2971,7 +3000,7 @@ function vNomina(){
   const extraGross=cents(items.reduce((sum,r)=>sum+r.gross,0));
   const salaryGross=cents(R.dev-(bonus?.amt||0)-extraGross);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
-  h+=`<section class="card net-card pay-split">
+  if(PV.panel==='summary')return h+`<section class="card net-card pay-split">
     <small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small>
     <section class="net-parts">
       <details id="salary-detail"><summary><span>Salario y pluses</span><b class="earned">${mny(monthlyNet)}</b></summary>
@@ -3027,7 +3056,8 @@ function vNomina(){
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     </section>
     </details>
-    <section class="card supplements"><h3>Pluses y ajustes</h3>
+    `;
+  if(PV.panel==='supplements')return h+`<section class="card supplements"><h3>Pluses y ajustes</h3>
     <small>Mes trabajado · ${PMES[wm-1]} ${wy}</small>
     ${PV.hide?'<p>Muestra los importes para editar los conceptos.</p>':`
     ${wm===12?`<label>Nochebuena y Nochevieja<select data-a="pmm" data-k="special">
@@ -3048,16 +3078,15 @@ function vNomina(){
       <small>Nómina de ${PMES[m-1]} ${y}. Los partidos ya se incluyen desde Planificación.</small>
       <label>Concepto del plus<input data-a="pmm" data-k="plusName" maxlength="50" placeholder="Ej. EZ" value="${esc(mc.plusName||'')}"></label>
       ${fields([['plus','Plus bruto (€)'],['ded','Descuento (€)']],mc)}</details>`}</section>
-    <details class="card pay-group"><summary>Convenio y configuración salarial</summary>`;
-
-  annualView=()=>{
+    `+back;
+  function annualView(){
   let tl=0,tb=0,n=0;const rows=[...Array(12)].map((_,k)=>{const cc=k+1===m?C:payCalc(y,k+1);if(cc.collisions||cc.range)return `<tr><td>${PMES[k].slice(0,3)}</td><td colspan="3">${cc.range?'Sin tarifa':'Revisar solapamiento'}</td></tr>`;if(!cc.R||!cc.hasData)return `<tr class="muted"><td>${PMES[k].slice(0,3)}</td><td colspan="3" style="text-align:right">sin cuadrante</td></tr>`;n++;tl+=cc.R.liq;tb+=cc.R.dev;
-    return `<tr class="${k+1===m?'cur':''}"><td>${PMES[k].slice(0,3)}</td><td>${r1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
-  return `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">Suma los meses con turnos o partidos (${n} de 12).</p>`;
+    return `<tr class="${k+1===m?'cur':''}"><td><button class="month-jump" aria-label="Abrir nómina de ${PMES[k]}" data-a="annual-month" data-month="${k+1}">${PMES[k].slice(0,3)} ›</button></td><td>${n1(cc.hTot)} h</td><td>${mny(cc.R.dev)}</td><td><b>${mny(cc.R.liq)}</b></td></tr>`;}).join('');
+  return `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(tb)}</td><td>${mny(tl)}</td></tr></table></div><p class="muted">${n} de 12 meses con datos. Pulsa un mes para abrir su nómina.</p>`;
   };
   const payTable=tablaConvenio(i.category);
-  h+=`<p>Categoría de referencia · ${esc(PCATS[i.category].name)}</p>
-  <details class="card salary-table"><summary>Convenio · 2026–2030</summary>
+  const agreement=`<section class="card salary-table"><h3>Convenio · 2026–2030</h3><p>Categoría de referencia · ${esc(PCATS[i.category].name)}</p>
+
   <p class="muted">Estimación mensual de ${PMES[m-1].toLowerCase()} con las mismas ${n1(hTot)} h de ${MES[wm-1].toLowerCase()}, pluses y ajustes. El cómputo y la antigüedad se calculan para cada año.</p>
   ${!P.ingreso?'<p class="muted">Añade tu fecha de antigüedad en Configuración de la nómina para incluirla.</p>':''}
   <div class="projection"><div><span>Año</span><span>Bruto</span><span>Neto est.</span></div>
@@ -3073,7 +3102,7 @@ function vNomina(){
     </details>`;
   }).join('')}</div>
   <p class="muted">Pulsa cada año para ver los conceptos. Los importes incluyen las pagas del mes según tu configuración.</p>
-    <p class="muted">Subidas pactadas en el <a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569" target="_blank" rel="noopener">convenio estatal de seguridad</a>. No se anticipan posibles revisiones por IPC.</p></details>`;
+    <p class="muted">Subidas pactadas en el <a href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569" target="_blank" rel="noopener">convenio estatal de seguridad</a>. No se anticipan posibles revisiones por IPC.</p></section>`;
   // configuración
 
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
@@ -3087,8 +3116,7 @@ function vNomina(){
   <label>Horas festivas: criterio</label><select data-a="pc" data-k="festCrit"><option value="inicio" ${P.festCrit==='inicio'?'selected':''}>Como el cuadrante de la empresa (turno entero si empieza en festivo)</option><option value="natural" ${P.festCrit==='natural'?'selected':''}>Solo las horas que caen en día festivo</option></select>
   
   <p class="muted">Estimación con el cómputo configurado. En cuadrante anual contrasta las extras con la jornada asignada. El plus nocturno cubre la jornada hasta 8 h si hay al menos 4 h nocturnas. Para festivos por día natural, elige solo las horas de ese día. Comprueba cotizaciones, topes, IRPF y pluses en tu recibo.</p></div></details>`;
-  h+=`<details class="card" id="pay-annual"><summary>Resumen ${y}</summary><div></div></details>`;
-  return h+'</details>';
+  return h+agreement+back;
 }
 
 // ---------- cambios de turno ----------

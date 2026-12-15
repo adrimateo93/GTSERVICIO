@@ -66,13 +66,24 @@ with sync_playwright() as pw:
     click('[data-t=nomina]')
     click('#roster-summary>summary')
     assert 'Formación' in p.inner_text('#roster-summary')
+    click('[data-panel=supplements]')
     p.select_option('[data-k=special]', '2')
     click('#diets summary')
     p.fill('[data-k=d1]', '1')
     p.locator('[data-k=d1]').blur()
     click('#mileage>summary')
     p.fill('[data-k=km]', '20')
-    p.locator('[data-k=km]').blur()
+    click('[data-panel=agreement]')
+    p.wait_for_selector('.salary-table')
+    click('.projection [data-year="2027"] summary')
+    p.evaluate("document.querySelector('#content-scroll').scrollTop=1600")
+    assert p.evaluate("Math.abs(document.querySelector('.pay-sections').getBoundingClientRect().top-document.querySelector('#content-scroll').getBoundingClientRect().top)<3")
+    click('[data-panel=annual]')
+    click('[data-a=annual-month][data-month="12"]')
+    assert p.input_value('[data-a=payperiod]')=='12'
+    click('[data-panel=supplements]')
+    assert p.input_value('[data-k=km]')=='20'
+    click('.pay-back')
     assert p.evaluate("testApp.payCalc(2026,12).R.lines.filter(l=>/Locomoción|Dieta|Nochebuena|Formación/.test(l.label)).length")==4
     click('[data-a=pvenc][data-v="1"]')
     assert p.get_attribute('[data-a=my-hours]','data-period') == '2026-11'
@@ -115,6 +126,11 @@ with sync_playwright() as pw:
         for tab in ['inicio','cuadrante','nomina','tareas','ajustes']:
             click('[data-t='+tab+']')
             p.wait_for_timeout(200)
+            if tab=='nomina':
+                for panel in ['agreement','annual','supplements','summary']:
+                    click('.pay-sections [data-panel='+panel+']')
+                    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && !document.querySelector('.pay-sections button[aria-current]').matches(':disabled')"), (width,panel)
+                    assert 'Algo ha fallado' not in p.inner_text('#view')
             assert 'Algo ha fallado' not in p.inner_text('#view')
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && Math.abs(document.querySelector('#tabs').getBoundingClientRect().bottom-innerHeight)<2"), (width,tab)
     assert not errors, errors

@@ -12,6 +12,7 @@ Para incluir o excluir a alguien de un mes, abre Cuadrante → Planificación �
 Revisa los festivos en Ajustes → Turnos y cómputo.
 
 Nómina
+Usa la barra fija para cambiar entre Resumen, Pluses, Convenio y Anual. Pulsa un mes con datos en Anual para abrir su nómina. Para volver al resumen, toca Resumen o la pestaña inferior Nómina.
 Selecciona el tipo de cobro y el cómputo. «Mes vencido» utiliza las horas y los pluses del mes trabajado anterior.
 En Cuadrante → Planificación → Mis horas elige la categoría de Indra o usa la fecha de cambio automática. Las excepciones por turno tienen prioridad.
 Anota la formación y las horas con plus en Mis horas. En Nómina → Pluses y ajustes indica dietas, locomoción, noches especiales y otros importes.
