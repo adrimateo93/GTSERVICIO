@@ -462,7 +462,7 @@ html.installed, html.installed body {height:100vh}
   html,body {height:100vh}
 }
 #view[data-page="ajustes"]::after{
-  content:"Gestión Indra · v82";display:block;text-align:center;
+  content:"Gestión Indra · v83";display:block;text-align:center;
   padding:12px 0;color:var(--mu);font-size:13px;
 }
 
@@ -1032,3 +1032,4 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .work-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px;color:var(--mu);font-size:12px}
 .work-period button{border:0;background:none;color:var(--focus);cursor:pointer;padding:4px 0;font:inherit}
 @media(max-width:370px){#view[data-page=nomina] .pay-switches .salary-source{grid-template-columns:1fr}}
+.category-picker select{width:100%;max-width:100%;min-height:44px;margin-top:6px}

@@ -29,7 +29,7 @@ const PAGAS={2:'marzo',6:'julio',11:'Navidad'};
 const PK={2:'pgMar',6:'pgJul',11:'pgNav'};
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 export const CATS={
-  vig:{name:'Vigilante de seguridad',tri:25.51,quin:45.86,noct:1.26,vig:true,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad mínima',24.08,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
+  vig:{name:'Vigilante de seguridad sin arma',tri:25.51,quin:45.86,noct:1.26,vig:true,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad mínima',24.08,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
   vigarma:{name:'Vigilante de seguridad con arma',tri:25.51,quin:45.86,noct:1.26,vig:true,arma:true,hourPeli:24.08,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad por servicio armado',179.90,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.28,'x',0]]},
   expl:{name:'Vigilante de explosivos',tri:25.51,quin:45.86,noct:1.26,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad',210.55,'s',1],['act','Plus de actividad',40.17,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',112.25,'x',0]]},
   guarda:{name:'Guarda rural',tri:25.51,quin:45.86,noct:1.26,items:[['base','Salario base',1161.28,'s',1],['peli','Peligrosidad',201.13,'s',1],['trans','Plus de transporte',137.81,'x',0],['vest','Plus de vestuario',116.19,'x',0]]},

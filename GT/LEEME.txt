@@ -1,12 +1,25 @@
-GESTIÓN DE SERVICIO - web app para iPhone (sin Mac)
+GESTIÓN INDRA
 
-INSTALAR (gratis, una sola vez)
-1. En github.com crea un repositorio nuevo (público) llamado, por ejemplo, "servicio".
-2. Sube TODOS los archivos de esta carpeta (botón "Add file > Upload files"). Si vas a subir datos reales, mejor repositorio privado + GitHub Pages solo si tu plan lo permite; la app no contiene datos tuyos, los datos viven solo en el iPhone.
-3. Settings > Pages > Branch: main / (root) > Save. Tras 1-2 min tendrás una dirección https://TU-USUARIO.github.io/servicio/
-4. Abre esa dirección en SAFARI en el iPhone > Compartir > "Añadir a pantalla de inicio".
-5. Ajustes > Importar cuadrante > elige el PDF de 2027. Para diciembre de 2026 importa tambien su PDF.
+Primer uso en el iPhone
+Abre la aplicación en Safari. Pulsa Compartir y elige «Añadir a pantalla de inicio».
+En Inicio puedes importar un cuadrante PDF, restaurar una copia JSON o crear el equipo a mano.
+Para importar otro cuadrante, abre Ajustes → Archivos. Revisa las fichas antes de aplicar los turnos.
+Los PDF escaneados como imágenes requieren reconocimiento de texto previo.
 
-NOTAS
-- Los datos se guardan en el iPhone. Haz copias de seguridad (Ajustes > Exportar copia).
-- Festivos: ajústalos en Ajustes. Con el PDF de 2027, enero, febrero (9), mayo (17), octubre (12) y noviembre (1) cuadran; marzo, julio y diciembre dependen de festivos locales a confirmar.
+Equipo y turnos
+En Cuadrante → Equipo puedes ordenar las filas sin cambiar los turnos de cada persona.
+Para incluir o excluir a alguien de un mes, abre Cuadrante → Planificación → Equipo y revisión → Vigilantes por mes.
+Revisa los festivos en Ajustes → Turnos y cómputo.
+
+Nómina
+Selecciona el tipo de cobro y el cómputo. «Mes vencido» utiliza las horas y los pluses del mes trabajado anterior.
+En Nómina → Convenio y configuración salarial puedes elegir la categoría profesional del mes trabajado.
+En modo automático, «Servicios con y sin arma» permite indicar desde qué fecha cambia Indra. Las excepciones por turno tienen prioridad.
+Los turnos externos tienen su propia modalidad. Los partidos con plus fijo se anotan bajo el cuadrante de Otros servicios.
+Los importes son estimaciones. Comprueba los conceptos y las deducciones en la nómina de la empresa.
+
+Copias
+Los datos se guardan en el dispositivo. Para trasladarlos, entra en Ajustes → Copias y seguridad → Guardar copia JSON.
+Guarda el archivo en una carpeta privada. Contiene datos personales y PDF sin contraseña. No lo subas a GitHub.
+Puedes recuperar solo un mes de turnos de Indra para fichas coincidentes. «Restaurar todo» sustituye los datos de destino.
+Las copias de distintos dispositivos no se sincronizan automáticamente.
