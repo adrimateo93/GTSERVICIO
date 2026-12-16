@@ -24,3 +24,7 @@ Los datos se guardan en el dispositivo. Para trasladarlos, entra en Ajustes → 
 Guarda el archivo en una carpeta privada. Contiene datos personales y PDF sin contraseña. No lo subas a GitHub.
 Puedes recuperar solo un mes de turnos de Indra para fichas coincidentes. «Restaurar todo» sustituye los datos de destino.
 Las copias de distintos dispositivos no se sincronizan automáticamente.
+
+Inicio muestra el avance del cómputo de Indra. Abre Balance anual para establecer un objetivo por persona y año. Si faltan días, la previsión usa el ritmo de los meses completos respecto a sus cómputos.
+En Planificación, Crear secuencia repite un patrón entre fechas. Revisa la vista previa antes de aplicar. Última recupera la última secuencia aplicada.
+En Nómina → Anual se distinguen los importes acumulados de la previsión. En Pluses, confirma las noches del 24 y 31 de diciembre si corresponde. La sugerencia identifica turnos que empiezan ese día y cruzan la medianoche.

@@ -1056,3 +1056,36 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view[data-pay-panel=annual] .salary-pickers{grid-template-columns:1fr}
 #view[data-pay-panel=annual] .salary-pickers label:last-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #view[data-pay-panel=annual] .salary-pickers select{width:auto;margin:0}
+/* Resúmenes y controles comunes */
+#view .card,#sheetbox .card{border-radius:16px;padding:14px;margin-block:10px}
+#view .ct,#sheetbox .ct{gap:9px;align-items:center;font-size:16px;line-height:1.35}
+#view .ct svg,#sheetbox .ct svg{width:20px;height:20px;flex-shrink:0}
+#view .btn,#sheetbox .btn{border-radius:12px;font-weight:650}
+#view .btn.sm,#sheetbox .btn.sm{min-height:40px}
+#view .summary-line{padding:8px 0}
+#view .muted,#sheetbox .muted{line-height:1.45}
+.goal-box{padding:12px;border-radius:13px;background:var(--accent-soft);margin:12px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.goal-label,.goal-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+.goal-label b,.goal-link{color:var(--focus)}
+.goal-box progress{width:100%;height:10px;border:none;border-radius:8px;overflow:hidden;background:var(--ln);accent-color:var(--ac);margin:12px 0}
+.goal-box progress::-webkit-progress-bar{background:var(--ln)}
+.goal-box progress::-webkit-progress-value{background:linear-gradient(90deg,#346bee,#12a995);border-radius:8px}
+.goal-link{background:none;border:0;padding:12px 0 0;font:inherit;font-weight:650;min-height:42px}
+.goal-edit{align-items:flex-end;margin:12px 0}
+.goal-edit label{flex:1;min-width:120px;margin:0}
+.goal-edit input,.goal-edit .btn{margin:4px 0 0;min-height:44px}
+.net-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end}
+.net-chart button{border:0;background:none;color:var(--tx);display:flex;flex-direction:column;justify-content:end;align-items:center;gap:5px;height:112px;font:inherit;font-size:12px;padding:0;cursor:pointer}
+.net-chart button:disabled{opacity:.55}
+.net-chart span{width:85%;max-width:38px;border-radius:5px 5px 2px 2px}
+.cycle-buttons{display:flex;flex-wrap:wrap;gap:5px}
+.cycle-buttons button{padding:4px;background:var(--accent-soft);border-radius:10px;border:1px solid var(--ln);min-height:42px;min-width:42px}
+#series-pattern .row{flex-wrap:wrap}
+#series-pattern .btn{flex:1;min-width:72px}
+@media(prefers-reduced-motion:no-preference){
+#view .btn,#sheetbox .btn,.pay-sections button,.cycle-buttons button{transition:background-color .15s,transform .15s}
+#view .btn:active,#sheetbox .btn:active,.cycle-buttons button:active{transform:scale(.97)}
+#view[data-page=nomina] .salary-period~section{animation:appear87 .16s ease-out}
+@keyframes appear87{from{opacity:.65;transform:translateY(3px)}}
+}
+#series-form [hidden],#series-save[hidden]{display:none!important}

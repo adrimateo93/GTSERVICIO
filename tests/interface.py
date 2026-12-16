@@ -121,6 +121,33 @@ with sync_playwright() as pw:
       s.pay.venc=true;
       check(payCalc(2027,1).wy===2026 && payCalc(2027,1).wm===12,'Cambio de año');
     }""")
+    p.select_option('[data-a=payyear]', '2027')
+    p.select_option('[data-a=payperiod]', '1')
+    click('[data-panel=supplements]')
+    p.select_option('[data-k=special]', '0')
+    assert p.locator('[data-a=confirm-special]').count()==1
+    click('[data-a=confirm-special]')
+    assert p.input_value('[data-k=special]')=='1'
+    assert not p.locator('[data-a=confirm-special]').count()
+    click('[data-t=inicio]')
+    click('[data-a=annual-hours]')
+    p.fill('.goal-edit input','1782')
+    click('.goal-edit button')
+    assert p.input_value('.goal-edit input')=='1782'
+    click('[data-t=cuadrante]')
+    click('[data-a=planning]')
+    click('#build-cycle')
+    p.select_option('#series-who','w1')
+    for code in ['M','L','T','L']:
+        click('[data-cycle='+code+']')
+    p.fill('#series-from','2027-01-01')
+    p.select_option('#cycle-length','3')
+    assert p.input_value('#series-to')=='2027-03-31'
+    click('#series-form button:not([type])')
+    assert '90 cambios' in p.inner_text('#series-result')
+    click('#series-save')
+    assert p.evaluate("""async()=>{const {S}=await import(document.querySelector('script[type=module]').src);
+      return S.plan['2027-03'].w1[0]==='L' && S.lastPattern.length===4}""")
     for width in [320,393,1280]:
         p.set_viewport_size(dict(width=width,height=852))
         for tab in ['inicio','cuadrante','nomina','tareas','ajustes']:
