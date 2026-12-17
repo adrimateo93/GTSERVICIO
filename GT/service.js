@@ -113,7 +113,7 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
          dt.setMonth(dt.getMonth()+1,1);
          dt.setDate(Math.min(anchor,new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate()));
        }else dt.setDate(dt.getDate()+(t.rep==='semanal'?7:1));
-       const next={...t,id:uid(),anchor,done:false,doneAt:null,notified:false,photos:[],
+       const next={...t,id:uid(),createdAt:Date.now(),anchor,done:false,doneAt:null,notified:false,photos:[],
          date:todayStr(dt),due:todayStr(dt)+'T'+dt.toTimeString().slice(0,5),sub:(t.sub||[]).map(s=>({...s,d:false}))};
        t.nextId=next.id;state().tasks.push(next);
      }
@@ -169,7 +169,7 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
      if(!title||!$('#tdate').value)return alert('Completa el título y la fecha.');
      if(rep&&!due)return alert('Elige una fecha límite para la repetición.');
      const ownerId=$('#tow').value;
-     const item={...t,id:t.id||uid(),done:!!t.done,title,due,rep,date:$('#tdate').value,kind:$('#tk').value,owner:ownerId,
+     const item={...t,createdAt:old?t.createdAt:Date.now(),id:t.id||uid(),done:!!t.done,title,due,rep,date:$('#tdate').value,kind:$('#tk').value,owner:ownerId,
        assignedName:ownerId?$('#tow').selectedOptions[0].text:'',cat:$('#tc').value,pri:$('#tp').value,photos,notes:$('#tn').value,
        sub:[...Array.from(document.querySelectorAll('.sv-sub'),el=>({t:el.lastElementChild.value.trim(),d:el.firstElementChild.checked})),
        ...$('#ts').value.split('\n').map(s=>({t:s.trim(),d:false}))].filter(s=>s.t)};

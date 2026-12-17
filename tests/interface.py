@@ -28,6 +28,7 @@ with sync_playwright() as pw:
       const {S:s}=await import(document.querySelector('script[type=module]').src);
       s.workers=['Uno','Dos'].map((name,i)=>({name,id:'w'+i,service:s.service,color:'#4080f0'}));
       s.me='w0';
+      s.pay.venc=false;
       s.plan['2026-12']={w0:Array(20).fill('M'),w1:Array(20).fill('M')};
       s.payM['2026-12']={matches:{w0:{pFer:1,pRia:1}}};
       s.external=['2026-12-01','2026-12-22'].map((date,j)=>({
@@ -36,6 +37,40 @@ with sync_playwright() as pw:
     }""")
     p.reload()
     click = p.click
+    p.wait_for_selector('.shift-meter')
+    assert p.locator('.shift-meter progress').get_attribute('value')=='37'
+    assert '14/12' in p.inner_text('.week-tools')
+    click('[data-step="1"]')
+    assert p.get_attribute('.week-preview button','data-date')=='2026-12-21'
+    click('[data-step="0"]')
+    assert p.locator('.week-preview [aria-current]').count()==1
+    assert '€' not in p.inner_text('.home-pay')
+    click('[data-a=home-money]')
+    assert '€' in p.inner_text('.home-pay')
+    click('[data-a=home-money]')
+    assert '€' not in p.inner_text('.home-pay')
+    click('#home-team summary')
+    assert 'En servicio' in p.inner_text('#home-team')
+    click('#home-team summary')
+    click('#home-issues summary')
+    click('#home-issues button')
+    assert p.get_attribute('#view','data-page')=='cuadrante'
+    click('[data-t=ajustes]')
+    click('[data-a=home-settings]')
+    p.select_option('#home-mode','compact')
+    click('#home-options [data-key=team]')
+    click('[data-pos="1"][data-move="-1"]')
+    click('#home-save')
+    click('[data-t=inicio]')
+    p.reload()
+    p.wait_for_selector('.home-compact .handover + .home-week')
+    assert not p.locator('#home-team').count()
+    click('[data-t=ajustes]')
+    click('[data-a=home-settings]')
+    click('#home-reset')
+    click('#home-save')
+    click('[data-t=inicio]')
+    assert p.locator('#home-team').count()==1
     click('.backup-state[data-due=true]')
     with p.expect_download() as downloaded:
         click('#backup-save')

@@ -1,6 +1,7 @@
+import {titles,preferences,span,check72,restInfo,newRecords} from './home.js?v=91';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
-import {servicePanel,late} from './service.js?v=38';
+import {servicePanel,late} from './service.js?v=91';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js?v=89';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
@@ -287,6 +288,7 @@ function render(){
   const page=view.dataset.page;
   const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.id||d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
   if(details&&view.dataset.payPanel)payOpen.set(view.dataset.payPanel,details);
+  const expanded=page==='inicio'?Array.from(view.querySelectorAll('details[id][open]'),el=>el.id):[];
   const opened=tab==='nomina'?payOpen.get(PV.panel):null;
   if(tab==='nomina')view.dataset.payPanel=PV.panel;
   if(page!==tab){
@@ -294,7 +296,7 @@ function render(){
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(tab==='inicio')for(const id of expanded){const d=document.getElementById(id);if(d)d.open=true;}if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -628,16 +630,20 @@ function weekPreview(id,from){
   const extra=new Set((S.external||[]).filter(x=>usableJob(x)&&x.owner===id).map(x=>x.date));
   let marked=false;
   const days=Array.from({length:7},(_,i)=>{
-    const date=addDays(from,i),code=codeOn(id,date),plus=extra.has(date);
+    const date=addDays(from,i),today=date===todayStr(),code=codeOn(id,date),plus=extra.has(date);
     marked ||= plus;
     const label=new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
-    return `<button data-a="showdate" data-date="${date}" ${i?'':'aria-current="date"'}
+    return `<button data-a="showdate" data-date="${date}" ${today?'aria-current="date"':''}
       aria-label="${label}, ${esc(shiftBy(code)?.name||code||'sin turno registrado')}${plus?', otros servicios':''}">
-      <small>${i?label.slice(0,3):'Hoy'}</small><b>${+date.slice(-2)}</b>
+      <small>${today?'Hoy':label.slice(0,3)}</small><b>${+date.slice(-2)}</b>
       ${code?pill(code):'<span>–</span>'}${plus?'<i></i>':''}</button>`;
   }).join('');
-  return `<section class="week-preview" aria-label="Mis próximos siete días">${days}
-    ${marked?'<small class="extra-key"><i></i> Otros servicios</small>':''}</section>`;
+  return `<section class="home-week"><div class="week-tools">
+ <button data-a="home-week" data-step="-1" aria-label="Semana anterior">‹</button>
+ <button data-a="home-week" data-step="0" aria-label="Volver a hoy">${weekOffset?'Hoy · ':''}${dateShort(from)} – ${dateShort(addDays(from,6))}</button>
+ <button data-a="home-week" data-step="1" aria-label="Semana siguiente">›</button></div>
+ <div class="week-preview" aria-label="Mis turnos">${days}
+    ${marked?'<small class="extra-key"><i></i> Otros servicios</small>':''}</div></section>`;
 }
 function findActions(){
   const actions=[
@@ -726,23 +732,160 @@ function refreshBackup(){
   for(const node of document.querySelectorAll('.backup-state'))node.outerHTML=backupStatus();
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshBackup()});
+let weekOffset=0;
+const dayAt=ms=>todayStr(new Date(ms));
+const homeTime=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const homeStamp=ms=>dateShort(dayAt(ms))+' · '+homeTime(ms);
+function serviceStatus(today,now){
+ const jobs=[];
+ for(let n=-1;n<=4;n++){
+  const date=addDays(today,n);
+  for(const {id} of workers()){
+   const s=shiftBy(codeOn(id,date));
+   if(s?.kind!=='work'||!s.start||!s.end)continue;
+   const [start,end]=span(date,s,addDays);
+   jobs.push({id,start,end});
+  }
+ }
+ const issues=check72(now,jobs,S.config.minStaff??1,dayAt);
+ const urgent=issues.some(x=>x.urgent);
+ const link=(date,txt)=>`<button class="home-line" data-a="showdate" data-date="${date}"><span>${txt}</span>›</button>`;
+ return `<section class="card home-status" data-level="${urgent?'gap':issues.length?'review':'ok'}"><h3>Estado del servicio · 72 h</h3>
+ ${issues.length?`<details id="home-issues"><summary>${urgent?'Revisar cobertura':'Revisar coincidencias'} · ${issues.length}</summary>
+ ${issues.map(x=>link(dayAt(x.start),x.label+'<small>'+homeStamp(x.start)+' – '+(dayAt(x.end)===dayAt(x.start)?homeTime(x.end):homeStamp(x.end))+'</small>')).join('')}</details>`:link(today,'Cobertura completa')}</section>`;
+}
+function homeRest(id,td){
+ const outside=new Set((S.external||[]).filter(j=>j.owner===id&&usableJob(j)).map(j=>j.date));
+ const info=restInfo(td,addDays,date=>{
+  const code=codeOn(id,date),kind=shiftBy(code)?.kind;
+  return outside.has(date)||kind==='work'?'work':kind==='off'||code==='V'?'free':'';
+ });
+ const link=d=>d?`<button data-a="showdate" data-date="${d}">${d===td?'Hoy':dateShort(d)} ›</button>`:'Sin confirmar';
+ return `<section class="card home-rest"><h3>${uiIcon('calendar')}${info.first===td?'Descanso de hoy':'Próximo descanso'}</h3>
+ <div class="home-line">${link(info.first)}<b>${info.length?info.length+(info.length===1?' día':' días seguidos'):''}</b></div>
+ <div class="home-line">Fin de semana libre ${link(info.weekend)}</div>
+ <small>${info.run} ${info.run===1?"día de trabajo":"días de trabajo seguidos"} hasta hoy · Se incluyen libres y vacaciones según la fecha de inicio.</small></section>`;
+}
+function homeNews(id,td,now){
+ let since=0;
+ for(let i=0;i<=366;i++){
+  const date=addDays(td,-i),s=shiftBy(codeOn(id,date));
+  if(s?.kind!=='work')continue;
+  const end=span(date,s,addDays)[1];
+  if(end<=now){since=end;break;}
+ }
+ if(!since)return '';
+ const records=newRecords(S.tasks,since,now,dayAt);
+ return `<details id="home-news" class="card"><summary>Desde mi último turno · ${records.length}</summary>
+ <small>Salida de Indra · ${homeStamp(since)}</small>
+ ${records.map(t=>`<button class="home-line" data-a="home-record" data-id="${esc(t.id)}"><span>${esc(t.title)}<small>${esc(t.kind||t.cat||'Tarea')} · ${t.createdAt?homeStamp(t.createdAt):esc(t.date||t.due?.slice(0,10))+' · Hora sin confirmar'}${t.done?' · Completada':''}</small></span>›</button>`).join('')||'<p>Sin nuevos registros en este dispositivo.</p>'}</details>`;
+}
+function homeTeam(td,current){
+ const active=new Map(current.map(x=>[x.w.id,x])),now=nowMin();
+ const team=workers().filter(w=>active.has(w.id)||enrolled(w.id,td)),list=[];
+ for(const w of team){
+  const shift=shiftBy(codeOn(w.id,td)),iv=interval(codeOn(w.id,td),td);
+  const external=(S.external||[]).some(j=>j.owner===w.id&&j.date===td&&usableJob(j));
+  const job=active.get(w.id),date=job?.date||td;
+  const status=job?'En servicio hasta '+fmtT(job.end):iv?iv[0]>now?'Entra '+shift.start:'Finalizado':shift?.name||'Sin confirmar';
+  const subs=job||iv&&iv[1]>now?substituteOptions(w.id,date).filter(x=>!x.reasons.length):null;
+  list.push(`<div class="home-line"><span>${esc(wname(w))}<small>${esc(status)}${external?' · Otro servicio':''}</small></span>
+   ${subs?`<button data-a="substitute" data-w="${esc(w.id)}" data-date="${date}">Sustitutos · ${subs.length} ›</button>`:''}</div>`);
+ }
+ return `<details class="card" id="home-team"><summary>Personal de hoy · ${team.length}</summary>${list.join('')||'<p>Sin cuadrante para este mes.</p>'}<small>Posibles sustitutos según turnos y descansos. Confirma su disponibilidad.</small></details>`;
+}
+function homeMoney(dt){
+ const m=dt.getMonth()+1;
+ return `<section class="card home-pay"><h3>${uiIcon('pay')}Nómina · ${MES[m-1]}</h3>
+ <button class="btn sec sm" data-a="home-money" aria-expanded="false">Mostrar importes</button><div hidden></div></section>`;
+}
+function revealMoney(button){
+ const box=button.nextElementSibling;
+ if(!box.hidden){box.hidden=true;box.replaceChildren();button.textContent='Mostrar importes';button.setAttribute('aria-expanded','false');return;}
+ const dt=new Date(),c=payCalc(dt.getFullYear(),dt.getMonth()+1);
+ if(!c.R||!c.hasData)box.textContent='Sin estimación disponible. Revisa Nómina.';
+ else{
+  const sum=test=>eur(c.R.lines.filter(test).reduce((n,l)=>n+l.amt,0));
+  box.innerHTML=`<div class="home-line">Neto estimado <b class="earned">${eur(c.R.liq)}</b></div>
+   <div class="home-line">Extras brutas <b>${sum(l=>l.overtime)}</b></div>
+   <div class="home-line">Pluses y dietas · bruto <b>${sum(l=>!l.overtime&&!l.paga&&!['base','antig','desc'].includes(l.id))}</b></div>
+   <small>Variables de ${MES[c.wm-1]} ${c.wy} · Incluidas en el cálculo</small>`;
+ }
+ box.hidden=false;button.textContent='Ocultar importes';button.setAttribute('aria-expanded','true');
+}
+document.addEventListener('visibilitychange',()=>{
+ const b=$('.home-pay [aria-expanded=true]');if(document.hidden&&b)revealMoney(b);
+});
+function homeSettings(){
+ let draft=preferences(S.home);
+ sheet('<h2>Personalizar Inicio</h2><div id="home-options"></div>');
+ const box=$('#home-options');
+ function draw(){
+  box.innerHTML=`<label class="home-line">Vista<select id="home-mode"><option value="full">Completa</option><option value="compact" ${draft.compact?'selected':''}>Compacta</option></select></label>
+  <p class="muted">Marca las tarjetas que quieres ver y usa las flechas para ordenarlas.</p>
+  ${draft.order.map((key,i)=>`<div class="home-option"><label><input type="checkbox" data-key="${key}" ${draft.hidden.includes(key)?'':'checked'}>${titles[key]}</label>
+  <button data-move="-1" data-pos="${i}" aria-label="Subir ${titles[key]}" ${i?'':'disabled'}>↑</button><button data-move="1" data-pos="${i}" aria-label="Bajar ${titles[key]}" ${i===draft.order.length-1?'disabled':''}>↓</button></div>`).join('')}
+  <button class="btn" id="home-save">Guardar cambios</button><button class="btn sec" id="home-reset">Restablecer vista</button>`;
+ }
+ box.onchange=e=>{
+  if(e.target.id==='home-mode')draft.compact=e.target.value==='compact';
+  else draft.hidden=[...box.querySelectorAll('input:not(:checked)')].map(el=>el.dataset.key);
+ };
+ box.onclick=e=>{
+  const b=e.target;
+  if(b.dataset.move){
+   const i=+b.dataset.pos,j=i+Number(b.dataset.move);
+   [draft.order[i],draft.order[j]]=[draft.order[j],draft.order[i]];draw();
+   box.querySelector('[data-pos="'+j+'"]:not(:disabled)')?.focus({preventScroll:true});
+  }
+  if(b.id==='home-reset'){draft=preferences();draw();}
+  if(b.id==='home-save'){
+   if(draft.hidden.length===draft.order.length)return alert('Deja al menos una tarjeta visible.');
+   S.home=draft;save();closeSheet();positions.delete('inicio');render();
+  }
+ };
+ draw();
+}
+
+function shiftMeter(job,end){
+ if(job.collision)return '<small>Revisa los turnos solapados</small>';
+ const start=+new Date(job.date+'T'+job.s.start);
+ const mins=Math.max(0,Math.floor((Date.now()-start)/60000));
+ const percent=Math.max(0,Math.min(100,Math.floor(100*(Date.now()-start)/(end-start))));
+ return `<div class="shift-meter"><progress value="${percent}" max="100" aria-label="Progreso de la jornada"></progress><small>${Math.floor(mins/60)} h ${pad(mins%60)} min trabajados · ${percent} %</small></div>`;
+}
+function weekMove(step){
+ weekOffset=step?weekOffset+step*7:0;
+ const el=$('.home-week');if(el&&me())el.outerHTML=weekPreview(me().id,addDays(todayStr(),weekOffset));
+}
+let touchWeek;
+document.addEventListener('touchstart',e=>{
+ touchWeek=e.touches.length===1&&e.target.closest('.home-week')?e.touches[0]:null;
+},{passive:true});
+document.addEventListener('touchend',e=>{
+ if(!touchWeek)return;
+ const t=e.changedTouches[0],x=t.clientX-touchWeek.clientX,y=t.clientY-touchWeek.clientY;
+ touchWeek=null;
+ if(Math.abs(x)>46&&Math.abs(x)>Math.abs(y)*1.6)weekMove(x<0?1:-1);
+},{passive:true});
 function vInicio(){
   const dt=new Date(),w=working(dt),nr=nextRelevo(dt),m=me(),td=todayStr(dt);
   const nextShifts=m?upcoming(m.id,dt,4,366):[];
   const mc=m?codeOn(m.id,td):null,ms=mc?shiftBy(mc):null;
   const day=dt.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
-  let h=`<div class="home-layout"><header class="today-strip">
+  const pref=preferences(S.home),cards={};
+  let h=`<div class="home-layout ${pref.compact?'home-compact':''}"><header class="today-strip">
     <div><h1>${day}</h1>
     ${m?`<div class="today-shift">${ms?.kind==='work'?`Hoy · ${esc(ms.name)} · ${ms.start}–${ms.end}`:ms?esc(ms.name||mc):'Hoy sin turno asignado'}</div>`:''}</div>
     <time>${pad(dt.getHours())}:${pad(dt.getMinutes())}</time>
   </header>`;
-  if(m)h+=weekPreview(m.id,td);
+  if(m)cards.week=weekPreview(m.id,addDays(td,weekOffset));
   if(S.workers.length){
     const end=w.length?Math.min(...w.map(x=>x.end)):null;
     const finish=m?myFinish(w,m):'';
     const label=!nr||nr.at===end?'Próximo relevo':'Próxima entrada del equipo';
     const target=nr?new Date(nr.date+'T'+nr.s.start).getTime():null;
-    h+=`<section class="card handover" aria-label="Servicio y relevo">
+    cards.relay=`<section class="card handover" aria-label="Servicio y relevo">
       <h2>${uiIcon('relay')}Servicio y relevo</h2>
       <div class="handover-track">
         <div class="handover-step">
@@ -762,13 +905,20 @@ function vInicio(){
         </div>
       </div>
     </section>`;
-    if(m)h+=clockCard('Mi próxima entrada',nextShifts[0],m.id);
+    if(m)cards.next=clockCard('Mi próxima entrada',nextShifts[0],m.id);
   }
   if(m){
     const later=nextShifts.slice(1);
-    if(later.length)h+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
+    if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
-    h+=personalMonth(m.id,dt);
+    cards.month=personalMonth(m.id,dt);
+    if(!pref.hidden.includes('rest'))cards.rest=homeRest(m.id,td);
+    cards.news=homeNews(m.id,td,+dt);
+    cards.money=homeMoney(dt);
+  }
+  if(S.workers.length){
+    cards.status=serviceStatus(td,+dt);
+    if(!pref.hidden.includes('team'))cards.team=homeTeam(td,w);
   }
   if(widgetVisit&&!m)return h+widgetWelcome()+'</div>';
   if(!S.workers.length){
@@ -783,7 +933,10 @@ function vInicio(){
     h+='<div class="card onboarding">Elige tu nombre para ver tus turnos y tu resumen mensual.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>';
   }
 
-  if(S.workers.length||S.tasks.length||S.external?.length)h+=backupStatus();
+  if(S.workers.length||S.tasks.length||S.external?.length)cards.backup=backupStatus();
+  const visible=pref.order.filter(key=>cards[key]&&!pref.hidden.includes(key));
+  h+=visible.map(key=>cards[key]).join('');
+  if(m&&!visible.length)h+='<button class="btn sec" data-a="home-settings">Personalizar Inicio</button>';
   return h+'</div>';
 }
 const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
@@ -1922,6 +2075,7 @@ function vAjustes(){
       ${content}
     </details>`;
   return sectionHeader('Ajustes')+`
+  <button class="card file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio<small>Tarjetas, orden y vista compacta</small></span>›</button>
   <button class="card file-history" data-a="files">${uiIcon('folder')}<span>Archivos<small>Importar, exportar y recuperar cuadrantes</small></span>›</button>
   <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
@@ -1981,6 +2135,14 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button'))return navigateTab(e.target.closest('#tabs button').dataset.t);
   if(!t)return;const a=t.dataset.a;
+  if(a==='home-week')return weekMove(+t.dataset.step);
+  if(a==='home-settings')return homeSettings();
+  if(a==='home-money')return revealMoney(t);
+  if(a==='home-record'){
+    const record=S.tasks.find(x=>x.id===t.dataset.id);
+    if(record)service.openIncident(record);
+    return;
+  }
   if(a==='confirm-special'){
     const select=$('#view [data-k=special]');
     if(select){select.value=t.dataset.count;select.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -3533,7 +3695,7 @@ function myFinish(current,person){
   const end=new Date(endDay+'T'+fmtT(job.end)).getTime();
   const names=workers().filter(w=>w.id!==person.id&&interval(codeOn(w.id,endDay),endDay)?.[0]===job.end).map(wname);
   const label=names.length===1?'Te releva ':names.length?'Entran a esa hora · ':'Relevo sin confirmar';
-  return `<div class="my-end"><small>Fin de tu turno · ${fmtT(job.end)}</small>
+  return `<div class="my-end">${shiftMeter(job,end)}<small>Fin de tu turno · ${fmtT(job.end)}</small>
     <button class="handover-row" data-a="showdate" data-date="${endDay}"><strong>${label}${esc(new Intl.ListFormat('es').format(names))}</strong></button>
     <div class="handover-time">Faltan <strong data-countdown="${end}">${countdown(end)}</strong></div></div>`;
 }
