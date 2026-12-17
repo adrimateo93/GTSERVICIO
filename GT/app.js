@@ -1,9 +1,9 @@
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=38';
-import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js';
+import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js?v=89';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
-import {KM,DIETS,payroll,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=88';
+import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
 
 const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
@@ -154,7 +154,19 @@ const hm=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;};
 // Intervalos de trabajo [inicio,fin) en minutos absolutos desde epoch local (Date.UTC con la hora de pared)
 function interval(code,date,s=shiftBy(code)){if(!s||s.kind!=='work')return null;const [y,m,d]=date.split('-').map(Number);const base=Date.UTC(y,m-1,d)/60000+hm(s.start);return [base,base+shiftMinutes(s),s];}
 const nowMin=(dt=new Date())=>Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate(),dt.getHours(),dt.getMinutes())/60000;
-function working(dt=new Date()){const t=nowMin(dt),td=todayStr(dt),out=[];for(const w of workers()){for(const dd of [addDays(td,-1),td]){const iv=interval(codeOn(w.id,dd),dd);if(iv&&t>=iv[0]&&t<iv[1])out.push({w,s:iv[2],end:iv[1],date:dd});}}return out;}
+function working(dt=new Date()){
+  const t=nowMin(dt),td=todayStr(dt),out=[];
+  for(const w of workers()){
+    let active;
+    for(const date of [addDays(td,-1),td]){
+      const iv=interval(codeOn(w.id,date),date);
+      if(!iv||t<iv[0]||t>=iv[1])continue;
+      active={w,s:iv[2],end:Math.max(iv[1],active?.end||0),date,collision:!!active};
+    }
+    if(active)out.push(active);
+  }
+  return out;
+}
 function upcoming(wid,dt=new Date(),limit=3,days=60){const t=nowMin(dt),td=todayStr(dt),r=[];for(let i=-1;i<days&&r.length<limit;i++){const dd=addDays(td,i),iv=interval(codeOn(wid,dd),dd);if(iv&&iv[0]>t)r.push({date:dd,s:iv[2],start:iv[0]});}return r;}
 function nextRelevo(dt=new Date()){
   const current=working(dt);
@@ -435,7 +447,10 @@ function substituteOptions(owner,date){
   return monthTeam(date.slice(0,7)).filter(w=>w.id!==owner&&!/^por determinar/i.test(w.name)).map(w=>{
     const at=i=>shiftBy(codeOn(w.id,addDays(date,i)));
     const existing=at(0);
-    const total=monthHours(cells(y,m,w.id),y,m,S.shifts,S.config).total;
+    const external=(S.external||[]).filter(job=>job.owner===w.id&&usableJob(job));
+    const onDuty=new Set(external.map(job=>job.date));
+    const otherHours=outsideMonth(y,m,w.id).reduce((sum,job)=>sum+(job.conflict?0:job.hours),0);
+    const total=monthHours(cells(y,m,w.id),y,m,S.shifts,S.config).total+otherHours;
     const projected=total+shiftMinutes(shift)/60;
     const reasons=[];
     if(!existing)reasons.push('Día sin confirmar');
@@ -454,10 +469,23 @@ function substituteOptions(owner,date){
       const hours=gap/3600000;
       rests.push(n1(hours)+' h '+(before?'antes':'después'));
       if(hours<restLimit())reasons.push(hours<0?'Solapamiento':'Descanso inferior a '+restLimit()+' h');
-      for(let i=1;i<=7&&at(i*direction)?.kind==='work';i++)consecutive++;
+    }
+    for(const job of external){
+      const extStart=new Date(job.date+'T'+job.start);
+      const extEnd=new Date((job.end<=job.start?addDays(job.date,1):job.date)+'T'+job.end);
+      if(extStart<end && start<extEnd)reasons.push('Solapamiento con otro servicio');
+      else if(job.date===date)reasons.push('Ya trabaja en otro servicio ese día');
+      else if(Math.max(start-extEnd,extStart-end)<restLimit()*3600000)
+        reasons.push('Descanso insuficiente con otro servicio');
+    }
+    for(const direction of [-1,1]){
+      for(let i=1;i<=7;i++){
+        if(at(i*direction)?.kind!=='work'&&!onDuty.has(addDays(date,i*direction)))break;
+        consecutive++;
+      }
     }
     if(consecutive>7)reasons.push('Superaría 7 días seguidos');
-    return {w,total,projected,rests,reasons,consecutive};
+    return {w,total,projected,rests,reasons:[...new Set(reasons)],consecutive};
   }).sort((a,b)=>Number(!!a.reasons.length)-Number(!!b.reasons.length)||a.projected-b.projected);
 }
 function substituteSheet(initialDate,initialOwner){
@@ -472,7 +500,7 @@ function substituteSheet(initialDate,initialOwner){
   function show(){
     if(!select.value){result.textContent='Sin turnos de trabajo registrados para esta fecha.';return;}
     const options=substituteOptions(select.value,input.value);
-    result.innerHTML=`<p class="muted">Por menor carga mensual prevista. Se requiere día libre, ${restLimit()} h de descanso y un máximo de 7 días seguidos. Confirma la disponibilidad con la persona.</p>
+    result.innerHTML=`<p class="muted">Por menor carga mensual prevista en Indra y otros servicios. Se requiere día libre, ${restLimit()} h de descanso y un máximo de 7 días seguidos. Confirma la disponibilidad con la persona.</p>
       ${options.some(o=>!o.reasons.length)?'':'<p>Sin candidatos confirmados por el cuadrante.</p>'}
       ${options.map(({w,total,projected,reasons,rests,consecutive})=>`<div class="candidate">
         <strong>${esc(wname(w))}</strong>
@@ -719,8 +747,8 @@ function vInicio(){
       <div class="handover-track">
         <div class="handover-step">
           <small>En servicio</small>
-          ${w.length?w.map(({w:worker,s,end})=>`<div class="handover-row">
-            <strong>${esc(wname(worker))}</strong>${pill(s.code)}
+          ${w.length?w.map(({w:worker,s,end,collision})=>`<div class="handover-row">
+            <strong>${esc(wname(worker))}</strong>${collision?'<span>Solapamiento</span>':pill(s.code)}
             <span>hasta ${fmtT(end)}</span>
           </div>`).join(''):'<span>Sin vigilante en el cuadrante actual</span>'}
         </div>
@@ -809,8 +837,9 @@ function monthRecovery(source){
       const count=current.filter((c,i)=>(c||null)!==(codes[i]||null)).length;
       rows.push({id,old,codes,count,name:wname(w)});
     }
-    const conflicts=rows.flatMap(r=>included(r.old,key)?overlaps(r.codes.flatMap((to,j)=>to?[{wid:r.id,date:iso(y,m,j+1),to}]:[])):[]);
-    if(conflicts.length)warnings.push('Coincidencia con otros servicios. Revisa los horarios antes de recuperar.');
+    const conflicts=editConflicts(rows.flatMap(r=>included(r.old,key)?
+      Array.from({length:daysInMonth(y,m)},(_,j)=>({wid:r.id,date:iso(y,m,j+1),to:r.codes[j]||null})):[]));
+    if(conflicts.length)warnings.push('Hay turnos solapados. Revisa los horarios antes de recuperar.',...conflicts);
     $('#recover-preview').innerHTML=rows.map(r=>`<div class="pay-row"><span>${esc(r.name)}</span><b>${r.count} cambios${included(r.old,key)?'':' · fuera del mes'}</b></div>`).join('')+
       warnings.map(t=>`<p class="warn">${esc(t)}</p>`).join('')+'<p class="muted">Antes de continuar se guardará una copia local.</p>';
     apply.disabled=!rows.length||!!warnings.length;
@@ -910,10 +939,27 @@ function overlaps(changes){
   }
   return [...found];
 }
+function editConflicts(edits){
+  const pending=new Map(edits.map(c=>[c.wid+'|'+c.date,c.to]));
+  const conflicts=new Set(overlaps(edits));
+  for(const {wid,date,to} of edits){
+    const shift=interval(to,date);
+    if(!shift)continue;
+    for(const otherDate of [addDays(date,-1),addDays(date,1)]){
+      const key=wid+'|'+otherDate;
+      const other=interval(pending.has(key)?pending.get(key):codeOn(wid,otherDate),otherDate);
+      if(!other||other[0]>=shift[1]||other[1]<=shift[0])continue;
+      const [a,b]=[date,otherDate].sort();
+      const worker=S.workers.find(x=>x.id===wid);
+      conflicts.add((worker?wname(worker):'Indra')+' · '+dateShort(a)+' y '+dateShort(b));
+    }
+  }
+  return [...conflicts];
+}
 function allowEdits(edits){
-  const problems=overlaps(edits);
+  const problems=editConflicts(edits);
   if(!problems.length)return true;
-  alert('Coincidencia con otros servicios. Corrige el horario antes de guardar.\n'+problems.join('\n'));
+  alert('Hay turnos solapados. Corrige el horario antes de guardar.\n'+problems.join('\n'));
   return false;
 }
 function referenceCode(w,date){
@@ -1002,7 +1048,7 @@ function seriesSheet(id=V.f,pattern=false){
       if(old&&!$('#series-replace').checked){kept++;continue;}
       edits.push({wid,date:d,from:old,to:target});
     }
-    const conflicts=overlaps(edits),risk=edits.length?riskOf(edits):{hours:[],issues:[]};
+    const conflicts=editConflicts(edits),risk=edits.length?riskOf(edits):{hours:[],issues:[]};
     result.innerHTML=`<h3>${edits.length} cambios · ${kept} protegidos</h3>
       ${risk.hours.map(h=>`<p>${esc(h)}</p>`).join('')}
       ${conflicts.map(c=>`<p class="warn">Solapamiento · ${esc(c)}</p>`).join('')}
@@ -1150,7 +1196,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     $('#plan-save').disabled=!edits.length;
     $('#plan-fill').disabled=!draft.some(c=>!c)||!shiftBy('L');
     $('#plan-base').disabled=!draft.some((c,j)=>c!==referenceCode(w,iso(y,m,j+1)))&&!edits.length;
-    const collisions=overlaps(edits);
+    const collisions=editConflicts(edits);
     if(collisions.length)$('#plan-save').disabled=true;
     const issues=planningIssues(w.id,y,m,(yy,mm,id)=>yy===y&&mm===m?draft:cells(yy,mm,id));
     $('.plan-log summary').textContent='Revisión · '+(issues.length+collisions.length)+' avisos · '+edits.length+' cambios';
@@ -1831,10 +1877,11 @@ function widgetSetup(){
     <details><summary>Copiar manualmente</summary><textarea id="widget-source" readonly rows="5"></textarea></details>`);
   const badges=Object.fromEntries([...new Set(Object.values(days).map(d=>d.c))].map(code=>[code,shiftBadge(code)]));
   const logo=null,png="";
-  let compact=localStorage.getItem('widgetSize')==='medium';
+  let compact=false,saved;
+  try{compact=localStorage.getItem('widgetSize')==='medium';saved=localStorage.getItem('widgetMode');}catch{}
   const select=mode=>{
-    localStorage.setItem('widgetMode',mode);
-    localStorage.setItem('widgetSize',compact?'medium':'large');
+    try{localStorage.setItem('widgetMode',mode);
+    localStorage.setItem('widgetSize',compact?'medium':'large');}catch{}
     const week=mode!=='mes';
     $('#month-sizes').hidden=week;
     $('#compact-month').setAttribute('aria-pressed',String(compact));
@@ -1866,7 +1913,6 @@ function widgetSetup(){
     catch{source.parentElement.open=true;source.focus();source.select();status.textContent='Selecciona todo el código y toca Copiar.';}
   };
   $('#widget-target').onchange=$('#widget-image').onchange=$('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
-  const saved=localStorage.getItem('widgetMode');
   select(['mes','7dias','semana'].includes(saved)?saved:'semana');
 }
 function vAjustes(){
@@ -2171,6 +2217,7 @@ function editShift(code){
         item.to=replace(item.to);
       }
     }
+    if(Array.isArray(S.lastPattern))S.lastPattern=S.lastPattern.map(replace);
     Object.assign(S,current,{history});
   }
   const reserved=['L','V'].includes(code);
@@ -2193,7 +2240,7 @@ function editShift(code){
     if(reserved)return alert('Este código se necesita para registrar libres o vacaciones.');
     const used=Object.values(S.plan).some(month=>Object.values(month).some(row=>row.includes(code)));
     if(used)return alert('El turno sigue asignado en un cuadrante. Sustituye sus casillas antes de eliminarlo.');
-    if(confirm('¿Eliminar este tipo de turno?')){S.shifts=S.shifts.filter(x=>x.code!==code);save();closeSheet();render();}
+    if(confirm('¿Eliminar este tipo de turno?')){if(S.lastPattern?.includes(code))delete S.lastPattern;S.shifts=S.shifts.filter(x=>x.code!==code);save();closeSheet();render();}
   };
 }
 
@@ -2288,6 +2335,14 @@ function mergedProfiles(keep,duplicate){
   delete next.lastAction;
   const combined=(next.external||[]).filter(row=>usableJob(row)&&[keep,duplicate].includes(row.owner));
   const readMerged=(_,date)=>included(a,date.slice(0,7))?next.plan[date.slice(0,7)]?.[keep]?.[+date.slice(-2)-1]:null;
+  for(const [key,plan] of Object.entries(next.plan)){
+    if(!included(a,key))continue;
+    for(const [i,code] of (plan[keep]||[]).entries()){
+      const date=key+'-'+pad(i+1),dayAfter=addDays(date,1);
+      const shift=interval(code,date),after=interval(readMerged(keep,dayAfter),dayAfter);
+      if(shift&&after&&shift[1]>after[0])throw Error('Turnos de Indra solapados el '+dateShort(date)+' y el día siguiente. Revisa las fichas antes de unir.');
+    }
+  }
   for(const row of combined){
     const others=combined.filter(x=>x.owner!==row.owner).map(x=>({...x,owner:row.owner}));
     const collision=outsideConflict(row,others,readMerged);
@@ -2588,8 +2643,8 @@ async function applyImport(){
   const {res,changes,unknown,fname,file,onlyExisting}=pending;
   if(onlyExisting&&!changes.some(c=>c.on)){delete window.__imp;if(file)archiveRoster(file,fname);closeSheet();return;}
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
-  const conflicts=overlaps(res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to}]:[]))));
-  if(conflicts.length&&!confirm('Hay turnos que coinciden con otros servicios. Los externos solapados quedarán excluidos de nómina. ¿Importar igualmente?\n'+conflicts.join('\n'))){$('#imok').disabled=false;return;}
+  const conflicts=editConflicts(res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to}]:[]))));
+  if(conflicts.length&&!confirm('Hay turnos solapados. Los externos se excluirán y los solapamientos de Indra dejarán la nómina pendiente de revisión. ¿Importar igualmente?\n'+conflicts.join('\n'))){$('#imok').disabled=false;return;}
   const options=$('#sheetbox').querySelectorAll('[data-ci]');
   options.forEach(c=>c.disabled=true);
   const saved=await storeSnapshot('Antes de importar');
@@ -2953,20 +3008,13 @@ function payCalc(y,m){
   inp.d6=+mm.km||0;
   for(const k of ['d1','d2','d3','d4','d5','hForm','hRad','hAer','hFil','hRadA'])inp[k]=+mm[k]||0;
   inp.workYear=wy;
-  if(wy!==y&&PYEARS.includes(wy))inp.workRate=payroll(params,wy,wm-1,{}).hourRate;
+  if(P.venc&&PYEARS.includes(wy))inp.workRate=payroll(params,wy,wm-1,{}).hourRate;
   if(+mm.locomotion>0)otros.push({name:'Locomoción en importe fijo',type:'dev',amt:+mm.locomotion,ss:true,irpf:true});
   const base=payroll(params,y,m-1,inp);
   const R=i.ext?payroll(params,y,m-1,{...inp,outside:i.outside}):base;
   function overtimeRows(){
     const round=n=>Math.round(n*100)/100;
-    const items=[];
-    let left=base.otH;
-    for(const job of i.indraJobs.slice().reverse()){
-      if(left<=0)break;
-      const hours=Math.min(left,job.hours);
-      if(hours>0)items.unshift({job,hours});
-      left=round(left-hours);
-    }
+    const items=(base.split||splitIndra(i.indraJobs,base.ordH)).parts.filter(x=>x.hours>0);
     const estimate=(h,extraArmed)=>payroll(params,y,m-1,{...inp,outside:i.outside,hTot:h,extraArmed});
     let previous=estimate(R.ordH,0),running=0,armed=0;
     for(const [index,item] of items.entries()){
@@ -2984,7 +3032,7 @@ function payCalc(y,m){
     const workYear=year+(wy-y);
     if(!PYEARS.includes(workYear))return null;
     const settings={...params,computo:compFor(workYear,wm)};
-    const workRate=year!==workYear&&PYEARS.includes(workYear)?payroll(settings,workYear,wm-1,{}).hourRate:null;
+    const workRate=P.venc&&PYEARS.includes(workYear)?payroll(settings,workYear,wm-1,{}).hourRate:null;
     return payroll(settings,year,m-1,{...inp,outside:i.outside,workYear,workRate,kmRate:+P.kmRate||KM[workYear-2026]||KM[year-2026]});
   }
   const hasData=!!(i.worked||cells(wy,wm,i.w.id).some(c=>c==='V')||i.extra||i.ext||R.lines.some(l=>l.football)||+mc.plus||+mc.ded||inp.special||
@@ -3137,7 +3185,7 @@ function vNomina(){
   const deduct=l=>row(l.label,'−'+mny(l.amt),'withheld');
   const cents=v=>Math.round(v*100)/100;
   const bonus=R.lines.find(l=>l.separatePay);
-  const bonusTax=cents((bonus?.irpfAmt||0)*R.tipo/100);
+  const bonusTax=taxAmount(bonus?.irpfAmt||0,R.tipo);
   const extraNet=cents((bonus?.amt||0)-bonusTax);
   const items=base.otH?C.overtimeRows():[];
   const adicional=cents(items.reduce((sum,r)=>sum+r.net,0));

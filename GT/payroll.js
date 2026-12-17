@@ -103,16 +103,25 @@ function irpfRate(annual,ssAnnual){
   const cuota=Math.max(0,escala(base)-escala(min));
   return Math.round(cuota/annual*10000)/100;
 }
+// Calcular sobre céntimos y centésimas de porcentaje evita perder medio céntimo.
+export function taxAmount(amount,percent){
+  return Math.round(Math.round(amount*100)*Math.round(percent*100)/10000)/100;
+}
 export function splitIndra(jobs,limit){
-  let remaining=Math.round(limit*60),ordinary=0,extra=0,regularArmed=0,extraArmed=0;
+  const threshold=Math.round(limit*100);
+  let sum=0,total=0,regularArmed=0,extraArmed=0;
+  // Redondear el acumulado, no cada turno, para conservar el total del mes.
   const parts=jobs.map(job=>{
-    const minutes=Math.round(job.hours*60),normal=Math.min(remaining,minutes),over=minutes-normal;
-    remaining-=normal;
-    ordinary+=normal;extra+=over;
+    sum+=job.hours;
+    const end=Math.round(sum*100);
+    const normal=Math.min(end,threshold)-Math.min(total,threshold);
+    const over=end-total-normal;
+    total=end;
     if(job.armed){regularArmed+=normal;extraArmed+=over;}
-    return {job,hours:over/60};
+    return {job,hours:over/100};
   });
-  return {regular:r2(ordinary/60),extra:r2(extra/60),regularArmed:r2(regularArmed/60),extraArmed:r2(extraArmed/60),parts};
+  return {regular:Math.min(total,threshold)/100,extra:Math.max(0,total-threshold)/100,
+    regularArmed:regularArmed/100,extraArmed:extraArmed/100,parts};
 }
 function calc(year,useOv,ord){
   const cat=CATS[S.cat], f=Math.min(100,Math.max(1,S.jornada||100))/100, sc=v=>scaleVal(v,year);
@@ -234,7 +243,7 @@ function calc(year,useOv,ord){
   const irpfMonth=lines.reduce((s,l)=>s+l.irpfAmt,0);
   const annual=12*lines.filter(l=>!l.paga).reduce((s,l)=>s+l.irpfAmt,0)+3*pagaIrpf;
   const tipo=Math.round(((S.irpfMode==='auto'?irpfRate(annual,12*ssTot):S.irpfFix)+(+S.retExtra||0))*100)/100;
-  const irpf=r2(irpfMonth*tipo/100);
+  const irpf=taxAmount(irpfMonth,tipo);
   const dev=lines.reduce((s,l)=>s+l.amt,0);
   const dedOther=deds.reduce((s,l)=>s+l.amt,0);
   const ded=ssTot+irpf+dedOther;

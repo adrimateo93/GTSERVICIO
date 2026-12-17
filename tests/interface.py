@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={payCalc,statsRows,overlaps,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
+        '\nwindow.testApp={payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -116,9 +116,21 @@ with sync_playwright() as pw:
       s.plan['2026-12'].w0=Array(30).fill('L').concat('N20');
       s.plan['2027-01']={w0:['M']};
       check(dec().collisions[0]==='2026-12-31','Solapamiento entre meses');
+      const {working,editConflicts}=testApp;
+      const shift=working(new Date('2027-01-01T07:30:00')).filter(x=>x.w.id==='w0');
+      check(shift.length===1 && shift[0].collision,'Persona repetida en Inicio');
+      const morning={wid:'w0',date:'2027-01-01',to:'M'};
+      check(editConflicts([morning]).length===1,'Detectar solape de diciembre a enero');
+      check(!editConflicts([morning,{wid:'w0',date:'2026-12-31',to:'N'}]).length,'Cambios simultáneos compatibles');
       s.plan['2027-01'].w0=['D08'];
       check(dec().R,'Relevo sin solapamiento');
       s.pay.venc=true;
+      s.pay.ingreso='2022-01-01';
+      const prev=payCalc(2027,1);
+      const old=s.pay.venc;
+      s.pay.venc=false;
+      check(prev.R.hourRate===payCalc(2026,12).R.hourRate,'Tarifa en el cambio de año');
+      s.pay.venc=old;
       check(payCalc(2027,1).wy===2026 && payCalc(2027,1).wm===12,'Cambio de año');
     }""")
     p.select_option('[data-a=payyear]', '2027')
@@ -178,6 +190,17 @@ with sync_playwright() as pw:
       check(payCalc(2026,12).i.extra===0,'Ajuste de ficha excluida');
       w.excludedMonths=[];
       check(payCalc(2026,12).i.extra===5,'Recuperar ajuste');
+      s.plan[k].w0=['L','M','L'];
+      s.plan[k].w1=['L','L','L'];
+      const review=()=>testApp.substituteOptions('w0','2026-12-02')[0];
+      s.external=[{id:'ext',owner:'w1',date:'2026-12-02',start:'10:00',end:'16:00',kind:'work',name:'Evento'}];
+      check(review().reasons.some(r=>r.includes('Solapamiento')),'Sustituto con otro servicio');
+      s.external[0].date='2026-12-01';
+      s.external[0].end='23:00';
+      check(review().reasons.some(r=>r.includes('Descanso')),'Descanso tras otro servicio');
+      s.external[0].end='19:00';
+      check(!review().reasons.length && review().total===9,'Descanso exacto y horas externas');
+      s.plan[k].w0=['T',null,'L'];
       s.plan[k].w1=[];
       s.plan['2027-01'].w0=[];
       s.external=[{id:'one',owner:'w0',kind:'work',date:'2026-12-05',start:'22:00',end:'06:00',name:'A'},

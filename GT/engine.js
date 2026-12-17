@@ -74,7 +74,9 @@ export function checkPlanning(cells, y, m, shifts, minRestH=12, previousCode=nul
     const s1=by[code], s2=by[cells[i+1]];
     if(s1?.kind==='work' && s2?.kind==='work' && s1.start && s1.end && s2.start){
       let end=toMin(s1.start)+shiftMinutes(s1); const start2=1440+toMin(s2.start);
-      const rest=(start2-end)/60; if(rest<minRestH) issues.push({day:i+2,type:'descanso',msg:`Solo ${rest}h de descanso entre ${code} y ${cells[i+1]}`});
+      const rest=(start2-end)/60;
+      if(rest<0)issues.push({day:i+2,type:'solapamiento',msg:`Solapamiento de ${end-start2} min entre ${code} y ${cells[i+1]}`});
+      else if(rest<minRestH) issues.push({day:i+2,type:'descanso',msg:`Solo ${Math.round(rest*100)/100} h de descanso entre ${code} y ${cells[i+1]}`});
     }
   }
   return issues;
@@ -83,10 +85,19 @@ export function checkPlanning(cells, y, m, shifts, minRestH=12, previousCode=nul
 // Cobertura: minutos del mes con menos de `minStaff` personas trabajando. cellsBy: {id: celdas del mes}; prevBy: {id: celdas del mes anterior}
 export function coverage(cellsBy, prevBy, y, m, shifts, minStaff=1){
   const by=Object.fromEntries(shifts.map(s=>[s.code,s])), n=daysInMonth(y,m), cnt=new Uint8Array(n*1440);
-  const put=(code,day0)=>{const s=by[code];if(!s||s.kind!=='work'||!s.start||!s.end)return;let a=toMin(s.start),b=toMin(s.end);if(b<=a)b+=1440;
-    for(let t=a;t<b;t++){const k=day0*1440+t;if(k>=0&&k<cnt.length&&cnt[k]<255)cnt[k]++;}};
-  Object.values(cellsBy).forEach(c=>c.forEach((code,i)=>{if(code)put(code,i);}));
-  Object.values(prevBy||{}).forEach(c=>{const code=c&&c[c.length-1];if(code)put(code,-1);});
+  // Una misma ficha solo puede cubrir un puesto por minuto, incluso al cambiar de mes.
+  for(const id of new Set([...Object.keys(cellsBy),...Object.keys(prevBy||{})])){
+    let coveredUntil=0;
+    const put=(code,day)=>{
+      const s=by[code];
+      if(!s||s.kind!=='work'||!s.start||!s.end)return;
+      const start=day*1440+toMin(s.start),end=Math.min(cnt.length,start+shiftMinutes(s));
+      for(let t=Math.max(coveredUntil,start);t<end;t++)if(cnt[t]<255)cnt[t]++;
+      coveredUntil=Math.max(coveredUntil,end);
+    };
+    put(prevBy?.[id]?.at(-1),-1);
+    cellsBy[id]?.forEach(put);
+  }
   const out=[];
   for(let d=0;d<n;d++){const gaps=[];let st=null;
     for(let t=0;t<=1440;t++){const low=t<1440&&cnt[d*1440+t]<minStaff;if(low&&st===null)st=t;if(!low&&st!==null){gaps.push([st,t]);st=null;}}
