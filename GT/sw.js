@@ -1,6 +1,14 @@
-const C='gs-v87',F=['./','index.html','style.css?v=87','app.js?v=87','security.js?v=50','widget.js?v=54','service.js?v=38','engine.js','importer.js?v=55','payroll.js?v=87','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json?v=70','icon-192.png?v=70','icon-512.png?v=70','icon-180.png?v=70'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(path=>new Request(path,{cache:'reload'})))));self.skipWaiting();});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>/^gs-v\d+$/.test(x)&&x!==C).map(x=>caches.delete(x))))));
+const C='gs-v88',F=['./','index.html','style.css?v=88','app.js?v=88','security.js?v=50','widget.js?v=54','service.js?v=38','engine.js','importer.js?v=55','payroll.js?v=88','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json?v=70','icon-192.png?v=70','icon-512.png?v=70','icon-180.png?v=70'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(C);
+  await cache.addAll(F.map(path=>new Request(path,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await self.clients.claim();
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(x=>/^gs-v\d+$/.test(x)&&x!==C).map(x=>caches.delete(x)));
+})()));
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;

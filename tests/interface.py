@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={payCalc,statsRows,overlaps};'))
+        '\nwindow.testApp={payCalc,statsRows,overlaps,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -160,6 +160,60 @@ with sync_playwright() as pw:
                     assert 'Algo ha fallado' not in p.inner_text('#view')
             assert 'Algo ha fallado' not in p.inner_text('#view')
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && Math.abs(document.querySelector('#tabs').getBoundingClientRect().bottom-innerHeight)<2"), (width,tab)
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {payCalc,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const w=s.workers[0], k='2026-12';
+      w.reference={[k]:{imported:true,cells:['M','M','L']}};
+      s.plan[k].w0=['T',null,'L'];
+      previewImport({months:[{year:2026,month:12,workers:[{
+        profileId:'w0',name:w.name,cells:['M','M','N'],doubtful:[],reported:[]}
+      ]}]},'test.pdf',null,true);
+      check(window.__imp.changes.map(c=>Number(c.on)).join()==='0,0,1','Reimportación por día');
+      closeSheet();
+      s.pay.venc=false;
+      s.payM[k].adjustments.w0.extraH=5;
+      w.excludedMonths=[k];
+      check(payCalc(2026,12).i.extra===0,'Ajuste de ficha excluida');
+      w.excludedMonths=[];
+      check(payCalc(2026,12).i.extra===5,'Recuperar ajuste');
+      s.plan[k].w1=[];
+      s.plan['2027-01'].w0=[];
+      s.external=[{id:'one',owner:'w0',kind:'work',date:'2026-12-05',start:'22:00',end:'06:00',name:'A'},
+        {id:'two',owner:'w1',kind:'work',date:'2026-12-06',start:'05:00',end:'10:00',name:'B'}];
+      let blocked=false;
+      try{mergedProfiles('w0','w1')}catch(e){blocked=e.message.includes('Coincide')}
+      check(blocked && s.external[1].owner==='w1','Solapamiento al unir fichas');
+      s.external[1].start='06:00';
+      check(mergedProfiles('w0','w1').next.external.every(j=>j.owner==='w0'),'Servicios consecutivos');
+      s.plan['2026-11']={w0:['M']};
+      check(!annualHours(2026,w,new Date('2026-12-15T12:00')).includes('Saldo de meses completos'),'Mes incompleto');
+      const good=JSON.parse(JSON.stringify(await backup()));
+      const messages=[];
+      window.alert=msg=>messages.push(msg);
+      window.confirm=()=>true;
+      for(const mutate of [b=>b.config.hoursByMonth={[k]:-1},b=>b.payM[k].matches.w0.pFer=1.5,
+        b=>b.workers[0].annualGoal={2026:-4},b=>b.payM[k].adjustments.w0.extraH=-10]){
+        const bad=structuredClone(good);
+        mutate(bad);
+        await restoreBackup(null,bad);
+      }
+      check(messages.length===4 && messages.every(t=>t.includes('No se han sustituido')),'Datos inválidos de copia');
+      s.plan[k].w0=['V'];
+      await restoreBackup(new File([JSON.stringify(good)],"backup.json"));
+      check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
+    }""")
+    assert not errors, errors
+    offline = browser.new_page()
+    offline.on('pageerror', lambda e: errors.append(str(e)))
+    offline.goto(f'http://127.0.0.1:{server.server_port}/')
+    offline.wait_for_function('async () => !!(await navigator.serviceWorker.getRegistration())?.active', timeout=15000)
+    offline.wait_for_function('navigator.serviceWorker.controller?.state === "activated"', timeout=10000)
+    offline.context.set_offline(True)
+    response = offline.goto(f'http://127.0.0.1:{server.server_port}/?offline-test=1')
+    assert response.from_service_worker
+    offline.wait_for_selector('[data-a=start-backup]')
     assert not errors, errors
     browser.close()
 server.shutdown()
