@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {check72,newRecords,preferences,restInfo,span} from '../GT/home.js';
+import {check72,shortBreaks,wholeDayOff,newRecords,preferences,restInfo,span} from '../GT/home.js';
 process.env.TZ='Europe/Madrid';
 const day=ms=>new Date(ms).toLocaleDateString('sv-SE');
 const add=(date,n)=>{const d=new Date(date+'T12:00');d.setDate(d.getDate()+n);return day(d)};
@@ -19,3 +19,16 @@ assert.deepEqual(restInfo('2026-12-31',add,d=>({'2026-12-31':'work','2027-01-02'
 assert.equal(newRecords([{createdAt:now},{createdAt:now-1},{createdAt:now+1},{date:'2026-12-31'}],now-1,now,day).length,2);
 assert.deepEqual(preferences({order:['week','week','xx']}),preferences());
 console.log('Inicio, 72 h, descansos, cambio horario y novedades OK');
+
+const layout=preferences({order:['relay','rest','money','status'],hidden:['money']});
+assert.deepEqual(layout.order.slice(0,3),['relay','status','rest']);
+assert(!layout.order.includes('money'));
+assert.equal(wholeDayOff('V','absence',0,24,[{start:-5,end:0}]),true);
+assert.equal(wholeDayOff('L','off',0,24,[{start:-5,end:7}]),false);
+assert.equal(wholeDayOff('L','off',0,24,[{start:22,end:30,external:true}]),false);
+assert.equal(wholeDayOff(null,null,0,24,[]),false);
+const shifts=[{id:'one',start:now-16*hour,end:now-8*hour},{id:'one',start:now,end:now+8*hour}];
+assert.equal(shortBreaks(now,shifts,12)[0].minutes,480);
+assert.equal(shortBreaks(now,shifts,8).length,0);
+assert.equal(shortBreaks(now,[job,{...job,external:true}],12)[0].overlap,true);
+assert.equal(check72(now,[job],0,day).length,0);

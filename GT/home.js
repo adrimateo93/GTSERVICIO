@@ -1,13 +1,17 @@
 export const titles={
- week:'Calendario semanal',relay:'Servicio y relevo',next:'Mi próxima entrada',
- rest:'Próximo descanso',status:'Estado del servicio',news:'Desde mi último turno',
- team:'Personal de hoy',month:'Resumen mensual',money:'Resumen económico',backup:'Copia de seguridad'
+ week:'Calendario semanal',relay:'Servicio y relevo',status:'Estado del servicio',next:'Mi próxima entrada',
+ rest:'Descanso de hoy',news:'Desde mi último turno',
+ team:'Personal de hoy',month:'Resumen mensual',backup:'Copia de seguridad'
 };
 export function preferences(value={}){
  const ids=Object.keys(titles),valid=a=>Array.isArray(a)?a.filter(x=>ids.includes(x)):[];
  const order=[...new Set([...valid(value?.order),...ids])];
+ if(!value?.layout92){
+  order.splice(order.indexOf('status'),1);
+  order.splice(order.indexOf('relay')+1,0,'status');
+ }
  const hidden=valid(value?.hidden);
- return {order,hidden:hidden.length&&order.every(k=>hidden.includes(k))?[]:hidden,compact:value?.compact===true};
+ return {layout92:true,order,hidden:hidden.length&&order.every(k=>hidden.includes(k))?[]:hidden,compact:value?.compact===true};
 }
 const hour=3600000;
 export function span(date,s,add){
@@ -27,9 +31,9 @@ export function check72(now,jobs,minimum,day){
   const start=points[i-1],stop=points[i],on=active.filter(j=>j.start<=start&&j.end>start);
   const count=new Set(on.map(j=>j.id)).size;
   const labels=[];
-  if(count<minimum)labels.push('Sin cobertura suficiente');
+  if(count<minimum)labels.push(count?'Cobertura insuficiente':'Servicio descubierto');
   if(on.length>count)labels.push('Turnos solapados de una ficha');
-  else if(count>minimum)labels.push('Coincidencia de personal');
+  else if(minimum>0&&count>minimum)labels.push('Coincidencia de personal');
   if(!labels.length)continue;
   const label=labels.join(' · '),urgent=count<minimum||on.length>count;
   const last=issues.at(-1);
@@ -56,4 +60,26 @@ export function newRecords(tasks,since,now,day){
   const d=t.date||t.due?.slice(0,10);
   return d&&d>=day(since)&&d<=day(now);
  }).sort((a,b)=>(b.createdAt||Date.parse(b.date||b.due))-(a.createdAt||Date.parse(a.date||a.due)));
+}
+
+// La cobertura de Indra y los descansos personales usan calendarios distintos.
+export function shortBreaks(now,jobs,limit){
+ const latest=new Map(),alerts=[];
+ for(const job of [...jobs].sort((a,b)=>a.start-b.start)){
+  const prev=latest.get(job.id);
+  if(!prev||prev.end<job.end)latest.set(job.id,job);
+  if(!prev||job.start>=now+72*hour)continue;
+  const gap=job.start-prev.end;
+  if(gap<0){
+   if((job.external||prev.external)&&Math.min(prev.end,job.end)>now)
+    alerts.push({...job,overlap:true});
+  }else if(job.end>now&&gap<limit*hour){
+   alerts.push({...job,minutes:Math.round(gap/60000)});
+  }
+ }
+ return alerts;
+}
+export function wholeDayOff(code,kind,dayStart,dayEnd,jobs){
+ if(kind!=='off'&&code!=='V')return false;
+ return !jobs.some(j=>j.start<dayEnd&&j.end>dayStart);
 }

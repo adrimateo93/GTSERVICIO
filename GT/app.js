@@ -1,4 +1,4 @@
-import {titles,preferences,span,check72,restInfo,newRecords} from './home.js?v=91';
+import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=92';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=91';
@@ -635,7 +635,7 @@ function weekPreview(id,from){
     const label=new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
     return `<button data-a="showdate" data-date="${date}" ${today?'aria-current="date"':''}
       aria-label="${label}, ${esc(shiftBy(code)?.name||code||'sin turno registrado')}${plus?', otros servicios':''}">
-      <small>${today?'Hoy':label.slice(0,3)}</small><b>${+date.slice(-2)}</b>
+      <small>${label.slice(0,3)}</small><b>${+date.slice(-2)}</b>
       ${code?pill(code):'<span>–</span>'}${plus?'<i></i>':''}</button>`;
   }).join('');
   return `<section class="home-week"><div class="week-tools">
@@ -736,35 +736,75 @@ let weekOffset=0;
 const dayAt=ms=>todayStr(new Date(ms));
 const homeTime=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
 const homeStamp=ms=>dateShort(dayAt(ms))+' · '+homeTime(ms);
-function serviceStatus(today,now){
+function homeJobs(today){
  const jobs=[];
- for(let n=-1;n<=4;n++){
+ for(let n=-3;n<=4;n++){
   const date=addDays(today,n);
   for(const {id} of workers()){
    const s=shiftBy(codeOn(id,date));
    if(s?.kind!=='work'||!s.start||!s.end)continue;
    const [start,end]=span(date,s,addDays);
-   jobs.push({id,start,end});
+   jobs.push({id,date,start,end});
   }
  }
- const issues=check72(now,jobs,S.config.minStaff??1,dayAt);
- const urgent=issues.some(x=>x.urgent);
- const link=(date,txt)=>`<button class="home-line" data-a="showdate" data-date="${date}"><span>${txt}</span>›</button>`;
- return `<section class="card home-status" data-level="${urgent?'gap':issues.length?'review':'ok'}"><h3>Estado del servicio · 72 h</h3>
- ${issues.length?`<details id="home-issues"><summary>${urgent?'Revisar cobertura':'Revisar coincidencias'} · ${issues.length}</summary>
- ${issues.map(x=>link(dayAt(x.start),x.label+'<small>'+homeStamp(x.start)+' – '+(dayAt(x.end)===dayAt(x.start)?homeTime(x.end):homeStamp(x.end))+'</small>')).join('')}</details>`:link(today,'Cobertura completa')}</section>`;
+ const ids=new Set(workers().map(w=>w.id));
+ for(const j of S.external||[]){
+  if(!ids.has(j.owner)||!usableJob(j)||j.date<addDays(today,-3)||j.date>addDays(today,4))continue;
+  const [start,end]=span(j.date,j,addDays);
+  jobs.push({id:j.owner,date:j.date,start,end,external:true});
+ }
+ return jobs;
 }
-function homeRest(id,td){
+function serviceStatus(today,now,jobs){
+ const minimum=S.config.minStaff??1,limit=restLimit();
+ const issues=check72(now,jobs.filter(j=>!j.external),minimum,dayAt);
+ const breaks=shortBreaks(now,jobs,limit),incidents=openIncidents();
+ const urgent=issues.some(x=>x.urgent)||breaks.some(x=>x.overlap)||incidents.length>0;
+ const link=(date,txt)=>`<button class="home-line" data-a="showdate" data-date="${date}"><span>${txt}</span>›</button>`;
+ const counts=new Map();
+ function count(label){counts.set(label,(counts.get(label)||0)+1);}
+ const rows=[];
+ for(const t of incidents){
+  count('Incidencias abiertas');
+  rows.push(`<button class="home-line" data-a="home-record" data-id="${esc(t.id)}"><span>Incidencia · ${esc(t.title)}</span>›</button>`);
+ }
+ for(const x of issues){
+  for(const label of x.label.split(' · '))count(label);
+  rows.push(link(dayAt(x.start),x.label+'<small>'+homeStamp(x.start)+' – '+(dayAt(x.end)===dayAt(x.start)?homeTime(x.end):homeStamp(x.end))+'</small>'));
+ }
+ for(const j of breaks){
+  const label=j.overlap?'Solapamiento con otro servicio':'Descanso insuficiente';
+  count(label);
+  const duration=j.overlap?'':Math.floor(j.minutes/60)+' h '+pad(j.minutes%60)+' min de descanso · Mínimo '+n1(limit)+' h · ';
+  rows.push(link(j.date,esc(wname(workers().find(w=>w.id===j.id)))+'<small>'+duration+homeStamp(j.start)+(j.overlap?' · '+label:'')+'</small>'));
+ }
+ const level=urgent?'gap':rows.length?'review':'ok';
+ return `<section class="card home-status" data-level="${level}"><h3>${uiIcon(rows.length?'warning':'check')}Estado del servicio <small>72 h</small></h3>
+ ${rows.length?`<details id="home-issues"><summary>${Array.from(counts,([label,n])=>`<span>${label} · ${n}</span>`).join('')}</summary>
+ ${rows.join('')}</details>`:link(today,minimum?'Cobertura completa · Sin avisos':'Sin avisos · Control de cobertura desactivado')}</section>`;
+}
+function homeRest(id,td,jobs){
+ const start=+new Date(td+'T00:00'),end=+new Date(addDays(td,1)+'T00:00');
+ const people=monthTeam(td.slice(0,7)).filter(w=>{
+  const code=codeOn(w.id,td);
+  return wholeDayOff(code,shiftBy(code)?.kind,start,end,jobs.filter(j=>j.id===w.id));
+ });
+ const roster=[false,true].map(vac=>{
+  const names=people.filter(w=>(codeOn(w.id,td)==='V')===vac).map(w=>esc(wname(w)));
+  return names.length?`<div class="rest-list"><small>${vac?'Vacaciones':'Libre'} · ${names.length}</small>${names.map(name=>'<strong>'+name+'</strong>').join('')}</div>`:'';
+ }).join('');
+ const header=`<section class="card home-rest"><h3>${uiIcon('calendar')}Descanso de hoy</h3>${roster||'<small>Sin descansos de día completo confirmados.</small>'}`;
+ if(!id)return header+'</section>';
  const outside=new Set((S.external||[]).filter(j=>j.owner===id&&usableJob(j)).map(j=>j.date));
  const info=restInfo(td,addDays,date=>{
   const code=codeOn(id,date),kind=shiftBy(code)?.kind;
   return outside.has(date)||kind==='work'?'work':kind==='off'||code==='V'?'free':'';
  });
  const link=d=>d?`<button data-a="showdate" data-date="${d}">${d===td?'Hoy':dateShort(d)} ›</button>`:'Sin confirmar';
- return `<section class="card home-rest"><h3>${uiIcon('calendar')}${info.first===td?'Descanso de hoy':'Próximo descanso'}</h3>
+ return header+`<details id="personal-rest"><summary>Mis descansos</summary>
  <div class="home-line">${link(info.first)}<b>${info.length?info.length+(info.length===1?' día':' días seguidos'):''}</b></div>
  <div class="home-line">Fin de semana libre ${link(info.weekend)}</div>
- <small>${info.run} ${info.run===1?"día de trabajo":"días de trabajo seguidos"} hasta hoy · Se incluyen libres y vacaciones según la fecha de inicio.</small></section>`;
+ <small>${info.run} ${info.run===1?"día de trabajo":"días de trabajo seguidos"} hasta hoy · Se incluyen libres y vacaciones según la fecha de inicio.</small></details></section>`;
 }
 function homeNews(id,td,now){
  let since=0;
@@ -794,28 +834,6 @@ function homeTeam(td,current){
  }
  return `<details class="card" id="home-team"><summary>Personal de hoy · ${team.length}</summary>${list.join('')||'<p>Sin cuadrante para este mes.</p>'}<small>Posibles sustitutos según turnos y descansos. Confirma su disponibilidad.</small></details>`;
 }
-function homeMoney(dt){
- const m=dt.getMonth()+1;
- return `<section class="card home-pay"><h3>${uiIcon('pay')}Nómina · ${MES[m-1]}</h3>
- <button class="btn sec sm" data-a="home-money" aria-expanded="false">Mostrar importes</button><div hidden></div></section>`;
-}
-function revealMoney(button){
- const box=button.nextElementSibling;
- if(!box.hidden){box.hidden=true;box.replaceChildren();button.textContent='Mostrar importes';button.setAttribute('aria-expanded','false');return;}
- const dt=new Date(),c=payCalc(dt.getFullYear(),dt.getMonth()+1);
- if(!c.R||!c.hasData)box.textContent='Sin estimación disponible. Revisa Nómina.';
- else{
-  const sum=test=>eur(c.R.lines.filter(test).reduce((n,l)=>n+l.amt,0));
-  box.innerHTML=`<div class="home-line">Neto estimado <b class="earned">${eur(c.R.liq)}</b></div>
-   <div class="home-line">Extras brutas <b>${sum(l=>l.overtime)}</b></div>
-   <div class="home-line">Pluses y dietas · bruto <b>${sum(l=>!l.overtime&&!l.paga&&!['base','antig','desc'].includes(l.id))}</b></div>
-   <small>Variables de ${MES[c.wm-1]} ${c.wy} · Incluidas en el cálculo</small>`;
- }
- box.hidden=false;button.textContent='Ocultar importes';button.setAttribute('aria-expanded','true');
-}
-document.addEventListener('visibilitychange',()=>{
- const b=$('.home-pay [aria-expanded=true]');if(document.hidden&&b)revealMoney(b);
-});
 function homeSettings(){
  let draft=preferences(S.home);
  sheet('<h2>Personalizar Inicio</h2><div id="home-options"></div>');
@@ -912,12 +930,12 @@ function vInicio(){
     if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     cards.month=personalMonth(m.id,dt);
-    if(!pref.hidden.includes('rest'))cards.rest=homeRest(m.id,td);
     cards.news=homeNews(m.id,td,+dt);
-    cards.money=homeMoney(dt);
   }
   if(S.workers.length){
-    cards.status=serviceStatus(td,+dt);
+    const jobs=homeJobs(td);
+    cards.status=serviceStatus(td,+dt,jobs);
+    if(!pref.hidden.includes('rest'))cards.rest=homeRest(m?.id,td,jobs);
     if(!pref.hidden.includes('team'))cards.team=homeTeam(td,w);
   }
   if(widgetVisit&&!m)return h+widgetWelcome()+'</div>';
@@ -2137,7 +2155,6 @@ document.addEventListener('click',e=>{
   if(!t)return;const a=t.dataset.a;
   if(a==='home-week')return weekMove(+t.dataset.step);
   if(a==='home-settings')return homeSettings();
-  if(a==='home-money')return revealMoney(t);
   if(a==='home-record'){
     const record=S.tasks.find(x=>x.id===t.dataset.id);
     if(record)service.openIncident(record);

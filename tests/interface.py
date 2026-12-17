@@ -44,11 +44,10 @@ with sync_playwright() as pw:
     assert p.get_attribute('.week-preview button','data-date')=='2026-12-21'
     click('[data-step="0"]')
     assert p.locator('.week-preview [aria-current]').count()==1
-    assert '€' not in p.inner_text('.home-pay')
-    click('[data-a=home-money]')
-    assert '€' in p.inner_text('.home-pay')
-    click('[data-a=home-money]')
-    assert '€' not in p.inner_text('.home-pay')
+    assert not p.locator('.home-pay,[data-a=home-money]').count()
+    assert p.inner_text('.week-preview [aria-current] small').lower()=='lun'
+    assert p.locator('.handover + .home-status[data-level=gap]').count()==1
+    assert 'Servicio descubierto' in p.inner_text('#home-issues summary')
     click('#home-team summary')
     assert 'En servicio' in p.inner_text('#home-team')
     click('#home-team summary')
