@@ -47,7 +47,12 @@ with sync_playwright() as pw:
     click('[data-t=nomina]')
     click('[data-a=pvenc][data-v="0"]')
     click('[data-a=month-target][data-limit="148.5"]')
+    assert p.locator('.pay-sections button').all_text_contents()==['Resumen','Desglose','Pluses','Convenio y configuración']
+    net = p.inner_text('.pay-overview > div.earned')
+    click('.pay-overview button')
+    assert p.inner_text('#net-total strong')==net
     assert '11,5' in p.inner_text('#extra-detail summary')
+    click('.pay-back')
     assert not p.locator('#view [data-k=extraH], #view [data-k=hForm], #view [data-exception]').count()
     click('[data-t=cuadrante]')
     click('[data-a=planning]')
@@ -64,6 +69,7 @@ with sync_playwright() as pw:
     p.wait_for_selector('#plan-save')
     click('#sheetbox .sx')
     click('[data-t=nomina]')
+    click('.pay-sections [data-panel=breakdown]')
     click('#roster-summary>summary')
     assert 'Formación' in p.inner_text('#roster-summary')
     click('[data-panel=supplements]')
@@ -78,6 +84,7 @@ with sync_playwright() as pw:
     click('.projection [data-year="2027"] summary')
     p.evaluate("document.querySelector('#content-scroll').scrollTop=1600")
     assert p.evaluate("Math.abs(document.querySelector('.pay-sections').getBoundingClientRect().top-document.querySelector('#content-scroll').getBoundingClientRect().top)<3")
+    click('.pay-back')
     click('[data-panel=annual]')
     click('[data-a=annual-month][data-month="12"]')
     assert p.input_value('[data-a=payperiod]')=='12'
@@ -86,13 +93,18 @@ with sync_playwright() as pw:
     click('.pay-back')
     assert p.evaluate("testApp.payCalc(2026,12).R.lines.filter(l=>/Locomoción|Dieta|Nochebuena|Formación/.test(l.label)).length")==4
     click('[data-a=pvenc][data-v="1"]')
+    click('.pay-sections [data-panel=breakdown]')
     assert p.get_attribute('[data-a=my-hours]','data-period') == '2026-11'
     assert not p.locator('[data-k=special]').count()
+    click('.pay-back')
     click('[data-a=pvenc][data-v="0"]')
+    click('.pay-sections [data-panel=breakdown]')
     click('[data-a=my-hours]')
     assert p.input_value(cat) == 'vigarma'
     click('#sheetbox .sx')
+    click('.pay-back')
     click('[data-a=month-target][data-limit="162"]')
+    click('.pay-sections [data-panel=breakdown]')
     assert '0 h' in p.inner_text('#extra-detail summary')
     p.evaluate("""async()=>{
       const {S:s}=await import(document.querySelector('script[type=module]').src);
@@ -166,9 +178,10 @@ with sync_playwright() as pw:
             click('[data-t='+tab+']')
             p.wait_for_timeout(200)
             if tab=='nomina':
-                for panel in ['agreement','annual','supplements','summary']:
+                for panel in ['agreement','breakdown','supplements','summary']:
                     click('.pay-sections [data-panel='+panel+']')
                     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && !document.querySelector('.pay-sections button[aria-current]').matches(':disabled')"), (width,panel)
+                    assert p.evaluate("Array.from(document.querySelectorAll('.pay-sections button')).every(b=>b.scrollWidth<=b.clientWidth+1)")
                     assert 'Algo ha fallado' not in p.inner_text('#view')
             assert 'Algo ha fallado' not in p.inner_text('#view')
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth && Math.abs(document.querySelector('#tabs').getBoundingClientRect().bottom-innerHeight)<2"), (width,tab)

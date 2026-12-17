@@ -3125,9 +3125,9 @@ function dutyPanel(i,R,y,m){
     <div class="pay-row"><span>Extras de Indra y externas</span><b>${mny(additional)}</b></div>
     </details>`;
 }
-const payrollPanels={summary:'Resumen',supplements:'Pluses',agreement:'Convenio',annual:'Anual'};
+const payrollPanels={summary:'Resumen',breakdown:'Desglose',supplements:'Pluses',agreement:'Convenio y configuración'};
 function showPayroll(panel){
-  if(!Object.hasOwn(payrollPanels,panel))return;
+  if(panel!=='annual'&&!Object.hasOwn(payrollPanels,panel))return;
   const input=document.activeElement;
   if(input?.matches('#view input')&&!input.reportValidity())return;
   input?.blur();
@@ -3149,7 +3149,7 @@ function vNomina(){
   const {y,m}=PV,P=S.pay;
   let h=sectionHeader('Mi nómina',`<button class="btn sec sm" data-a="phide">${PV.hide?'Mostrar importes':'Ocultar importes'}</button>`)+`
     <nav class="pay-sections" aria-label="Apartados de nómina">
-      ${Object.entries(payrollPanels).map(([id,label])=>`<button data-a="pay-section" data-panel="${id}" ${PV.panel===id?'aria-current="page"':''}>${id==='summary'&&PV.panel!==id?'‹ ':''}${label}</button>`).join('')}
+      ${Object.entries(payrollPanels).map(([id,label])=>`<button data-a="pay-section" data-panel="${id}" ${(PV.panel==='annual'?'summary':PV.panel)===id?'aria-current="page"':''}>${label}</button>`).join('')}
     </nav>
     <section class="card salary-period">
       <div class="salary-pickers">
@@ -3173,7 +3173,8 @@ function vNomina(){
   if(PV.panel==='annual'&&!C.noMe){
     return h+`<section class="card" id="pay-annual"><h3>Resumen anual · ${y}</h3>${annualView()}</section>`+back;
   }
-  if(PV.panel==='summary'||!C.R)h+=switches;
+  const annualLink='<button class="btn sec annual-link" data-a="pay-section" data-panel="annual">Resumen anual · '+y+' ›</button>';
+  if(!C.R)h+=switches+(!C.noMe?annualLink:'');
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.collisions)return h+`<div class="card warn">Hay turnos de Indra que se solapan con el día siguiente. Revisa en Planificación los turnos del ${C.collisions.map(dateShort).join(', ')}. El cálculo queda pendiente para evitar sumar horas dos veces.</div>`;
   if(C.range)return h+`<div class="card muted">${y===2026&&m===1?'Mes vencido requiere las tarifas de diciembre de 2025, que no están disponibles. Selecciona Mensual para consultar enero.':'Las tablas del convenio van de 2026 a 2030.'}</div>`;
@@ -3193,8 +3194,21 @@ function vNomina(){
   const extraGross=cents(items.reduce((sum,r)=>sum+r.gross,0));
   const salaryGross=cents(R.dev-(bonus?.amt||0)-extraGross);
   const fields=(items,src=mm)=>`<div class="job-pair">${items.map(([k,label,step='.01'])=>`<label>${esc(label)}<input type="number" step="${step}" min="0" inputmode="decimal" data-a="pmm" data-k="${k}" value="${src[k]||''}" placeholder="0"></label>`).join('')}</div>`;
-  if(PV.panel==='summary')return h+`<section class="card net-card pay-split">
+  const warnings=`
+    ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
+    ${i.conflicts.length?`<p class="card warn">${i.conflicts.length===1?'1 turno excluido':i.conflicts.length+' turnos excluidos'} por solapamiento. Revisa Otros servicios.</p>`:''}
+  `;
+  if(PV.panel==='summary')return h+warnings+`<section class="card net-card pay-overview">
     <small>NETO ESTIMADO · ${PMES[m-1].toUpperCase()} ${y}</small>
+    <div class="earned">${mny(R.liq)}</div>
+    ${row('Salario y pluses',mny(monthlyNet),'earned')}
+    ${row('Extras de Indra · '+n1(base.otH)+' h',mny(adicional),'ot-net')}
+    ${bonus?row('Paga extraordinaria',mny(extraNet),'bonus-net'):''}
+    <p class="muted">${PMES[wm-1]} ${wy} · ${n1(hTot)} h trabajadas${i.ext||R.lines.some(l=>l.football)?'. Otros servicios y partidos incluidos en el salario.':''}</p>
+    <button class="btn sec sm" data-a="pay-section" data-panel="breakdown">Ver desglose ›</button>
+    </section>`+switches+annualLink;
+  if(PV.panel==='breakdown')return h+warnings+`<section class="card net-card pay-split">
+    <small>DESGLOSE · ${PMES[m-1].toUpperCase()} ${y}</small>
     <section class="net-parts">
       <details id="salary-detail"><summary><span>Salario y pluses</span><b class="earned">${mny(monthlyNet)}</b></summary>
         ${R.lines.filter(l=>!l.separatePay&&!l.site&&!l.overtime).map(income).join('')}
@@ -3229,8 +3243,6 @@ function vNomina(){
     </details>
     <p class="muted">${n1(hTot)} h · ${PMES[wm-1]} ${wy}. ${i.ext||R.lines.some(l=>l.football)?'Otros servicios y partidos incluidos en el salario. ':''}Extras de Indra a partir de ${n1(R.ordH)} h.</p>
     </section>
-    ${noData?'<p class="card warn">Sin turnos por horas. Revisa los conceptos fijos y los pluses.</p>':''}
-    ${i.conflicts.length?`<p class="card warn">${i.conflicts.length} turnos excluidos por solapamiento. Revisa Otros servicios.</p>`:''}
     <details class="card pay-group" id="roster-summary"><summary>Cuadrante · ${MES[wm-1]} · ${n1(hTot)} h</summary>
     <p>${R.split?'Indra · '+n1(R.split.regularArmed+R.split.extraArmed)+' h con arma · '+n1(R.split.regular+R.split.extra-R.split.regularArmed-R.split.extraArmed)+' h sin arma':esc(PCATS[i.category].name)}</p>
     <button class="btn sec sm" data-a="my-hours" data-period="${mkey(wy,wm)}">Mis horas en Planificación</button>
@@ -3249,7 +3261,7 @@ function vNomina(){
       <p class="muted">Otros servicios se abonan como extras desde la primera hora, sin plus de responsable. Las horas nocturnas y festivas ya están en el total.</p></details>
     </section>
     </details>
-    `;
+    `+back;
   if(PV.panel==='supplements')return h+`<section class="card supplements"><h3>Pluses y ajustes</h3>
     <small>Mes trabajado · ${PMES[wm-1]} ${wy}</small>
     ${PV.hide?'<p>Muestra los importes para editar los conceptos.</p>':`
@@ -3326,7 +3338,7 @@ function vNomina(){
   // configuración
 
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
-  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><div style="margin-top:8px">
+  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><p class="muted">Estos ajustes se aplican a todos los meses, incluidos los anteriores.</p><div style="margin-top:8px">
 
   <div class="row"><div class="sp"><label>Jornada (%)</label><input type="number" min="1" max="100" step="0.01" required data-a="pc" data-k="jornada" data-n="1" value="${P.jornada}"></div><div class="sp"><label>Tipo de IRPF (%)</label><input type="number" step="0.01" min="0" max="47" data-a="pc" data-k="irpfFix" data-n="1" value="${P.irpfFix}"></div></div>
 
