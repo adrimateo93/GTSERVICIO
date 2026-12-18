@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -70,6 +70,46 @@ with sync_playwright() as pw:
     click('#home-save')
     click('[data-t=inicio]')
     assert p.locator('#home-team').count()==1
+    click('[data-t=cuadrante]')
+    p.wait_for_selector('.grid')
+    assert not p.locator('.grid .row-name').first.is_visible()
+    assert p.locator('.grid td.n .dot').first.is_visible()
+    assert p.evaluate("document.querySelector('.grid td.n').offsetWidth<=35")
+    click('[data-a=mode][data-m="año"]')
+    assert p.locator('.mini-month').count()==12 and p.locator('[data-a=year-day]').count()==365
+    click('[data-a=year-day][data-date="2026-12-24"]')
+    click('#sheetbox .sx')
+    click('[data-a=mode][data-m=mes]')
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const old=s.plan,team={w0:Array(31).fill('L'),w1:Array(31).fill('L')};
+      s.plan={'2026-12':team};
+      const {payCalc,swapIdeas,workWarnings,riskOf}=testApp;
+      const bonus=(y,m)=>payCalc(y,m).R.lines.find(l=>l.label.includes('Nochebuena'))?.amt||0;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      team.w0[23]='T';
+      check(!bonus(2026,12),'Tarde del 24');
+      team.w0[23]='N12';
+      check(bonus(2026,12)===83.48,'Nochebuena');
+      team.w0[30]='N';
+      check(bonus(2026,12)===166.96,'Ambas noches');
+      s.pay.venc=true;
+      check(!bonus(2026,12)&&bonus(2027,1)===166.96,'Diciembre vencido');
+      s.pay.venc=false;
+      team.w0[9]='M';team.w1[11]='T';
+      const ideas=()=>swapIdeas('w0','2026-12-10');
+      check(ideas().some(x=>x.day==='2026-12-12'),'Intercambio cruzado');
+      team.w1[8]='T';
+      check(!ideas().some(x=>x.day==='2026-12-12'),'Descanso insuficiente');
+      team.w1[8]='L';team.w1[9]='V';
+      check(!ideas().length,'Vacaciones');
+      team.w1[9]='L';
+      check(riskOf([{wid:'w0',date:'2026-12-10',to:'L'}]).issues.length,'Descubierto');
+      team.w1.fill('M',0,7);
+      check(workWarnings([{wid:'w1',date:'2026-12-08',to:'M'}]).length,'Octavo día');
+      s.plan=old;
+    }""")
+    click('[data-t=inicio]')
     click('.backup-state[data-due=true]')
     with p.expect_download() as downloaded:
         click('#backup-save')

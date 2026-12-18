@@ -297,7 +297,7 @@ function render(){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
  $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(tab==='inicio')for(const id of expanded){const d=document.getElementById(id);if(d)d.open=true;}if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
-function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.offsetLeft-nw-th.offsetWidth*1.5);}}
+function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.getBoundingClientRect().left-g.getBoundingClientRect().left-g.clientLeft-nw-2*th.getBoundingClientRect().width);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
 function countdown(target, now=Date.now()){
@@ -1104,7 +1104,7 @@ function overlaps(changes){
     if(!shift)continue;
     for(const job of S.external||[]){
       if(!usableJob(job)||job.owner!==c.wid)continue;
-      const ext=interval(null,job.date,job);
+      const ext=interval(null,job.date,{...job,kind:'work'});
       if(ext&&ext[0]<shift[1]&&ext[1]>shift[0])found.add(dateShort(c.date)+' · '+job.name+' '+job.start+'–'+job.end);
     }
   }
@@ -1127,11 +1127,80 @@ function editConflicts(edits){
   }
   return [...conflicts];
 }
+// Revisar las dos personas y los días vecinos sin modificar el cuadrante.
+function workWarnings(edits,strict=false){
+ const warnings=new Set(),pending=new Map(),seen=new Set();
+ for(const c of edits){
+  const key=c.wid+'|'+c.date;
+  if(seen.has(key))warnings.add('Turno duplicado · '+dateShort(c.date));
+  seen.add(key);pending.set(key,c.to);
+ }
+ for(const id of new Set(edits.map(c=>c.wid))){
+  const name=wname(S.workers.find(w=>w.id===id)||{name:edits.find(c=>c.wid===id).name||'VS'});
+  const external=(S.external||[]).filter(j=>j.owner===id&&usableJob(j));
+  const jobs=new Map(),streaks=new Set();
+  function at(date){
+   if(jobs.has(date))return jobs.get(date);
+   const key=id+'|'+date,code=pending.has(key)?pending.get(key):codeOn(id,date);
+   const s=shiftBy(code),list=external.filter(j=>j.date===date);
+   if(s?.kind==='work')list.push(s);
+   const values=list.map(j=>span(date,j,addDays));
+   jobs.set(date,values);return values;
+  }
+  for(const c of edits){
+   if(c.wid!==id||shiftBy(c.to)?.kind!=='work')continue;
+   const [start,end]=span(c.date,shiftBy(c.to),addDays);
+   for(const n of [-2,-1,0,1,2]){
+    const d=addDays(c.date,n);
+    if(strict&&Math.abs(n)===1&&!shiftBy(pending.has(id+'|'+d)?pending.get(id+'|'+d):codeOn(id,d)))warnings.add('Día contiguo sin confirmar');
+    for(const [a,b] of at(d)){
+     if(a===start&&b===end)continue;
+     const gap=Math.max(start-b,a-end)/3600000;
+     if(gap<0)warnings.add(name+' · Solapamiento · '+dateShort(c.date));
+     else if(gap<restLimit())warnings.add(name+' · '+dateShort(dayAt(Math.max(a,start)))+' · Solo '+n1(gap)+' h de descanso');
+    }
+   }
+   let first=c.date,last=c.date,count=1;
+   while(count<8&&at(addDays(first,-1)).length){first=addDays(first,-1);count++;}
+   while(count<8&&at(addDays(last,1)).length){last=addDays(last,1);count++;}
+   if(count>=8&&!streaks.has(c.date)){
+    warnings.add(name+' · Más de 7 jornadas seguidas desde '+dateShort(first));
+    for(let d=first;at(d).length;d=addDays(d,1))streaks.add(d);
+   }
+  }
+ }
+ return [...warnings];
+}
+function swapIdeas(a,date){
+ const shift=shiftBy(codeOn(a,date));
+ if(shift?.kind!=='work')return [];
+ const [y,m]=date.split('-').map(Number),ideas=[];
+ for(const w of monthTeam(date.slice(0,7))){
+  if(w.id===a||/^por determinar/i.test(w.name))continue;
+  const other=codeOn(w.id,date);
+  const review=(type,day,code)=>{
+   const plan=planSwap(type,a,date,w.id,day);
+   if(!plan.ch.length||plan.warn.length||editConflicts(plan.ch).length||workWarnings(plan.ch,true).length)return;
+   const diff=(shiftMinutes(shiftBy(code))-shiftMinutes(shift))/60;
+   ideas.push({id:w.id,name:wname(w),type,day,code,diff});
+  };
+  if(shiftBy(other)?.kind==='work'&&other!==shift.code)review('mismo',date,other);
+  if(other!=='L')continue;
+  for(let n=1;n<=daysInMonth(y,m);n++){
+   const day=iso(y,m,n),code=codeOn(w.id,day);
+   if(day!==date&&codeOn(a,day)==='L'&&shiftBy(code)?.kind==='work')review('cruce',day,code);
+  }
+ }
+ return ideas.sort((x,y)=>Math.abs(x.diff)-Math.abs(y.diff)||x.day.localeCompare(y.day));
+}
+function approveReview(issues){
+ if(!issues.length)return true;
+ return confirm('Revisión del cuadrante · '+issues.length+' avisos\n'+issues.slice(0,10).join('\n')+(issues.length>10?'\nY '+(issues.length-10)+' más.':'')+'\n¿Guardar igualmente?');
+}
 function allowEdits(edits){
   const problems=editConflicts(edits);
-  if(!problems.length)return true;
-  alert('Hay turnos solapados. Corrige el horario antes de guardar.\n'+problems.join('\n'));
-  return false;
+  if(problems.length){alert('Hay turnos solapados. Corrige el horario antes de guardar.\n'+problems.join('\n'));return false;}
+  return approveReview(riskOf(edits).issues);
 }
 function referenceCode(w,date){
   const key=date.slice(0,7);
@@ -1716,6 +1785,34 @@ function syncPeriod(){
     V.date=iso(V.y,V.m,day);
   }
 }
+function yearCalendar(w,y){
+ const other=new Set((S.external||[]).filter(j=>j.owner===w.id&&usableJob(j)).map(j=>j.date));
+ const used=new Set();
+ const months=MES.map((name,i)=>{
+  const m=i+1,codes=cells(y,m,w.id),first=(dow(y,m,1)+6)%7;
+  const days=codes.map((code,d)=>{
+   const date=iso(y,m,d+1),s=shiftBy(code),holiday=S.config.holidays.includes(date),extra=other.has(date);
+   if(s)used.add(code);
+   const desc=[dateShort(date),s?.name||code||'Sin turno',holiday?'Festivo':'',extra?'Otro servicio':''].filter(Boolean).join(' · ');
+   return `<button data-a="year-day" data-w="${esc(w.id)}" data-date="${date}" aria-label="${esc(desc)}" title="${esc(desc)}" class="${holiday?'holiday':''} ${extra?'other':''}" ${date===todayStr()?'aria-current="date"':''}
+    style="${d?'':'grid-column:'+(first+1)+';'}${s?'background:'+s.color+';color:'+shiftInk(s.color):''}">${d+1}</button>`;
+  }).join('');
+  return `<section class="mini-month"><button data-a="gomonth" data-m="${m}">${name} ›</button><div>${[...'LMXJVSD'].map(l=>'<small>'+l+'</small>').join('')}${days}</div></section>`;
+ }).join('');
+ return `<section class="year-board"><strong>${esc(wname(w))} · ${y}</strong>
+ <div class="year-key">${Array.from(used,c=>pill(c)+' '+esc(shiftBy(c).name)).join(' ')} <span>◆ Festivo</span>${other.size?'<span>• Otro servicio</span>':''}</div>
+ <div class="year-months">${months}</div></section>`;
+}
+function yearDay(id,date){
+ const w=workers().find(w=>w.id===id);if(!w)return;
+ const s=shiftBy(codeOn(id,date)),[y,m]=date.split('-').map(Number);
+ const jobs=outsideMonth(y,m,id).filter(j=>j.date===date);
+ sheet(`<h2>${dateShort(date)}</h2><p>${esc(wname(w))}${S.config.holidays.includes(date)?' · Festivo':''}</p>
+ <p>${s?pill(s.code)+' '+esc(s.name)+(s.kind==='work'?' · '+s.start+'–'+s.end:''):'Sin turno registrado'}</p>
+ ${jobs.map(j=>'<p>'+esc(j.name)+' · '+j.start+'–'+j.end+'</p>').join('')}
+ <button class="btn" id="open-day">Abrir día en el cuadrante</button>`);
+ $('#open-day').onclick=()=>{closeSheet();Object.assign(V,{date,y,m,mode:'dia',f:'all'});render();$('#content-scroll').scrollTop=0;};
+}
 function vCuadrante(){
   syncPeriod();
   if(V.external)return outsideView();
@@ -1738,8 +1835,7 @@ function vCuadrante(){
   if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Ajustes → Archivos.</div>`;
   if(mode==='año'){
     const w=V.f!=='all'?ws[0]:(ws.find(w=>w.id===S.me)||ws[0]);
-    h+=`<div class="card"><b>${esc(wname(w))}</b><div style="overflow:auto"><table class="q" style="font-size:10px">`+[...Array(12)].map((_,mi)=>{const m=mi+1,n=daysInMonth(V.y,m),c=cells(V.y,m,w.id),hh=hoursFor(w.id,[...Array(n)].map((_,i)=>iso(V.y,m,i+1)));
-      return `<tr data-a="gomonth" data-m="${m}"><td class="n" style="min-width:34px;max-width:34px">${MES[mi].slice(0,3)}</td>`+[...Array(31)].map((_,i)=>{const x=i<n?c[i]:null,s=shiftBy(x);return `<td style="min-width:9px;height:18px;padding:1px">${i<n?`<div style="height:14px;border-radius:3px;background:${x?(s?s.color:'#64748b'):'var(--ln)'}"></div>`:''}</td>`;}).join('')+`<td style="min-width:42px;padding-left:4px">${hh.total}h</td></tr>`;}).join('')+`</table></div><p class="muted">Toca un mes para abrirlo. Las casillas grises están vacías.</p></div>`;
+    h+=yearCalendar(w,V.y);
     return h;
   }
   h+=rosterTools();
@@ -1755,8 +1851,9 @@ function vCuadrante(){
   if(mode==='dia'){
     h+=`<div class="card">`+ws.map(w=>{const c=codeOn(w.id,V.date),s=shiftBy(c),nt=S.notes[w.id+'|'+V.date];return `<div class="wl ${S.me===w.id?'my-row':''}" data-a="cell" data-w="${w.id}" data-date="${V.date}" style="${SW.has(w.id+'|'+V.date)?'outline:2px dashed var(--ac);outline-offset:-2px;border-radius:8px':''}"><span class="dot" style="background:${w.color}"></span><div class="sp">${esc(wname(w))}${nt?`<div class="muted">Nota · ${esc(nt)}</div>`:''}</div>${c?pill(c):'<span class="muted">—</span>'}<span class="muted">${s&&s.start?s.start+'–'+s.end:s?esc(s.name):''}</span></div>`;}).join('')+`</div>`;
   } else {
-    h+=`<div class="grid"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n" scope="col">Personal</th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${S.config.holidays.includes(d)?'holiday-cell':[0,6].includes(dow(y,m,dd))?'week-cell':''} ${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
-    for(const w of ws)h+=`<tr class="${w.id===S.me?'my-row':''}"><td class="n" data-quick="${esc(w.id)}" data-a="quick"><span class="dot" style="display:inline-block;background:${w.color}"></span> ${esc(sname(w))}</td>`+dates.map(d=>{if(!included(w,d.slice(0,7)))return '<td class="inactive-day" title="Fuera del cuadrante">—</td>';const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${referenceCode(w,d)!==x?'altered':''} ${S.config.holidays.includes(d)?'holiday-cell':''} ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
+    const label=['dot','initials','name'].includes(S.rowLabel)?S.rowLabel:'auto';
+    h+=`<div class="grid" data-label="${label}" tabindex="0" aria-label="Cuadrante con desplazamiento horizontal"><table class="q" style="--z:${S.zoom||1}"><tr><th class="n" scope="col" aria-label="Personal"><span class="row-name">Personal</span><span class="row-short">VS</span></th>`+dates.map(d=>{const [y,m,dd]=d.split('-').map(Number);return `<th class="${S.config.holidays.includes(d)?'holiday-cell':[0,6].includes(dow(y,m,dd))?'week-cell':''} ${d===td?'today':''}" data-a="day" data-date="${d}">${DS[dow(y,m,dd)]}<br>${dd}</th>`;}).join('')+`</tr>`;
+    for(const w of ws)h+=`<tr class="${w.id===S.me?'my-row':''}"><td class="n" data-quick="${esc(w.id)}" data-a="quick" title="${esc(wname(w))}" aria-label="${esc(wname(w))}"><span class="dot" style="background:${w.color}"></span><span class="row-initials">${esc(w.name.trim().split(/\s+/).slice(0,4).map(n=>n[0]).join('').toUpperCase())}</span><span class="row-name">${esc(sname(w))}</span></td>`+dates.map(d=>{if(!included(w,d.slice(0,7)))return '<td class="inactive-day" title="Fuera del cuadrante">—</td>';const x=codeOn(w.id,d),s=shiftBy(x),[y,m,dd]=d.split('-').map(Number),we=[0,6].includes(dow(y,m,dd));return `<td class="c ${referenceCode(w,d)!==x?'altered':''} ${S.config.holidays.includes(d)?'holiday-cell':''} ${we?'we':''} ${d===td?'today':''}" data-a="cell" data-w="${w.id}" data-date="${d}">${x?`<b class="${NOW.has(w.id+'|'+d)?'now':''} ${S.noResp[w.id+'|'+d]?'nr':''}" style="color:${shiftInk(s?.color)};background:${s?s.color:'#64748b'};${SW.has(w.id+'|'+d)?'outline:2px dashed var(--tx);outline-offset:-3px':''}">${esc(x)}</b>`:''}</td>`;}).join('')+`</tr>`;
     h+=`</table></div>`;
   }
   h+=`<h2>Horas · nocturnas · festivas</h2><div class="card">`+ws.map(w=>{const hh=hoursFor(w.id,dates),iss=mode==='mes'?planningIssues(w.id,V.y,V.m):[];return `<div class="wl"><span class="dot" style="background:${w.color}"></span><b>${esc(wname(w))}</b><span class="sp"></span><span>${hh.total}h</span><span class="muted" style="font-size:12.5px">N ${hh.night} · F ${hh.festive}</span>${iss.length?`<span class="warn" data-a="iss" data-w="${w.id}">⚠${iss.length}</span>`:''}</div>`;}).join('')+`</div>`;
@@ -2100,6 +2197,7 @@ function vAjustes(){
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
+  <div class="card"><label>Vigilantes en el cuadrante<select data-a="row-label">${[['auto','Automático · punto en móvil'],['dot','Punto de color'],['initials','Iniciales'],['name','Nombre']].map(([k,v])=>`<option value="${k}" ${(S.rowLabel||'auto')===k?'selected':''}>${v}</option>`).join('')}</select></label><small>En las vistas de semana y mes. Pulsa el punto para identificar al vigilante.</small></div>
   <div class="card"><label>Apariencia<select data-a="appearance">${[['auto','Sistema'],['light','Claro'],['dark','Oscuro']].map(([value,label])=>`<option value="${value}" ${(S.appearance||'auto')===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
   `)}
   ${group('turnos','shifts','Turnos y cómputo','Horarios, festivos y cobertura mínima',`
@@ -2160,6 +2258,7 @@ document.addEventListener('click',e=>{
     if(record)service.openIncident(record);
     return;
   }
+  if(a==='year-day')return yearDay(t.dataset.w,t.dataset.date);
   if(a==='confirm-special'){
     const select=$('#view [data-k=special]');
     if(select){select.value=t.dataset.count;select.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -2300,6 +2399,7 @@ document.addEventListener('change',e=>{
     if(t.id==='start-backup')return restoreBackup(file);
     return importPDF(file);
   }
+  if(a==='row-label'){S.rowLabel=t.value;save();return;}
   if(a==='restLimit'||a==='minst'){
     if(t.value&&t.checkValidity()){S.config[a==='minst'?'minStaff':'minRest']=Number(t.value);save();updateBell();}
     else t.reportValidity();
@@ -2318,6 +2418,7 @@ document.addEventListener('change',e=>{
   if(a==='appearance'){S.appearance=t.value;save();render();}
   else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);if(!S.me||!t.validity.valid){t.reportValidity();return;}
     const mm=S.payM[kk]??={};mm.adjustments??={};
+    if(t.dataset.k==='special'&&t.value==='auto'){delete adjustmentsFor(kk).special;save();render();return;}
     mm.adjustments[S.me]=Object.assign(adjustmentsFor(kk),{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
   else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;assignLegacyMonths(S);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();render();}
@@ -2822,8 +2923,19 @@ async function applyImport(){
   const {res,changes,unknown,fname,file,onlyExisting}=pending;
   if(onlyExisting&&!changes.some(c=>c.on)){delete window.__imp;if(file)archiveRoster(file,fname);closeSheet();return;}
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
-  const conflicts=editConflicts(res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to}]:[]))));
-  if(conflicts.length&&!confirm('Hay turnos solapados. Los externos se excluirán y los solapamientos de Indra dejarán la nómina pendiente de revisión. ¿Importar igualmente?\n'+conflicts.join('\n'))){$('#imok').disabled=false;return;}
+  const incoming=res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to,name:w.name}]:[])));
+  const review=[...editConflicts(incoming).map(x=>'Solapamiento · '+x),...workWarnings(incoming)];
+  const pendingCells=new Map(incoming.map(c=>[c.wid+'|'+c.date,c.to]));
+  const ids=new Set([...workers().map(w=>w.id),...incoming.map(c=>c.wid)]);
+  const proposed=(y,m)=>Object.fromEntries([...ids].map(id=>[id,cells(y,m,id).map((code,i)=>pendingCells.get(id+'|'+iso(y,m,i+1))??code)]));
+  for(const {year:y,month:m} of res.months){
+   const gaps=coverage(proposed(y,m),proposed(...prevYM(y,m)),y,m,S.shifts,S.config.minStaff??1);
+   if(gaps.length){
+    const first=gaps[0];
+    review.push(gapMessage(first.day,m,y,...first.gaps[0])+' · '+gaps.length+' días con huecos en '+MES[m-1]);
+   }
+  }
+  if(!approveReview([...new Set(review)])){$('#imok').disabled=false;return;}
   const options=$('#sheetbox').querySelectorAll('[data-ci]');
   options.forEach(c=>c.disabled=true);
   const saved=await storeSnapshot('Antes de importar');
@@ -3183,7 +3295,7 @@ function payCalc(y,m){
   // La categoría de Indra fija la modalidad de sus turnos. Las horas externas se calculan por separado.
   const params={...P,cat:i.category==='vigarma'?'vig':i.category,computo:comp,otros:[]};
   inp.kmRate=+P.kmRate||KM[wy-2026]||KM[y-2026];
-  inp.special=wm===12?Math.min(2,+mm.special||0):0;
+  inp.special=wm===12?(mm.special==null?specialNights(i,wm).length:Math.min(2,+mm.special||0)):0;
   inp.d6=+mm.km||0;
   for(const k of ['d1','d2','d3','d4','d5','hForm','hRad','hAer','hFil','hRadA'])inp[k]=+mm[k]||0;
   inp.workYear=wy;
@@ -3359,6 +3471,10 @@ function vNomina(){
   if(C.range)return h+`<div class="card muted">${y===2026&&m===1?'Mes vencido requiere las tarifas de diciembre de 2025, que no están disponibles. Selecciona Mensual para consultar enero.':'Las tablas del convenio van de 2026 a 2030.'}</div>`;
   const {R,i,hTot,wy,wm,mc}=C,mm=i.mm,noData=!C.hasData;
   const suggested=specialNights(i,wm);
+  if(m===12&&P.venc&&PV.panel==='summary'&&specialNights(C.i0,12).length)
+    h+=`<p class="card">Mes vencido · Las noches especiales de diciembre se liquidan en enero de ${y+1}${y===2030?' (fuera de las tablas disponibles)':''}.</p>`;
+  if(wm===12&&PV.panel==='summary'&&suggested.length!==+(mm.special??suggested.length))
+    h+='<p class="card warn">El ajuste de noches especiales difiere del cuadrante. Revísalo en Pluses.</p>';
   const {base}=C,rate=KM[wy-2026]||KM[y-2026];
   const row=(label,value,cls='')=>`<div class="pay-row ${cls}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const income=l=>row(PV.hide?l.label.split(' (')[0]:l.label,mny(l.amt),'earned');
@@ -3444,11 +3560,11 @@ function vNomina(){
   if(PV.panel==='supplements')return h+`<section class="card supplements"><h3>Pluses y ajustes</h3>
     <small>Mes trabajado · ${PMES[wm-1]} ${wy}</small>
     ${PV.hide?'<p>Muestra los importes para editar los conceptos.</p>':`
-    ${suggested.length&&+mm.special!==suggested.length?`<aside class="goal-box"><strong>${suggested.map(n=>n===24?'Nochebuena':'Nochevieja').join(' y ')}</strong>
-    <p>${suggested.length===1?'Un turno cruza':'Dos turnos cruzan'} la medianoche. Confirma si corresponde el plus. Se sustituirá la cantidad seleccionada.</p>
-    <button class="btn sm" data-a="confirm-special" data-count="${suggested.length}">Confirmar ${suggested.length===1?'una noche':'dos noches'}</button></aside>`:''}
-    ${wm===12?`<label>Nochebuena y Nochevieja<select data-a="pmm" data-k="special">
-    ${['Sin plus','Una noche · 24 o 31','Ambas noches · 24 y 31'].map((l,n)=>`<option value="${n}" ${n===(+mm.special||0)?'selected':''}>${l}</option>`).join('')}</select></label>`:''}
+    ${wm===12&&mm.special!=null&&+mm.special!==suggested.length?`<aside class="goal-box"><strong>${suggested.map(n=>n===24?'Nochebuena':'Nochevieja').join(' y ')}</strong>
+    <p>El ajuste manual difiere del cuadrante. Revisa si corresponde descanso compensatorio.</p>
+    <button class="btn sm" data-a="confirm-special" data-count="${suggested.length}">Usar ${suggested.length} del cuadrante</button></aside>`:''}
+    ${wm===12?`<label>Nochebuena y Nochevieja<select data-a="pmm" data-k="special"><option value="auto" ${mm.special==null?'selected':''}>Automático · ${suggested.length} ${suggested.length===1?'noche':'noches'}</option>
+    ${['Sin plus · descanso u otro motivo','Una noche · 24 o 31','Ambas noches · 24 y 31'].map((l,n)=>`<option value="${n}" ${mm.special!=null&&n===+mm.special?'selected':''}>${l}</option>`).join('')}</select></label><small>${suggested.length?'Detectado · '+suggested.map(n=>n===24?'Nochebuena':'Nochevieja').join(' y '):'Sin turnos que crucen medianoche.'} Revisa los turnos parciales y el descanso compensatorio.</small>`:''}
     <details id="mileage"><summary>Locomoción${+mm.km||+mm.locomotion?' · Añadida':''}</summary>
       <p class="muted">${n1(i.outside.reduce((n,g)=>n+g.km,0))} km ya incluidos de otros servicios. Añade cada desplazamiento una sola vez.</p>
       ${fields([['km','Km adicionales'],['locomotion','Importe fijo (€)']])}
@@ -3574,14 +3690,14 @@ function riskOf(ch){
     const key=wid+'|'+iso(y,m,i+1);
     return replacements.has(key)?replacements.get(key):code;
   });
-  const issues=[],hours=[];
+  const issues=workWarnings(ch),hours=[];
   for(const key of months){
     const [y,m]=key.split('-').map(Number);
     for(const wid of affected){
       const name=wname(S.workers.find(w=>w.id===wid));
       const known=new Set(planningIssues(wid,y,m).map(i=>i.day+'|'+i.msg));
       for(const i of planningIssues(wid,y,m,proposed)){
-        if(!known.has(i.day+'|'+i.msg))issues.push(`${name} · ${i.day}/${m}/${y}: ${i.msg}`);
+        if(i.type==='codigo'&&!known.has(i.day+'|'+i.msg))issues.push(`${name} · ${i.day}/${m}/${y}: ${i.msg}`);
       }
       const before=monthHours(cells(y,m,wid),y,m,S.shifts,S.config).total;
       const after=monthHours(proposed(y,m,wid),y,m,S.shifts,S.config).total;
@@ -3611,6 +3727,7 @@ function swapSheet(preW,preD,substitute){
   const opts=sel=>ws.map(w=>`<option value="${w.id}" ${w.id===sel?'selected':''}>${esc(wname(w))}</option>`).join('');
   sheet(`<h2>Cambio de turno</h2><label>Tipo de cambio</label><select id="sty"><option value="mismo">Intercambiar turnos el mismo día</option><option value="cruce">Cruzado: A cubre un día de B y B cubre un día de A</option><option value="cobertura">Sustitución: B cubre a A (sin devolución)</option></select>
   <label>Vigilante A</label><select id="swa">${opts(A)}</select><label id="lda">Día</label><input type="date" id="sda" value="${dA}">
+  <button class="btn sec" id="find-swaps">Buscar intercambios compatibles</button><div id="swap-ideas" aria-live="polite"></div>
   <label>Vigilante B</label><select id="swb">${opts(ws.find(w=>w.id!==A).id)}</select><label id="ldb" hidden>Día de B (que cubre A)</label><input type="date" id="sdb" value="${dA}" hidden>
   <label>Nota (motivo, acuerdo…)</label><input id="snt"><div id="swprev" style="margin:8px 0"></div><div class="row"><button class="btn sec sm" id="draftSwap">Proponer</button><button class="btn sm" id="swok">Aplicar cambio</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
   if(substitute){
@@ -3618,11 +3735,23 @@ function swapSheet(preW,preD,substitute){
     $('#swb').value=substitute;
   }
   let plan=null,risk=null;
-  const upd=()=>{const ty=$('#sty').value;$('#sdb').hidden=$('#ldb').hidden=ty!=='cruce';$('#lda').textContent=ty==='mismo'?'Día':'Día de A (lo cubre B)';
+  const upd=()=>{$('#swap-ideas').replaceChildren();const ty=$('#sty').value;$('#sdb').hidden=$('#ldb').hidden=ty!=='cruce';$('#lda').textContent=ty==='mismo'?'Día':'Día de A (lo cubre B)';
     plan=planSwap(ty,$('#swa').value,$('#sda').value,$('#swb').value,$('#sdb').value);let h='';risk=plan.ch.length?riskOf(plan.ch):null;
     if(risk){const r=risk;h+=plan.ch.map(c=>`<div class="chg">${esc(wname(S.workers.find(w=>w.id===c.wid)))} · ${c.date.slice(8)}/${c.date.slice(5,7)}: <b>${esc(c.from||'—')}</b> → <b>${esc(c.to||'—')}</b></div>`).join('')+r.hours.map(x=>`<div class="muted">${esc(x)}</div>`).join('')+r.issues.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');}
     h+=plan.warn.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');$('#swprev').innerHTML=h;$('#draftSwap').disabled=$('#swok').disabled=!plan.ch.length;};
   ['sty','swa','sda','swb','sdb'].forEach(id=>$('#'+id).onchange=upd);upd();
+  $('#find-swaps').onclick=()=>{
+    const a=$('#swa').value,date=$('#sda').value,box=$('#swap-ideas');
+    if(!date||shiftBy(codeOn(a,date))?.kind!=='work'){box.textContent='Elige un día de trabajo de A.';return;}
+    const ideas=swapIdeas(a,date).filter(x=>ws.some(w=>w.id===x.id));
+    box.innerHTML=`<p class="muted">${ideas.length?'Este mes · '+ideas.length+(ideas.length===1?' opción compatible.':' opciones compatibles. Primero las de igual duración.'):'Sin intercambios compatibles este mes. Revisa los días libres y los turnos contiguos.'}</p>`+
+     ideas.map((x,j)=>`<button class="btn sec sm" data-proposal="${j}">${esc(x.name)} · ${dateShort(x.day)} · ${esc(x.code)} · ${x.diff?(x.diff>0?'+':'')+n1(x.diff)+' h para A':'Mismas horas'} ›</button>`).join('');
+    box.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+      const x=ideas[+button.dataset.proposal];
+      $('#sty').value=x.type;$('#swb').value=x.id;$('#sdb').value=x.day;upd();
+      $('#swprev').scrollIntoView({block:'center'});
+    });
+  };
   $('#draftSwap').onclick=()=>{
     const draft=['¿Te parece bien este cambio de turno?',...plan.ch.map(c=>wname(ws.find(w=>w.id===c.wid))+' · '+dateShort(c.date)+' · '+(c.from||'—')+' → '+(c.to||'—')),$('#snt').value].filter(Boolean).join('\n');
     const target=ws.find(w=>w.id===($('#swa').value===S.me?$('#swb').value:$('#swb').value===S.me?$('#swa').value:null));
@@ -3632,7 +3761,7 @@ function swapSheet(preW,preD,substitute){
     sheet(`<h2>Propuesta de cambio</h2><p>El cuadrante sigue igual. Revisa la propuesta antes de enviarla.</p><textarea id="swapText" rows="6">${esc(draft)}</textarea><button class="btn" id="openSwap">Abrir WhatsApp</button>`);
     $('#openSwap').onclick=()=>window.open(url+'?text='+encodeURIComponent($('#swapText').value),'_blank','noopener');
   };
-  $('#swok').onclick=()=>{if(!plan.ch.length||!allowEdits(plan.ch))return;if((plan.warn.length||risk?.issues.length)&&!confirm('Hay avisos. ¿Aplicar el cambio de todos modos?'))return;
+  $('#swok').onclick=()=>{upd();if(!plan.ch.length||!allowEdits(plan.ch))return;if(plan.warn.length&&!confirm('Hay avisos. ¿Aplicar el cambio de todos modos?'))return;
     S.history.unshift({ts:Date.now(),desc:'Antes de un cambio de turno',plan:JSON.stringify(S.plan),workers:JSON.stringify(S.workers)});S.history=S.history.slice(0,15);
     plan.ch.forEach(c=>putCell(c.wid,c.date,c.to));S.swaps.unshift({id:uid(),ts:Date.now(),type:$('#sty').value,note:$('#snt').value,changes:plan.ch.map(({wid,date,from,to})=>({wid,date,from,to}))});S.lastAction={changes:S.swaps[0].changes,swap:S.swaps[0].id};save();closeSheet();render();};
 }
@@ -3860,7 +3989,7 @@ function reviewPair(first,id,date){
     <button class="btn" id="pair-ok">Confirmar intercambio</button>`);
   $('#pair-ok').onclick=()=>{
     if(!allowEdits(changes))return;
-    if(risk.issues.length&&!confirm('Hay avisos. ¿Confirmas el cambio?'))return;
+
     saveVersion('Antes de intercambiar casillas');
     recordEdits(changes);changes.forEach(c=>putCell(c.wid,c.date,c.to));
     const [y,m]=first.date.split('-').map(Number);

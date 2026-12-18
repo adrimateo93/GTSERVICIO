@@ -1141,3 +1141,45 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .rest-list strong{font-size:15px}
 #personal-rest{margin-top:8px;border-top:1px solid var(--ln)}
 #personal-rest summary{font-size:14px;color:var(--focus);padding:11px 0}
+
+/* Cuadrante y calendario anual */
+.grid[data-label]{width:100%;max-width:100%;min-width:0;overscroll-behavior-x:contain;container-type:inline-size}
+.grid[data-label] table.q{min-width:100%}
+.grid .row-short,.grid .row-initials,.grid td.n .dot{display:none}
+.grid[data-label=initials] :is(th,td).n{min-width:48px;max-width:48px;text-align:center;padding:2px}
+.grid[data-label=initials] :is(.row-initials,.row-short){display:inline}
+.grid[data-label=initials] .row-name{display:none}
+.grid[data-label=dot] table.q :is(th,td).n{min-width:32px;max-width:32px;text-align:center;padding:1px}
+.grid[data-label=dot] .row-name{display:none}
+.grid[data-label=dot] .row-short{display:inline}
+.grid[data-label=dot] td.n .dot{display:inline-block;width:14px;height:14px;border:1px solid #fff9;border-radius:50%;margin:0}
+@media(max-width:759px){
+ .grid[data-label=auto] table.q :is(th,td).n{min-width:32px;max-width:32px;text-align:center;padding:1px}
+ .grid[data-label=auto] .row-name{display:none}
+ .grid[data-label=auto] .row-short{display:inline}
+ .grid[data-label=auto] td.n .dot{display:inline-block;width:14px;height:14px;border:1px solid #fff9;border-radius:50%;margin:0}
+ .grid[data-label=auto],.grid[data-label=dot]{--who:32px}
+ .grid[data-label=initials]{--who:48px}
+ .grid[data-label]:not([data-label=name]) table.q :is(th,td):not(.n){min-width:max(calc(30px * var(--z)),calc((100cqw - var(--who)) / 7));height:38px}
+}
+.year-board{max-width:1080px;margin:auto}
+.year-key{font-size:12px;line-height:2.4;margin:8px 0}
+.year-key span{white-space:nowrap;margin-right:4px}
+.year-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mini-month{background:var(--card);border-radius:13px;border:1px solid var(--ln);padding:5px}
+.mini-month button{background:transparent;color:var(--tx);border:none;font-weight:650;cursor:pointer;padding:0}
+.mini-month>button{width:100%;font-size:14px;min-height:34px;text-align:left;padding-left:4px}
+.mini-month>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.mini-month small{font-size:10px;color:var(--mu)}
+.mini-month div button{position:relative;font-size:clamp(10px,2.8vw,13px);border-radius:5px;min-height:24px}
+.mini-month .holiday:after,.mini-month .other:before{content:'◆';position:absolute;top:-2px;right:0;font-size:8px;line-height:1}
+.mini-month .other:before{content:'•';top:auto;bottom:-3px;left:0;right:auto;font-size:14px}
+.mini-month [aria-current]{outline:2px solid var(--focus);z-index:1}
+@media(min-width:740px){.year-months{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1060px){.year-months{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:350px){.year-months{grid-template-columns:1fr}}
+#swap-ideas button{width:100%;text-align:left;white-space:normal;margin-top:6px}
+@media(max-width:759px){
+ .grid[data-label]:not([data-label=name]){scroll-snap-type:x proximity;scroll-padding-left:var(--who)}
+ .grid[data-label]:not([data-label=name]) th[data-date]{scroll-snap-align:start}
+}
