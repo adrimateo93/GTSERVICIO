@@ -6,7 +6,7 @@ export const late=t=>!t.done && !!t.due && new Date(t.due)<new Date();
 const urgent=t=>!t.done&&(late(t)||t.pri==='alta');
 const day=t=>t.date||t.due?.slice(0,10)||'';
 const pretty=d=>d?d.slice(0,10).split('-').reverse().join('/')+' '+d.slice(11,16):'Sin fecha';
-const blank=()=>({type:'',status:'open',query:'',worker:'',cat:'',from:'',to:''});
+const blank=()=>({type:'',status:'all',query:'',worker:'',cat:'',from:'',to:''});
 const photoOK=s=>typeof s==='string'&&s.startsWith('data:image/jpeg;base64,');
 export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,closeSheet,sectionHeader,uiIcon,shareFile}){
  let f=blank();
@@ -16,24 +16,23 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
  const opts=(pairs,value)=>pairs.map(([v,label])=>`<option value="${esc(v)}" ${value===v?'selected':''}>${esc(label)}</option>`).join('');
  const options=(values,v)=>opts(values.map(i=>[i,i]),v);
  const workers=(v,label)=>opts([['',label],...people().map(w=>[w.id,w.name]),...new Map(state().tasks.filter(t=>t.owner&&!people().some(w=>w.id===t.owner)).map(t=>[t.owner,[t.owner,owner(t)||'Antiguo vigilante']])).values()],v);
- const stats=[['urgent','Urgentes',urgent],['open','Pendientes',t=>!t.done],['done','Completadas',t=>t.done]];
+ const stats=[['all','Todos',()=>true],['urgent','Urgentes',urgent],['open','Pendientes',t=>!t.done],['done','Completadas',t=>t.done]];
  function matches(t){
    return (!f.type||kind(t)===f.type)&&(!f.cat||f.cat===t.cat)&&(!f.worker||t.owner===f.worker)
     &&(!f.from||day(t)>=f.from)&&(!f.to||day(t)&&day(t)<=f.to)
     &&norm([t.title,t.notes,t.cat,owner(t),...(t.sub||[]).map(s=>s.t)].join(' ')).includes(norm(f.query));
  }
- const sort=(a,b)=>f.status==='done'?(b.doneAt||0)-(a.doneAt||0):
-   Number(urgent(b))-Number(urgent(a))||(a.due||'z').localeCompare(b.due||'z')||day(b).localeCompare(day(a));
+ const sort=(a,b)=>day(b).localeCompare(day(a))||(Number(b.createdAt)||0)-(Number(a.createdAt)||0);
  function results(){
    const base=state().tasks.filter(matches);
    const list=base.filter(f.status==='late'?late:stats.find(s=>s[0]===f.status)[2]).sort(sort);
    return `<div class="sv-stats">${stats.map(([id,label,test])=>`<button data-sv="status" data-val="${id}" aria-pressed="${f.status===id}"><strong>${base.filter(test).length}</strong>${label}</button>`).join('')}</div>
-    <div class="sv-caption"><h2>${f.status==='late'?'Vencidas':f.type||'Todos los registros'} · ${list.length}</h2><button data-sv="reset">Limpiar filtros</button></div>
+    <div class="sv-caption"><h2>${f.status==='late'?'Vencidas':f.type||'Registros'} · ${list.length}</h2><button data-sv="reset">Limpiar filtros</button></div>
     <div class="card task-list">${list.map(t=>`<div class="task-row"><input type="checkbox" data-a="tdone" data-t="${esc(t.id)}" aria-label="${t.done?'Reabrir':'Completar'} ${esc(t.title)}" ${t.done?'checked':''}>
       <button class="task-open" data-sv="edit" data-val="${esc(t.id)}"><strong>${esc(t.title)}</strong>
       <span class="task-meta"><span class="tag">${kind(t)}</span>${urgent(t)?'<span class="tag priority">'+(late(t)?'Vencida':'Alta')+'</span>':''}
       ${esc(owner(t))} ${t.photos?.length?' · '+t.photos.length+' foto(s)':''}</span>
-      <span class="task-meta">${t.due?'Límite ':''}${pretty(esc(t.due||day(t)))} ${t.rep?' · '+esc(t.rep):''} ${t.sub?.length?' · '+t.sub.filter(s=>s.d).length+'/'+t.sub.length+' subtareas':''}</span></button></div>`).join('')||'<p class="empty-panel">Sin registros en esta selección.</p>'}</div>`;
+      <span class="task-meta">${pretty(esc(day(t)))}${t.due?' · Límite '+pretty(esc(t.due)):''} ${t.rep?' · '+esc(t.rep):''} ${t.sub?.length?' · '+t.sub.filter(s=>s.d).length+'/'+t.sub.length+' subtareas':''}</span></button></div>`).join('')||'<p class="empty-panel">Sin registros en esta selección.</p>'}</div>`;
  }
  function view(){
    return sectionHeader('Servicio','<button class="btn" data-sv="new">+ Nuevo</button>')+
@@ -176,8 +175,8 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
      if(t.due!==due){item.notified=false;delete item.anchor;}
      if(f.status==='late'&&!late(item))f=blank();
      if(old)Object.assign(old,item);else state().tasks.push(item);
-     if(!matches(item)||f.status==='urgent'&&!urgent(item))f={...blank(),status:item.done?'done':'open'};
-     if(!old)f.status='open';
+     if(!matches(item))f=blank();
+     if(f.status!=='late'&&!stats.find(s=>s[0]===f.status)[2](item))f.status='all';
      save();closeSheet();render();
    };
    if(old){

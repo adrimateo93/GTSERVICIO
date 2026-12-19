@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     p.fill('#gas-entry [name=price]','1.6')
     click('#gas-entry button')
     assert '42,00' in p.inner_text('[data-gas]')
-    click('#sheetbox .sx')
+    click('#planner-return')
     assert not p.locator('.home-pay,[data-a=home-money]').count()
     assert p.inner_text('.week-preview [aria-current] small').lower()=='lun'
     assert p.locator('.handover + .home-status[data-level=gap]').count()==1
@@ -87,8 +87,58 @@ with sync_playwright() as pw:
     click('[data-a=mode][data-m="año"]')
     assert p.locator('.mini-month').count()==12 and p.locator('[data-a=year-day]').count()==365
     click('[data-a=year-day][data-date="2026-12-24"]')
-    click('#sheetbox .sx')
+    click('#planner-return')
     click('[data-a=mode][data-m=mes]')
+    # Navegación en el cambio de año y filtros del registro unificado.
+    click('[data-t=inicio]')
+    assert p.locator('.home-block').all_text_contents()==['Ahora','Planificación','Mi resumen']
+    click('[data-t=cuadrante]')
+    assert p.locator('.roster-nav button').all_text_contents()==['Indra','Otros servicios','Planificación','Equipo']
+    click('[data-a=mm][data-d="-1"]')
+    click('.roster-links [data-key=stats]')
+    assert p.input_value('[data-a=stats-month]')=='11'
+    click('[data-mode=team]')
+    assert not p.locator('[data-a=sw]').count()
+    click('[data-mode=fair]')
+    assert p.locator('.holiday-counts').count()==1
+    click('[data-mode=person]')
+    p.select_option('[data-a=sw]','w1')
+    click('[data-a=stats-step][data-d="1"]')
+    click('[data-a=backgrid]')
+    assert 'Diciembre 2026' in p.inner_text('.qhead')
+    click('[data-a=files]')
+    assert 'Diciembre 2026' in p.inner_text('#view')
+    click('[data-a=backgrid]')
+    click('[data-a=job-view][data-job="1"]')
+    click('[data-a=mm][data-d="1"]')
+    click('[data-t=nomina]')
+    assert p.input_value('[data-a=payyear]')=='2027' and p.input_value('[data-a=payperiod]')=='1'
+    click('[data-a=pm][data-d="-1"]')
+    click('[data-t=cuadrante]')
+    click('[data-job="0"]')
+    assert 'Diciembre 2026' in p.inner_text('.qhead')
+    click('[data-a=planning]')
+    click('#plan-days [data-index="1"]')
+    assert p.locator('#sheet:not([hidden]) .planner-head').count()==1
+    click('#planner-return')
+    p.wait_for_selector('#plan-save')
+    click('#planner-return')
+    click('[data-a=team]')
+    click('[data-a=backgrid]')
+    p.evaluate("""async()=>{
+        const {S}=await import(document.querySelector('script[type=module]').src);
+        S.tasks=[{date:'2026-12-01',title:'Antiguo',id:'a',kind:'Tareas',done:false},
+                 {date:'2026-12-15',title:'Reciente',id:'b',kind:'Relevos',done:true}];
+    }""")
+    click('[data-t=tareas]')
+    assert p.locator('.task-open strong').all_text_contents()==['Reciente','Antiguo']
+    click('[data-sv=type][data-val=Relevos]')
+    assert p.locator('.task-open strong').all_text_contents()==['Reciente']
+    click('[data-sv=reset]')
+    click('[data-sv=status][data-val=open]')
+    assert p.locator('.task-open strong').all_text_contents()==['Antiguo']
+    click('[data-sv=reset]')
+    p.evaluate("""async()=>{(await import(document.querySelector('script[type=module]').src)).S.tasks=[]}""")
     p.evaluate("""async()=>{
       const {S:s}=await import(document.querySelector('script[type=module]').src);
       const old=s.plan,team={w0:Array(31).fill('L'),w1:Array(31).fill('L')};
@@ -123,16 +173,16 @@ with sync_playwright() as pw:
     with p.expect_download() as downloaded:
         click('#backup-save')
     assert json.loads(downloaded.value.path().read_text())['lastBackup']
-    p.wait_for_selector('.backup-state[data-due=false]')
+    p.wait_for_selector('.backup-state',state='detached')
     copy_bytes = downloaded.value.path().read_bytes()
     p.evaluate("""async()=>{
         const {S}=await import(document.querySelector('script[type=module]').src);
         S.workers[0].name='Antes de cargar';
     }""")
-    for tab,content,expected in [('inicio',b'{','JSON'),('ajustes',copy_bytes,'Sustituir los datos')]:
-        if tab=='ajustes':
-            click('[data-t=ajustes]')
-            assert p.locator('.settings-group').count()==4
+    click('[data-t=ajustes]')
+    assert p.locator('.settings-group').count()==4
+    assert not p.locator('#view [data-a=files], #view [data-key=stats]').count()
+    for content,expected in [(b'{','JSON'),(copy_bytes,'Sustituir los datos')]:
         assert p.locator('.backup-actions button').all_text_contents()==['Guardar','Cargar']
         with p.expect_file_chooser() as picker:
             click('.backup-actions [data-a=start-backup]')
@@ -147,7 +197,7 @@ with sync_playwright() as pw:
             p.wait_for_timeout(100)
         assert messages and expected in messages[0], messages
         assert p.evaluate("async()=> (await import(document.querySelector('script[type=module]').src)).S.workers[0].name")=='Antes de cargar'
-    click('[data-t=inicio]')
+    click('[data-t=ajustes]')
     with p.expect_file_chooser() as picker:
         click('.backup-actions [data-a=start-backup]')
     p.once('dialog',lambda dialog: dialog.accept())
@@ -168,7 +218,7 @@ with sync_playwright() as pw:
     click('[data-t=nomina]')
     click('[data-a=pvenc][data-v="0"]')
     click('[data-a=month-target][data-limit="148.5"]')
-    assert p.locator('.pay-sections button').all_text_contents()==['Resumen','Desglose','Pluses','Convenio y configuración']
+    assert p.locator('.pay-sections button').all_text_contents()==['Resumen','Desglose','Pluses','Convenio']
     net = p.inner_text('.pay-overview > div.earned')
     click('.pay-overview button')
     assert p.inner_text('#net-total strong')==net
@@ -188,7 +238,7 @@ with sync_playwright() as pw:
     p.fill('[name=hForm]', '2')
     click('#personal-hours button[type=submit]')
     p.wait_for_selector('#plan-save')
-    click('#sheetbox .sx')
+    click('#planner-return')
     click('[data-t=nomina]')
     click('.pay-sections [data-panel=breakdown]')
     click('#roster-summary>summary')
@@ -222,7 +272,7 @@ with sync_playwright() as pw:
     click('.pay-sections [data-panel=breakdown]')
     click('[data-a=my-hours]')
     assert p.input_value(cat) == 'vigarma'
-    click('#sheetbox .sx')
+    click('#planner-return')
     click('.pay-back')
     click('[data-a=month-target][data-limit="162"]')
     click('.pay-sections [data-panel=breakdown]')

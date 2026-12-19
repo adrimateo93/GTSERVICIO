@@ -1,10 +1,10 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||98;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||99;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
-import {servicePanel,late} from './service.js?v=91';
+import {servicePanel,late} from './service.js?v=99';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js?v=89';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
@@ -220,7 +220,7 @@ function sheet(html){
     heading?.remove();
     box.firstElementChild.replaceWith(bar);
     bar.firstElementChild.onclick=plannerBack;
-    if(!panels.stack.length&&!planner)bar.firstElementChild.style.visibility='hidden';
+    if(!panels.stack.length)bar.lastElementChild.remove();
     bar.querySelector('strong').id='panel-title';
     if(planner)box.querySelectorAll('[data-a="planning"]').forEach(el=>el.remove());
   }
@@ -271,13 +271,21 @@ document.addEventListener('keydown',e=>{
 const positions=new Map();
 function navigateTab(dest){
   const area=$('#content-scroll');
+  if(!$('#sheet').hidden){
+    if(!canDismiss())return;
+    closeSheet();
+    if(!$('#sheet').hidden)return;
+  }
   document.activeElement?.blur();
   if(tab===dest){
     if(tab==='nomina'&&PV.panel!=='summary')showPayroll('summary');
     area.scrollTop=0;return;
   }
   tab=dest;
-  if(tab==='nomina'&&PV.auto)currentPay(true);
+  if(tab==='nomina'&&!PYEARS.includes(V.y)){
+    Object.assign(PV,{y:V.y,m:V.m,auto:false,panel:'summary'});
+    render();
+  }else if(tab==='nomina'&&PV.auto)currentPay(true);
   else render();
   const saved=positions.get(dest);
   area.scrollTop=saved?.top||0;
@@ -291,15 +299,20 @@ function render(){
   const page=view.dataset.page;
   const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.id||d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
   if(details&&view.dataset.payPanel)payOpen.set(view.dataset.payPanel,details);
-  const expanded=page==='inicio'?Array.from(view.querySelectorAll('details[id][open]'),el=>el.id):[];
+  const expanded=page==='inicio'?Array.from(view.querySelectorAll('details[id][open]'),el=>el.id):positions.get('inicio')?.expanded||[];
   const opened=tab==='nomina'?payOpen.get(PV.panel):null;
   if(tab==='nomina')view.dataset.payPanel=PV.panel;
   if(page!==tab){
-    if(page)positions.set(page,{top:$('#content-scroll').scrollTop,left:$('.grid')?.scrollLeft||0,period:V.y+'-'+V.m,details});
+    if(page)positions.set(page,{top:$('#content-scroll').scrollTop,left:$('.grid')?.scrollLeft||0,period:view.dataset.period,expanded,details});
     view.dataset.page=tab;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)view.animate?.([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160});
   }
- $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos'].includes(tab)?'ajustes':tab==='personal'?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(tab==='inicio')for(const id of expanded){const d=document.getElementById(id);if(d)d.open=true;}if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante')scrollToday(); }
+ $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos','personal'].includes(tab)?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(tab==='inicio')for(const id of expanded){const d=document.getElementById(id);if(d)d.open=true;}if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'){
+   const period=V.y+'-'+V.m;
+   if(view.dataset.period!==period)shareMonth(V.y,V.m);
+   view.dataset.period=period;
+   scrollToday();
+ } }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.getBoundingClientRect().left-g.getBoundingClientRect().left-g.clientLeft-nw-2*th.getBoundingClientRect().width);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
 
@@ -726,7 +739,7 @@ function compareTeam(year,month,rows){
   const max=Math.max(1,...rows.map(r=>r.total));
   const days=[[1,1,'Año Nuevo'],[1,6,'Reyes'],[12,24,'Nochebuena'],[12,25,'Navidad'],[12,31,'Nochevieja']].filter(([m])=>!month||month===m);
   const head=['Persona','Total h','Ordinarias','Extra','Noches','H noct.','H fest.','Finde libre','Trabajado','Parcial','Sin clasificar','Días trabajados','Descansos','Días trabajados en fin de semana','Días libres en fin de semana','Vac. hasta hoy','Vac. previstas'];
-  return `<h2>Equilibrio del equipo</h2><div class="card compare">${equityPanel(rows)}
+  return `<h2>Comparativa del equipo</h2><div class="card compare">
     <p class="muted">Media de ${n1(avg)} h por persona · ${month?MES[month-1]:'Año '+year}</p>
     ${rows.map(r=>`<div class="balance"><div class="row"><strong class="sp">${esc(wname(r.w))}</strong><span>${n1(r.total)} h</span><small>${r.total>avg?'+':''}${n1(r.total-avg)} h</small></div>
     <div class="bar"><i style="width:${r.total/max*100}%"></i></div></div>`).join('')}
@@ -826,12 +839,15 @@ function jumpTo(key){
   if(key==='home-settings')return homeSettings();
   if(key==='fuel-settings')return fuelSettings();
   if(key==='backup'){tab='ajustes';V.settings=null;render();$('#content-scroll').scrollTop=0;return;}
-  if(key==='gonomina'){tab='nomina';return currentPay(true);}
+  if(key==='gonomina')return navigateTab('nomina');
   if(['team','files'].includes(key)){
     [V.y,V.m]=planningMonth().split('-').map(Number);
     V.xw=workers().some(w=>w.id===V.f)?V.f:'all';
     tab=key==='team'?'personal':'archivos';
-  }else if(key==='stats'){V.homeStats=false;tab='stats';}
+  }else if(key==='stats'){
+    Object.assign(V,{homeStats:false,sy:V.y,sm:V.m,statsMode:'person',sw:S.me});
+    tab='stats';
+  }
   else if(key==='records')tab='tareas';
   else if(['planning','other'].includes(key)){
     [V.y,V.m]=planningMonth().split('-').map(Number);
@@ -871,11 +887,15 @@ function widgetWelcome(){
       <button class="btn sec" data-a="start-backup">Cargar copia</button>
     </details></section>`;
 }
+function backupDue(){
+ const age=Date.now()-Number(S.lastBackup);
+ return !(Number(S.lastBackup)>0&&age>=0&&age<7*86400000);
+}
 function backupStatus(){
   const time=Number(S.lastBackup),age=Date.now()-time;
   const valid=Number.isFinite(time)&&time>0&&age>=0;
   const date=valid?new Date(time).toLocaleString('es-ES',{dateStyle:'medium',timeStyle:'short'}):'';
-  const due=!valid||age>=7*86400000;
+  const due=backupDue();
   const title=!valid?'Sin copia exportada':due?'Copia de hace '+Math.floor(age/86400000)+' días':'Última exportación';
   return `<section class="card backup-state" data-due="${due}">
     <div class="ct">${uiIcon('backup')}<b>Copia de seguridad</b></div>
@@ -992,15 +1012,26 @@ function homeTeam(td,current){
  }
  return `<details class="card" id="home-team"><summary>${uiIcon('person')}Personal de hoy <span class="home-count">${team.length}</span></summary>${list.join('')||'<p>Sin cuadrante para este mes.</p>'}<small>Posibles sustitutos según turnos y descansos. Confirma su disponibilidad.</small></details>`;
 }
+const homeBlocks=[
+ ['Ahora',['week','relay','status','next','news']],
+ ['Planificación',['rest','team']],
+ ['Mi resumen',['month','fuel','backup']]
+];
+function groupedHome(order){
+ return homeBlocks.map(([label,keys])=>[label,order.filter(key=>keys.includes(key))]);
+}
 function homeSettings(){
  let draft=preferences(S.home);
  sheet('<h2>Personalizar Inicio</h2><div id="home-options"></div>');
  const box=$('#home-options');
  function draw(){
+  const groups=groupedHome(draft.order);
+  draft.order=groups.flatMap(([,keys])=>keys);
+  const boundary=(key,side)=>groups.some(([,keys])=>keys.at(side)===key);
   box.innerHTML=`<label class="home-line">Vista<select id="home-mode"><option value="full">Completa</option><option value="compact" ${draft.compact?'selected':''}>Compacta</option></select></label>
-  <p class="muted">Marca las tarjetas que quieres ver y usa las flechas para ordenarlas.</p>
-  ${draft.order.map((key,i)=>`<div class="home-option"><label><input type="checkbox" data-key="${key}" ${draft.hidden.includes(key)?'':'checked'}>${titles[key]}</label>
-  <button data-move="-1" data-pos="${i}" aria-label="Subir ${titles[key]}" ${i?'':'disabled'}>↑</button><button data-move="1" data-pos="${i}" aria-label="Bajar ${titles[key]}" ${i===draft.order.length-1?'disabled':''}>↓</button></div>`).join('')}
+  <p class="muted">Marca las tarjetas que quieres ver y ordénalas dentro de cada bloque. La copia solo aparece cuando está pendiente.</p>
+  ${draft.order.map((key,i)=>`${boundary(key,0)?'<h3>'+groups.find(([,keys])=>keys.includes(key))[0]+'</h3>':''}<div class="home-option"><label><input type="checkbox" data-key="${key}" ${draft.hidden.includes(key)?'':'checked'}>${titles[key]}</label>
+  <button data-move="-1" data-pos="${i}" aria-label="Subir ${titles[key]}" ${boundary(key,0)?'disabled':''}>↑</button><button data-move="1" data-pos="${i}" aria-label="Bajar ${titles[key]}" ${boundary(key,-1)?'disabled':''}>↓</button></div>`).join('')}
   <button class="btn" id="home-save">Guardar cambios</button><button class="btn sec" id="home-reset">Restablecer vista</button>`;
  }
  box.onchange=e=>{
@@ -1085,7 +1116,7 @@ function vInicio(){
   }
   if(m){
     const later=nextShifts.slice(1);
-    if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>${uiIcon('calendar')}Siguientes turnos</summary>
+    if(later.length)cards.future=`<details class="card future" ${V.futureOpen?'open':''}><summary>${uiIcon('calendar')}Siguientes turnos</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     cards.month=personalMonth(m.id,dt);
     if(!pref.hidden.includes('fuel')){
@@ -1113,9 +1144,13 @@ function vInicio(){
     h+='<div class="card onboarding">Elige tu nombre para ver tus turnos y tu resumen mensual.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>';
   }
 
-  if(S.workers.length||S.tasks.length||S.external?.length)cards.backup=backupStatus();
+  if(backupDue()&&(S.workers.length||S.tasks.length||S.external?.length))cards.backup=backupStatus();
   const visible=pref.order.filter(key=>cards[key]&&!pref.hidden.includes(key));
-  h+=visible.map(key=>cards[key]).join('');
+  for(const [label,keys] of groupedHome(visible)){
+    const items=keys.map(key=>cards[key]);
+    if(label==='Planificación'&&cards.future&&visible.includes('next'))items.unshift(cards.future);
+    if(items.length)h+='<h2 class="home-block">'+label+'</h2>'+items.join('');
+  }
   if(m&&!visible.length)h+='<button class="btn sec" data-a="home-settings">Personalizar Inicio</button>';
   return h+'</div>';
 }
@@ -1246,7 +1281,8 @@ async function replaceState(restored,files){
   S=restored;widgetVisit=null;
   positions.clear();payOpen.clear();delete V.summaryMonth;V.homeStats=false;
   PV.panel='summary';PV.auto=true;
-  PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();
+  PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();delete PV.summaryTop;
+  shareMonth(PV.y,PV.m);
   Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false});
   save();lockInit();render();
 }
@@ -1704,7 +1740,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     ${me()?'<button class="btn sec sm" id="plan-hours">Mis horas</button><button class="btn sec sm" id="plan-games">Mis partidos</button>':''}</div>
     <div class="row"><button class="btn sec sm sp" id="build-cycle">Crear secuencia</button><button class="btn sec sm sp" id="holiday-open">Vacaciones y festivos</button></div>
     <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
-    <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
+    <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Toca un día o elige turno para pintar</option>${options}<option value="">Borrar turno</option></select>
     <div class="plan-days" id="plan-days"></div>
     <div class="row"><strong class="sp" id="plan-total" aria-live="polite"></strong><button class="btn sec sm" id="plan-undo">Deshacer</button><button class="btn sec sm" id="plan-redo">Rehacer</button></div>
     <button class="btn" id="plan-save">Guardar cambios</button>
@@ -1717,7 +1753,11 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     <button class="btn sec sm" id="plan-fill">Marcar huecos como libres</button>
 
 
-    <button class="btn sec sm" id="plan-base">Guardar como original de este VS</button>
+    <details class="card"><summary>Original y cambios guardados</summary>
+      <button class="btn sec sm" id="plan-base">Guardar como original de este VS</button>
+      <button class="btn sec sm" id="month-base">Guardar como original de todo el equipo</button>
+      ${S.lastAction?'<button class="btn sec sm" id="last-undo">Deshacer último cambio guardado</button>':''}
+    </details>
     <details class="plan-log"><summary>Revisión y cambios</summary><div id="plan-summary"><div id="plan-review"></div><div id="plan-history"></div></div></details>`);
   const log=$('.plan-log'),history=$('#plan-history');
   log.ontoggle=()=>{if(log.open)history.innerHTML=timeline();};
@@ -1760,7 +1800,10 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   $('#plan-vs').onchange=e=>{if(discard())monthlyEditor(e.target.value,period);else e.target.value=w.id;};
   for(const [key,step] of [['prev',-1],['next',1]]){
     $('#'+key+'-plan').onclick=()=>{
-      if(discard())monthlyEditor(w.id,mkey(y+(m+step>12?1:m+step<1?-1:0),(m+step+11)%12+1));
+      if(!discard())return;
+      const next=new Date(y,m-1+step,1);
+      shareMonth(next.getFullYear(),next.getMonth()+1);
+      render();monthlyEditor(w.id,mkey(V.y,V.m));
     };
   }
   function draw(){
@@ -1787,7 +1830,10 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   $('#plan-days').onclick=e=>{
     const button=e.target.closest('button');
     if(!button)return;
-    if(select.selectedIndex===0){select.focus();select.reportValidity();return;}
+    if(select.selectedIndex===0){
+      if(changes().length)return alert('Guarda los cambios antes de abrir un día.');
+      return editCell(w.id,iso(y,m,+button.dataset.index+1));
+    }
     const i=+button.dataset.index,to=select.value||null;
     if(draft[i]===to)return;
     remember();draft[i]=to;draw();
@@ -1843,6 +1889,20 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   $('#plan-redo').onclick=()=>replay(redo,stack);
   $('#plan-save').onclick=()=>commit(false);
   $('#plan-base').onclick=()=>commit(true);
+  $('#month-base').onclick=()=>{
+    if(changes().length)return alert('Guarda o deshaz los cambios de esta edición antes de continuar.');
+    if(!confirm(`¿Usar ${MES[m-1]} ${y} como original para los ${team.length} vigilantes? Se conserva el PDF.`))return;
+    saveVersion('Antes de actualizar la referencia '+period);
+    for(const member of team){
+      member.reference??={};
+      member.reference[period]={cells:cells(y,m,member.id),imported:false};
+    }
+    save();closeSheet();render();
+  };
+  if($('#last-undo'))$('#last-undo').onclick=()=>{
+    if(changes().length)return alert('Guarda o deshaz esta edición antes de recuperar la anterior.');
+    if(undoLatest())closeSheet();
+  };
   function commit(asBase){
     const edits=changes();
     if((!edits.length&&!asBase)||!allowEdits(edits))return;
@@ -1965,7 +2025,16 @@ function messageSheet(){
 }
 
 function serviceTabs(){
-  return `<div class="job-tabs">${['Indra','Otros servicios'].map((name,i)=>`<button data-a="job-view" data-job="${i}" aria-pressed="${!!V.external===!!i}">${name}</button>`).join('')}</div>`;
+  return `<nav class="job-tabs roster-nav" aria-label="Cuadrante">${['Indra','Otros servicios'].map((name,i)=>`<button data-a="job-view" data-job="${i}" aria-pressed="${!!V.external===!!i}">${name}</button>`).join('')}
+    <button data-a="planning">Planificación</button><button data-a="team">Equipo</button>
+    </nav>`;
+}
+function rosterHeader(actions=''){
+ return sectionHeader('Cuadrante',actions)+serviceTabs()+`
+  <div class="roster-links">
+    <button data-a="jump" data-key="stats">${uiIcon('stats')}Estadísticas</button>
+    <button data-a="files">${uiIcon('folder')}Archivos</button>
+  </div>`;
 }
 function outsideConflict(x,rows,read=codeOn){
   const [a,b]=interval('external',x.date,{...x,kind:'work'});
@@ -2043,7 +2112,7 @@ function footballEditor(key){
 }
 function outsideView(){
   const {y,m}=V,owner=me();
-  const head=sectionHeader('Cuadrante',owner?'<button class="btn sm" data-a="outside-edit">+ Turno</button>':'')+serviceTabs();
+  const head=rosterHeader(owner?'<button class="btn sm" data-a="outside-edit">+ Turno</button>':'');
   if(!owner)return head+'<div class="card">Selecciona tu ficha en Ajustes → Mi perfil para registrar tus servicios extraordinarios.</div>';
 
   const f=football(mkey(y,m)),count=f.pFer+f.pRia;
@@ -2115,6 +2184,14 @@ function outsideEdit(id,date){
     rows.splice(rows.indexOf(old),1);save();closeSheet();render();
   };
 }
+// El periodo visible se comparte sin alterar el criterio de mes vencido.
+function shareMonth(y,m){
+  if(!Number.isInteger(y)||!Number.isInteger(m)||m<1||m>12)return;
+  const period=mkey(y,m),current=todayStr().slice(0,7);
+  const day=Math.min(Number((V.date||todayStr()).slice(-2)),daysInMonth(y,m));
+  Object.assign(V,{y,m,date:iso(y,m,day),summaryMonth:period===current?null:period});
+  if(PYEARS.includes(y))Object.assign(PV,{y,m,auto:period===current});
+}
 function syncPeriod(){
   if(V.mode==='dia'||V.mode==='semana'){
     V.date??=todayStr();
@@ -2162,7 +2239,7 @@ function vCuadrante(){
   const title=mode==='mes'?`${MES[V.m-1]} ${V.y}`:mode==='semana'?`Semana del ${dates[0].slice(8)}/${dates[0].slice(5,7)}`:mode==='dia'?V.date.split('-').reverse().join('/'):`Año ${V.y}`;
   let ws=rosterForView();if(!ws.some(w=>w.id===V.f))V.f='all';if(V.f!=='all')ws=ws.filter(w=>w.id===V.f);
   const fw=V.f!=='all'?S.workers.find(w=>w.id===V.f):null;
-  let h=sectionHeader('Cuadrante',`<button class="btn sm" data-a="planning">${uiIcon('calendar')}Planificación</button><button class="btn sec sm" data-a="team">${uiIcon('person')}Equipo</button>`)+serviceTabs()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
+  let h=rosterHeader()+`<div class="qhead period-panel"><div class="row"><button class="btn sec sm" aria-label="Periodo anterior" data-a="mm" data-d="-1">‹</button><b class="sp" style="text-align:center;font-size:17px" data-a="today">${title}</b><button class="btn sec sm" aria-label="Periodo siguiente" data-a="mm" data-d="1">›</button></div>
   <div class="period-controls"><div class="seg segmented">${['dia','semana','mes','año'].map(k=>`<button class="btn ${k===mode?'':'sec'} sm" aria-pressed="${k===mode}" data-a="mode" data-m="${k}">${{dia:'Día',semana:'Sem.',mes:'Mes',año:'Año'}[k]}</button>`).join('')}</div><div class="period-actions"><button class="btn ol sm" data-a="today">Hoy</button>${S.me?`<button class="btn ${V.f===S.me?'':'sec'} sm" data-a="solome">Solo yo</button>`:''}<button class="btn sec sm" data-a="qmenu" aria-label="Opciones de vista">Vista</button></div></div>${fw?`<div class="muted" style="margin-top:6px">${esc(wname(fw))} <b data-a="clearf" style="color:var(--ac)">✕ quitar filtro</b></div>`:''}</div>`;
   if(mode==='dia'&&me()&&(V.f==='all'||V.f===S.me)){
     const [year,month]=V.date.split('-').map(Number);
@@ -2171,20 +2248,20 @@ function vCuadrante(){
       `<button class="job-row" data-a="outside-edit" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><b>${x.start}–${x.end}</b></button>`).join('')}</section>`;
   }
   if(!ws.length&&workers().length)return h+`<div class="card">Sin vigilantes seleccionados para este periodo.<p><button class="btn" data-a="roster">Vigilantes por mes</button></p></div>`;
-  if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Ajustes → Archivos.</div>`;
+  if(!ws.length)return h+`<div class="card muted">Añade tu primer vigilante en Planificación o importa un cuadrante desde Cuadrante → Archivos.</div>`;
   if(mode==='año'){
     const w=V.f!=='all'?ws[0]:(ws.find(w=>w.id===S.me)||ws[0]);
     h+=yearCalendar(w,V.y);
     return h;
   }
-  h+=rosterTools();
+
   const diff=ws.flatMap(w=>dates.flatMap(date=>{
     if(!included(w,date.slice(0,7)))return [];
     const orig=referenceCode(w,date),now=codeOn(w.id,date);
     return orig===now?[]:[{w,date,orig,now}];
   }));
   if(diff.length)h+=`<details class="card changed-list"><summary>${diff.length} cambios respecto a la referencia</summary>
-    ${mode==='mes'?'<button class="btn sec sm" id="month-base" data-a="month-base">Guardar como original del mes</button>':''}
+
     <small>Se compara con la última referencia guardada o importada de cada vigilante.</small>
     ${diff.map(c=>`<div class="chg">${esc(wname(c.w))} · ${dateShort(c.date)} · ${esc(c.orig||'—')} → ${esc(c.now||'—')}</div>`).join('')}</details>`;
   if(mode==='dia'){
@@ -2303,20 +2380,23 @@ document.addEventListener('submit',e=>{
 function statsPage(){
   const y=V.sy,m=V.sm;
   const team=workers().filter(w=>!/^por determinar/i.test(w.name));
-  const person=team.find(w=>w.id===V.sw);
-  if(!person)V.sw='';
+  const mode=V.statsMode||'person';
+  const person=mode==='person'?(team.find(w=>w.id===V.sw)||team.find(w=>w.id===S.me)||team[0]):null;
+  if(person)V.sw=person.id;
   const period=m?MES[m-1]+' '+y:'Año '+y;
-  let html=sectionHeader('Estadísticas',V.homeStats?'<button class="btn sec sm" data-a="back-home-stats">‹ Inicio</button>':'<button class="btn sec sm" data-a="pback">‹ Ajustes</button>')+`<section class="card stats-picker">
-    <label>Vigilante<select data-a="sw"><option value="">Todo el personal</option>
-    ${team.map(w=>`<option value="${esc(w.id)}" ${w===person?'selected':''}>${esc(wname(w))}</option>`).join('')}</select></label>
+  let html=sectionHeader('Estadísticas',V.homeStats?'<button class="btn sec sm" data-a="back-home-stats">‹ Inicio</button>':'<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button>')+`<nav class="job-tabs stats-modes" aria-label="Estadísticas">
+    ${[['person','Personal'],['team','Comparativa'],['fair','Equidad y festivos']].map(([key,title])=>`<button data-a="stats-mode" data-mode="${key}" aria-pressed="${mode===key}">${title}</button>`).join('')}</nav>
+    <section class="card stats-picker">
+    ${person?`<label>Vigilante<select data-a="sw">${team.map(w=>`<option value="${esc(w.id)}" ${w===person?'selected':''}>${esc(wname(w))}</option>`).join('')}</select></label>`:''}
     <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
     <select aria-label="Periodo" data-a="stats-month"><option value="0">Todo ${y}</option>${MES.map((name,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${name} ${y}</option>`).join('')}</select>
     <button class="btn sec" data-a="stats-step" data-d="1" aria-label="Periodo siguiente">›</button></div>
     <small>Horas planificadas · ${m?(person?'Cómputo de ':'Base a jornada completa de ')+n1(targetFor(y,m,person?.id))+' h':'Cómputo según cada mes'}</small></section>`;
-  if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Ajustes → Archivos.</div>';
+  if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Cuadrante → Archivos.</div>';
   const selected=person?[person]:team;
   const rows=statsRows(y,m,selected);
-  html+=holidayComparison(y,selected,!!V.untilToday);
+  if(mode==='fair')return html+`<section class="card compare">${equityPanel(rows)}</section>`+holidayComparison(y,team,!!V.untilToday);
+
   if(person&&!m)html+=annualHours(y,person);
   html+=serviceChart(y,m,selected,rows);
   if(selected.some(w=>w.id===S.me)){
@@ -2432,7 +2512,7 @@ function shiftCategories(){
   }).join('');
 }
 function vArchivos(){
-  return sectionHeader('Archivos','<button class="btn sec sm" data-a="pback">‹ Ajustes</button>')+`
+  return sectionHeader('Archivos','<button class="btn sec sm" data-a="backgrid">‹ Cuadrante</button>')+`
   <div class="card"><div class="ct">${uiIcon('download')}<b>Importar cuadrante</b></div><p class="muted">Elige un PDF con texto. Verás una vista previa antes de aplicar nada.</p><input type="file" id="pdf" accept="application/pdf"><div id="impmsg" class="muted"></div><details style="margin-top:10px"><summary class="muted">Avanzado: importar JSON</summary><label style="display:block;margin-top:8px">O un cuadrante en JSON (p. ej. diciembre transcrito)</label><input type="file" id="jsonq" accept=".json,application/json"></details></div>
   <div class="card"><div class="ct">${uiIcon('upload')}<b>Exportar y compartir</b></div><label style="display:block;margin-top:6px">Qué incluir</label><select data-a="xw"><option value="all">Cuadrante completo</option>${workers().map(w=>`<option value="${w.id}" ${V.xw===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <p class="muted" style="margin:0 0 8px">Mes elegido en Cuadrante: <b>${MES[V.m-1]} ${V.y}</b></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn rd sm" data-a="pdf">PDF del mes</button><button class="btn g sm" data-a="xls">Excel del año</button><button class="btn sec sm" data-a="csv">CSV del mes</button></div></div>
@@ -2556,10 +2636,6 @@ function vAjustes(){
       ${content}
     </details>`;
   return sectionHeader('Ajustes')+`
-  <div class="settings-links">
-    <button data-a="files">${uiIcon('folder')}Archivos</button>
-    <button data-a="jump" data-key="stats">${uiIcon('stats')}Estadísticas</button>
-  </div>
   ${backupStatus()}
   ${group('perfil','person','Mi perfil e Inicio',me()?'Apariencia, tarjetas y vehículo':'Apariencia y tarjetas de Inicio',`
   <button class="file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio</span>›</button>
@@ -2601,7 +2677,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Ajustes simplificados y acceso directo a Guardar y Cargar.</p>
+    <p>Inicio por bloques, Cuadrante con estadísticas y archivos, y un mes compartido entre apartados.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -2652,13 +2728,6 @@ document.addEventListener('click',e=>{
   if(a==='jump')return jumpTo(t.dataset.key);
   if(a==='series')return seriesSheet();
   if(a==='widget-setup')return widgetSetup();
-  if(a==='month-base'){
-    const key=mkey(V.y,V.m),team=monthTeam(key).filter(w=>V.f==='all'||w.id===V.f);
-    if(!team.length||!confirm(`¿Usar ${MES[V.m-1]} ${V.y} como original para ${team.length} VS? Se quitarán sus marcas de cambio. Se conserva el PDF.`))return;
-    saveVersion('Antes de actualizar la referencia '+key);
-    for(const w of team){w.reference??={};w.reference[key]={cells:cells(V.y,V.m,w.id),imported:false};}
-    save();render();return;
-  }
   if(a==='month-target'){
     const {period,limit}=t.dataset;
     const table=S.config.hoursByMonth??={};
@@ -2671,17 +2740,18 @@ document.addEventListener('click',e=>{
   if(a==='roster')return rosterSelection(...planningMonth().split('-').map(Number));
   if(a==='back-home-stats'){V.homeStats=false;return navigateTab('inicio');}
   if(a==='annual-hours'){
-    Object.assign(V,{sy:+t.dataset.year,sm:0,sw:S.me,homeStats:true});
+    Object.assign(V,{sy:+t.dataset.year,sm:0,sw:S.me,homeStats:true,statsMode:'person'});
     navigateTab('stats');$('#content-scroll').scrollTop=0;return;
   }
   if(a==='summary-period'){
     const [y,m]=(V.summaryMonth||todayStr().slice(0,7)).split('-').map(Number);
     const date=new Date(y,m-1+Number(t.dataset.d),1);
     const key=mkey(date.getFullYear(),date.getMonth()+1);
-    V.summaryMonth=+t.dataset.d&&key!==todayStr().slice(0,7)?key:null;
+    shareMonth(...(+t.dataset.d?key:todayStr().slice(0,7)).split('-').map(Number));
     render();return;
   }
   if(a==='job-view'){
+    if(!!V.external===(t.dataset.job==='1'))return;
     [V.y,V.m]=planningMonth().split('-').map(Number);
     Object.assign(V,{external:t.dataset.job==='1',mode:'mes',date:iso(V.y,V.m,1)});
     render();return;
@@ -2699,12 +2769,11 @@ document.addEventListener('click',e=>{
   }
   if(a==='my-hours')return personalHours(t.dataset.period);
   if(a==='games')return footballEditor(t.dataset.date);
-  if(a==='outside-pay'){tab='nomina';payPeriod(...t.dataset.date.split('-').map(Number));return;}
+  if(a==='outside-pay'){PV.panel='summary';tab='nomina';payPeriod(...t.dataset.date.split('-').map(Number));return;}
   if(a==='mergeProfiles')return mergeSheet();
   if(a==='alerts')return showAlerts();
   if(a==='quick')return quickPerson(t.dataset.quick);
   if(a==='compare')return compareVersions();
-  if(a==='undoLast')return undoLatest();
   if(a==='overdue'){closeSheet();tab='tareas';service.overdue();render();$('#content-scroll').scrollTop=0;return;}
   if(a==='mm'){const d=+t.dataset.d;if(V.mode==='mes'){V.m+=d;if(V.m>12){V.m=1;V.y++;}if(V.m<1){V.m=12;V.y--;}}else if(V.mode==='semana')V.date=addDays(V.date,7*d);else if(V.mode==='dia')V.date=addDays(V.date,d);else V.y+=d;render();}
   else if(a==='order-team')orderTeam();
@@ -2734,21 +2803,22 @@ document.addEventListener('click',e=>{
   else if(a==='review')reviewMonth();
   else if(a==='whatsapp')messageSheet();
   else if(a==='qmenu'){sheet(`<h2>Opciones de vista</h2><label>Ver solo a</label><select data-a="filt"><option value="all">Todos los vigilantes</option>${rosterForView().map(w=>`<option value="${w.id}" ${V.f===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select><label>Ir a la fecha</label><input type="date" id="gdate" value="${V.date||todayStr()}"><label>Tamaño del cuadrante</label><div class="row"><button class="btn sec sm sp" data-a="zoom" data-d="-1">A− menor</button><button class="btn sec sm sp" data-a="zoom" data-d="1">A+ mayor</button></div><br><button class="btn sec" data-a="close">Cerrar</button>`);}
-  else if(a==='bk')exportBackup(); else if(a==='lock-now')lockInit(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pback'){navigateTab('ajustes');} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
+  else if(a==='bk')exportBackup(); else if(a==='lock-now')lockInit(); else if(a==='solome'){V.f=V.f===S.me?'all':S.me;render();} else if(a==='pgoinicio'){tab='inicio';render();$('#content-scroll').scrollTo(0,0);} else if(a==='pvenc'){S.pay.venc=t.dataset.v==='1';save();render();}
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){const d=new Date(PV.y,PV.m-1+Number(t.dataset.d),1);payPeriod(d.getFullYear(),d.getMonth()+1);}
   else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
   else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render();}
   else if(a==='mode'){V.mode=t.dataset.m;render();}
+  else if(a==='stats-mode'){V.statsMode=t.dataset.mode;render();$('#content-scroll').scrollTop=0;}
   else if(a==='stats-step'){
     if(!V.sm)V.sy+=+t.dataset.d;
     else{
       const d=new Date(V.sy,V.sm-1+Number(t.dataset.d),1);
       V.sm=d.getMonth()+1;V.sy=d.getFullYear();
     }
-    render();
+    if(V.sm)shareMonth(V.sy,V.sm);render();
   }
-  else if(a==='stats-open'){V.sm=+t.dataset.m;render();$('#content-scroll').scrollTop=0;}
+  else if(a==='stats-open'){V.sm=+t.dataset.m;shareMonth(V.sy,V.sm);render();$('#content-scroll').scrollTop=0;}
   else if(a==='gomonth'){V.m=+t.dataset.m;V.mode='mes';render();}
   else if(a==='cell')editCell(t.dataset.w,t.dataset.date);
   else if(a==='day'){V.date=t.dataset.date;V.mode='dia';render();}
@@ -2799,7 +2869,7 @@ document.addEventListener('change',e=>{
     const mm=S.payM[kk]??={};mm.adjustments??={};
     if(t.dataset.k==='special'&&t.value==='auto'){delete adjustmentsFor(kk).special;save();render();return;}
     mm.adjustments[S.me]=Object.assign(adjustmentsFor(kk),{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
-  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;assignLegacyMonths(S);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
+  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;if(V.sm)shareMonth(V.sy,V.sm);render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;assignLegacyMonths(S);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();render();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();updateBell();}
@@ -2813,9 +2883,9 @@ function editCell(wid,date){
   if(!enrolled(wid,date))return alert('Vigilante fuera del cuadrante de este mes.');
   const w=S.workers.find(x=>x.id===wid),[y,m,d]=date.split('-').map(Number),cur=cells(y,m,wid)[d-1];
 
-  sheet(`<h2>${esc(wname(w))} · ${d} ${MES[m-1]}</h2><div class="sw">${S.shifts.map(s=>`<b style="background:${s.color};${s.code===cur?'outline:3px solid var(--tx)':''}" data-c="${esc(s.code)}">${esc(s.code)}</b>`).join('')}<b style="background:#475569" data-c="">Vacío</b></div>
+  sheet(`<h2>Planificación · ${d} ${MES[m-1]}</h2><p><b>${esc(wname(w))}</b></p><div class="sw">${S.shifts.map(s=>`<b style="background:${s.color};${s.code===cur?'outline:3px solid var(--tx)':''}" data-c="${esc(s.code)}">${esc(s.code)}</b>`).join('')}<b style="background:#475569" data-c="">Vacío</b></div>
   ${shiftBy(cur)?.kind==='work'?`<button class="btn sm" data-a="substitute" data-w="${esc(wid)}" data-date="${date}">Buscar sustituto</button>`:''}
-  <button class="btn sec" data-a="swapfrom" data-w="${wid}" data-date="${date}">Cambio de turno…</button> <button class="btn sec" data-a="close">Cerrar</button>
+  <button class="btn sec" data-a="swapfrom" data-w="${wid}" data-date="${date}">Cambio de turno…</button>
   ${S.pay.resp&&wid===S.me&&cur&&shiftBy(cur)?.kind==='work'?`<label class="chk" style="margin-top:10px;font-size:15px;color:var(--tx)"><input type="checkbox" data-a="nr" data-k="${wid}|${date}" ${S.noResp[wid+'|'+date]?'checked':''}> Este turno NO es como responsable de equipo</label>`:''}
   <label style="display:block;margin-top:10px">Nota del día</label><textarea id="nt" rows="2">${esc(S.notes[wid+'|'+date]||'')}</textarea>`);
   $('#sheetbox').querySelectorAll('b[data-c]').forEach(b=>b.onclick=()=>{const to=b.dataset.c||null;if(!allowEdits([{wid,date,to}]))return;if(cur!==to)saveVersion("Antes de editar una casilla");recordEdits([{wid,date,from:cur,to}]);setCell(y,m,wid,d,to);save();closeSheet();render();});
@@ -3599,6 +3669,7 @@ const PV={panel:'summary',y:null,m:null,hide:false,auto:true};
 const raiseLabel=y=>'+'+INC[y].toLocaleString('es-ES')+' %';
 function payPeriod(y,m,auto=false){
   if(!auto&&(!PYEARS.includes(y)||m<1||m>12))return;
+  shareMonth(y,m);
   Object.assign(PV,{y,m,auto});
   render();$('#content-scroll').scrollTop=0;
 }
@@ -3819,15 +3890,17 @@ function dutyPanel(i,R,y,m){
     <div class="pay-row"><span>Extras de Indra y externas</span><b>${mny(additional)}</b></div>
     </details>`;
 }
-const payrollPanels={summary:'Resumen',breakdown:'Desglose',supplements:'Pluses',agreement:'Convenio y configuración'};
+const payrollPanels={summary:'Resumen',breakdown:'Desglose',supplements:'Pluses',agreement:'Convenio'};
 function showPayroll(panel){
   if(panel!=='annual'&&!Object.hasOwn(payrollPanels,panel))return;
   const input=document.activeElement;
   if(input?.matches('#view input')&&!input.reportValidity())return;
   input?.blur();
+  const area=$('#content-scroll');
+  if(PV.panel==='summary')PV.summaryTop={period:mkey(PV.y,PV.m),top:area.scrollTop};
   PV.panel=panel;
   render();
-  $('#content-scroll').scrollTop=0;
+  area.scrollTop=panel==='summary'&&PV.summaryTop?.period===mkey(PV.y,PV.m)?PV.summaryTop.top:0;
   $('.pay-sections [aria-current]')?.focus({preventScroll:true});
 }
 // El cambio de un campo puede reconstruir el formulario antes del clic.
@@ -3903,6 +3976,10 @@ function vNomina(){
     ${row('Extras de Indra · '+n1(base.otH)+' h',mny(adicional),'ot-net')}
     ${bonus?row('Paga extraordinaria',mny(extraNet),'bonus-net'):''}
     <p class="muted">${PMES[wm-1]} ${wy} · ${n1(hTot)} h trabajadas${i.ext||R.lines.some(l=>l.football)?'. Otros servicios y partidos incluidos en el salario.':''}</p>
+    <div class="summary-discounts"><small>Ya descontado del bruto</small>
+      ${row('Deducciones','−'+mny(cents(R.ded-R.irpf)),'withheld')}
+      ${row('IRPF','−'+mny(R.irpf),'taxed')}
+    </div>
     <button class="btn sec sm" data-a="pay-section" data-panel="breakdown">Ver desglose ›</button>
     </section>`+switches+annualLink;
   if(PV.panel==='breakdown')return h+warnings+`<section class="card net-card pay-split">
@@ -4421,14 +4498,8 @@ function undoLatest(){
     const log=op.swap?S.swaps.find(x=>x.id===op.swap):S.edits?.find(x=>x.ts===op.ts);
     if(log)log.undone=true;
   }
-  delete S.lastAction;save();render();
+  delete S.lastAction;save();render();return true;
 }
-function rosterTools(){
-  return (S.lastAction?'<div class="roster-tools"><button class="btn sec sm" data-a="undoLast">Deshacer</button></div>':'')+
-    '<p class="muted roster-tip">Toca una casilla para editarla o entra en Planificación para cambiar varios días.</p>';
-}
-
-
 
 setInterval(tick,1000);
 document.addEventListener('visibilitychange',()=>{
