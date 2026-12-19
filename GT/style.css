@@ -1250,3 +1250,16 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .home-layout>details.card[open]>summary{margin-bottom:10px}
 .home-layout button.clock-card>b{padding-right:18px}
 .home-layout button.clock-card:after{color:var(--heading);top:14px}
+
+/* Un baño suave del color del título, sin alterar los niveles de aviso. */
+#view .home-layout>.card:not(.home-status,.handover){
+ background:linear-gradient(115deg,
+   color-mix(in srgb,var(--heading) 10%,var(--card)),
+   color-mix(in srgb,var(--heading) 4%,var(--card)));
+ border-color:color-mix(in srgb,var(--heading) 18%,var(--ln))
+}
+#view .home-layout>.backup-state[data-due=true]{border-left-color:#e89a23}
+#view .home-layout>.handover{
+ background:radial-gradient(ellipse at 98% 0,color-mix(in srgb,var(--heading) 16%,#174b85),transparent 68%),
+   linear-gradient(120deg,#0d2547,#11416c)
+}

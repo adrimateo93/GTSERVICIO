@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||95;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||96;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -2548,7 +2548,7 @@ function vAjustes(){
   <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
   ${me()?'<button class="card file-history" data-a="fuel-settings">'+uiIcon('relay')+'<span>Estación y coche<small>Kilómetros, combustible y descuento Waylet</small></span>›</button>':''}
   ${group('version','download','Gestión Indra · v'+release,'Novedades y actualizaciones',`<section class="card">
-   <h3>Versión ${release}</h3><p>Inicio estrena títulos con colores e iconos propios y contadores más visibles.</p>
+   <h3>Versión ${release}</h3><p>Las tarjetas de Inicio tienen fondos suaves a juego con el color de cada título.</p>
    <button class="btn" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>`)}
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
