@@ -115,16 +115,24 @@ export function pricePeriods(points,today,unit,page=0,discount=0){
 }
 
 // Compara el surtidor a la precisión mostrada, sin depender de la vista del gráfico.
-export function monthlyLow(points,today){
+export function rollingLow(points,today){
  const days=new Map();
+ const start=shiftDate(today,-89);
  for(const p of points){
-  if(validPoint(p)&&p.date.startsWith(today.slice(0,7)+'-')&&p.date<=today)
+  if(validPoint(p)&&p.date>=start&&p.date<=today)
    days.set(p.date,Math.round(p.price*1000));
  }
- if(!days.has(today)||days.size<3)return null;
+ if(!days.has(today))return null;
  const price=days.get(today);
  days.delete(today);
- const previous=Math.min(...days.values());
- if(price>previous)return null;
- return {tied:price===previous,count:days.size+1};
+ // Hoy cuenta como un día. Si hay demasiados huecos, probar un periodo más corto.
+ for(const period of [90,60,30]){
+  const from=shiftDate(today,1-period);
+  const values=[...days].filter(([date])=>date>=from).map(([,value])=>value);
+  const count=values.length+1;
+  if(count<period*0.9)continue;
+  const previous=Math.min(...values);
+  if(price<=previous)return {period,count,tied:price===previous};
+ }
+ return null;
 }

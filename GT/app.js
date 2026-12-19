@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,monthlyLow} from './travel.js?v=101';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||101;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=102';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||102;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -469,12 +469,12 @@ function fuelAdvice(c,net){
  const key=historyKey(c),record=c.priceHistory[key],today=todayStr();
  if(!c.station||!record||record.stale||pendingHistory.has(key)||failedHistory.has(key)||
     (attemptKey===key&&(fetchingPrice||priceProblem))||c.quote.updated>Date.now())return '';
- const low=monthlyLow(dailyPrices(c),today);
+ const low=rollingLow(dailyPrices(c),today);
  if(!low)return '';
- const month=MES[Number(today.slice(5,7))-1].toLowerCase();
  return `<aside class="fuel-advice" role="status">${uiIcon('pump')}<div>
    <strong>Buen momento para repostar</strong>
-   <span>${low.tied?'Hoy iguala el mínimo':'Nuevo mínimo'} de ${month} · ${low.count} días con datos</span>
+   <span>${low.tied?'Hoy iguala el mínimo':'Nuevo mínimo'} registrado en los últimos ${low.period} días</span>
+   ${low.count<low.period?`<span>Precios disponibles en ${low.count} de ${low.period} días</span>`:''}
    ${c.discount?`<b>Con Waylet · ${litPrice(net)}</b>`:''}
  </div></aside>`;
 }
@@ -2770,7 +2770,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Combustible destaca cuándo el precio de hoy alcanza o iguala el mínimo registrado del mes.</p>
+    <p>Combustible destaca el mínimo registrado en los últimos 30, 60 o 90 días. Se exige precio en al menos el 90 % de los días.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;

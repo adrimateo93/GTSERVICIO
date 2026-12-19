@@ -79,17 +79,24 @@ with sync_playwright() as pw:
             const {S}=await import(document.querySelector('script[type=module]').src);
             const c=S.workers[0].travel;
             const points=c.priceHistory['11-gasoline_95'].points;
-            if(points.length===3)points.push({date:'2026-12-11',price:1.7});
+            if(points.length===3){
+                for(let i=1;i<90;i++){
+                    const date=new Date(Date.now()-i*86400000).toISOString().slice(0,10);
+                    if(!points.some(p=>p.date===date))points.push({date,price:1.7});
+                }
+            }
             Object.assign(c.quote,{price,stale});
         }""",[price,stale])
         click('[data-t=ajustes]')
         click('[data-t=inicio]')
     set_price(1.48)
-    assert 'Nuevo mínimo de diciembre' in p.inner_text('.fuel-advice')
-    assert '1,280 €/l' in p.inner_text('.fuel-advice')
-    set_price(1.5)
+    assert not p.locator('.fuel-advice').count()  # Noviembre tuvo un precio menor.
+    set_price(1.44)
+    assert 'Nuevo mínimo registrado en los últimos 90 días' in p.inner_text('.fuel-advice')
+    assert '1,240 €/l' in p.inner_text('.fuel-advice')
+    set_price(1.45)
     assert 'iguala el mínimo' in p.inner_text('.fuel-advice')
-    set_price(1.48,True)
+    set_price(1.44,True)
     assert not p.locator('.fuel-advice').count()
     set_price(1.6)
     assert not p.locator('.fuel-advice').count()
@@ -458,7 +465,7 @@ with sync_playwright() as pw:
       s.plan[k].w0=['V'];
       s.workers[0].travel={logs:[]};
       await restoreBackup(new File([JSON.stringify(good)],"backup.json"));
-      check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===4,'Recuperar precios');
+      check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===90,'Recuperar precios');
       check(JSON.parse(localStorage.gs_v1).workers[0].travel.logs[0].litres===30,'Recuperar repostajes');
       check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
     }""")
