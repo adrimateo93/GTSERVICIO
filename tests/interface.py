@@ -73,6 +73,26 @@ with sync_playwright() as pw:
     assert '30/11/2026' in p.inner_text('.price-trend [aria-live]')
     click('[data-a=price-page][data-value="-1"]')
     click('[data-a=price-net]')
+    assert not p.locator('.fuel-advice').count()
+    def set_price(price, stale=False):
+        p.evaluate("""async ([price,stale])=>{
+            const {S}=await import(document.querySelector('script[type=module]').src);
+            const c=S.workers[0].travel;
+            const points=c.priceHistory['11-gasoline_95'].points;
+            if(points.length===3)points.push({date:'2026-12-11',price:1.7});
+            Object.assign(c.quote,{price,stale});
+        }""",[price,stale])
+        click('[data-t=ajustes]')
+        click('[data-t=inicio]')
+    set_price(1.48)
+    assert 'Nuevo mínimo de diciembre' in p.inner_text('.fuel-advice')
+    assert '1,280 €/l' in p.inner_text('.fuel-advice')
+    set_price(1.5)
+    assert 'iguala el mínimo' in p.inner_text('.fuel-advice')
+    set_price(1.48,True)
+    assert not p.locator('.fuel-advice').count()
+    set_price(1.6)
+    assert not p.locator('.fuel-advice').count()
     click('[data-a=fuel-log]')
     p.fill('#gas-entry [name=litres]','30')
     p.fill('#gas-entry [name=price]','1.6')
@@ -438,7 +458,7 @@ with sync_playwright() as pw:
       s.plan[k].w0=['V'];
       s.workers[0].travel={logs:[]};
       await restoreBackup(new File([JSON.stringify(good)],"backup.json"));
-      check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===3,'Recuperar precios');
+      check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===4,'Recuperar precios');
       check(JSON.parse(localStorage.gs_v1).workers[0].travel.logs[0].litres===30,'Recuperar repostajes');
       check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
     }""")

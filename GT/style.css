@@ -1329,3 +1329,11 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .price-trend:has([data-a=price-net][aria-pressed=true]) .price-plot{color:light-dark(#087354,#74e2b9)}
 .price-targets{position:absolute;inset:0 6.25% 12% 15%;display:flex}
 .price-targets button{flex:1;min-width:0;background:transparent;border:none;padding:0;cursor:pointer}
+
+.fuel-advice{display:flex;align-items:flex-start;gap:10px;padding:12px;margin:12px 0;border-radius:14px;
+ color:light-dark(#06583f,#81f0c3);background:light-dark(#e2f8ee,#10392f);border:1px solid light-dark(#85d6b3,#297961)}
+.fuel-advice .ui-icon{flex:none;color:inherit;width:21px;height:21px}
+.fuel-advice div{display:grid;gap:4px;line-height:1.35}
+.fuel-advice strong{font-size:15px}
+.fuel-advice span{font-size:13px;color:light-dark(#265b49,#c2e8d9)}
+.fuel-advice b{font-size:14px;font-variant-numeric:tabular-nums}

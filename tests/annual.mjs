@@ -50,3 +50,12 @@ assert.equal(periods('month',.2).at(-1).price,1.4);
 assert.equal(periods('month').at(-2).days,1);
 assert.equal(pricePeriods(points,today,'month',1).at(-1).to,'2026-07-31');
 assert.equal(pricePeriods([], '2024-02-29','month').at(-1).to,'2024-02-29');
+import {monthlyLow} from '../GT/travel.js';
+const daily=[{date:'2026-12-31',price:1.1},{date:'2027-01-01',price:1.6},
+ {date:'2027-01-03',price:1.5},{date:'2027-01-05',price:1.2}];
+const lowAt=price=>monthlyLow([...daily,{date:today,price}],today);
+assert.deepEqual(lowAt(1.48),{tied:false,count:3});
+assert.deepEqual(lowAt(1.5),{tied:true,count:3});
+assert.equal(lowAt(1.51),null);
+assert.equal(monthlyLow(daily,today),null);
+assert.equal(monthlyLow([daily[1],daily[1],{date:today,price:1.4}],today),null);

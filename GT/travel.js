@@ -113,3 +113,18 @@ export function pricePeriods(points,today,unit,page=0,discount=0){
   return {from,to,days:rows.length,price:rows.length?Math.round(sum/rows.length*1000)/1000:null};
  });
 }
+
+// Compara el surtidor a la precisión mostrada, sin depender de la vista del gráfico.
+export function monthlyLow(points,today){
+ const days=new Map();
+ for(const p of points){
+  if(validPoint(p)&&p.date.startsWith(today.slice(0,7)+'-')&&p.date<=today)
+   days.set(p.date,Math.round(p.price*1000));
+ }
+ if(!days.has(today)||days.size<3)return null;
+ const price=days.get(today);
+ days.delete(today);
+ const previous=Math.min(...days.values());
+ if(price>previous)return null;
+ return {tied:price===previous,count:days.size+1};
+}

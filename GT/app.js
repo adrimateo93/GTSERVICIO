@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods} from './travel.js?v=100';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||100;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,monthlyLow} from './travel.js?v=101';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||101;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -465,6 +465,19 @@ function fuelTrend(c){
  </section>`;
 }
 let fetchingPrice=false,priceProblem='',lastAttempt=0,attemptKey='';
+function fuelAdvice(c,net){
+ const key=historyKey(c),record=c.priceHistory[key],today=todayStr();
+ if(!c.station||!record||record.stale||pendingHistory.has(key)||failedHistory.has(key)||
+    (attemptKey===key&&(fetchingPrice||priceProblem))||c.quote.updated>Date.now())return '';
+ const low=monthlyLow(dailyPrices(c),today);
+ if(!low)return '';
+ const month=MES[Number(today.slice(5,7))-1].toLowerCase();
+ return `<aside class="fuel-advice" role="status">${uiIcon('pump')}<div>
+   <strong>Buen momento para repostar</strong>
+   <span>${low.tied?'Hoy iguala el mínimo':'Nuevo mínimo'} de ${month} · ${low.count} días con datos</span>
+   ${c.discount?`<b>Con Waylet · ${litPrice(net)}</b>`:''}
+ </div></aside>`;
+}
 function fuelCard(){
  const c=travel(),q=c.quote;
  const valid=q?.id===c.station&&q.fuel===c.fuel&&Number.isFinite(q.price)&&q.price>0;
@@ -478,6 +491,7 @@ function fuelCard(){
  ${c.station?`<p>${esc(c.label)}</p>`:'<p>Selecciona tu Repsol para calcular el coste de ir y volver del trabajo.</p>'}
  ${valid?`<div class="fuel-pair"><div><small>Surtidor</small><b>${litPrice(q.price)}</b></div><div><small>Waylet · −${litPrice(c.discount)}</small><b class="earned">${litPrice(cost.net)}</b></div></div>
  <small class="${fresh?'':'warn'}">${fresh?'Precio de hoy':'Último dato · Sin confirmar hoy'} · ${source?source.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'Sin fecha'}</small>
+ ${fresh?fuelAdvice(c,cost.net):''}
  <div class="pay-row"><span>Ida y vuelta · ${n1(2*c.km)} km</span><b>${eur(cost.cost)}</b></div>
  <small>${amountL(cost.litres)} · ${n1(c.consumption)} l/100 km · Sin descuento ${eur(cost.normal)}</small>
  <div class="pay-row"><span>${MES[m-1]} · ${n1(km.done)} km</span><b>${eur(tripCost(km.done,c.consumption,q.price,c.discount).cost)}</b></div>
@@ -2756,7 +2770,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Gráfica diaria, semanal y mensual del precio del combustible, con estimación Waylet.</p>
+    <p>Combustible destaca cuándo el precio de hoy alcanza o iguala el mínimo registrado del mes.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
