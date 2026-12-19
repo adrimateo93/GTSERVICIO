@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||94;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||95;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -321,7 +321,7 @@ function outgoingLabel(entry,personId){
   return `<span>${label}</span> <b>${esc(names)}</b>`;
 }
 function clockCard(label,entry,personId){
-  if(!entry)return `<div class="card clock-card"><b>${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
+  if(!entry)return `<div class="card clock-card"><b>${uiIcon('clock')}${label}</b><p class="muted">Sin entradas próximas en el cuadrante cargado.</p></div>`;
   const {s,date}=entry;
   const target=new Date(date+'T'+s.start).getTime();
   const day=new Date(target).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
@@ -392,7 +392,7 @@ function fuelCard(){
  const km=driveMonth(S.me,y,m,new Date());
  const cost=tripCost(2*c.km,c.consumption,valid?q.price:0,c.discount);
  const total=fillTotals(c.logs.filter(x=>x.date.startsWith(month)));
- return `<section class="card fuel-card" id="fuel-card"><div class="ct">${uiIcon('relay')}<b>Combustible · ${fuels[c.fuel]}</b></div>
+ return `<section class="card fuel-card" id="fuel-card"><div class="ct">${uiIcon('pump')}<b>Combustible · ${fuels[c.fuel]}</b></div>
  ${c.station?`<p>${esc(c.label)}</p>`:'<p>Selecciona tu Repsol para calcular el coste de ir y volver del trabajo.</p>'}
  ${valid?`<div class="fuel-pair"><div><small>Surtidor</small><b>${litPrice(q.price)}</b></div><div><small>Waylet · −${litPrice(c.discount)}</small><b class="earned">${litPrice(cost.net)}</b></div></div>
  <small class="${fresh?'':'warn'}">${fresh?'Precio de hoy':'Último dato · Sin confirmar hoy'} · ${source?source.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'Sin fecha'}</small>
@@ -553,7 +553,7 @@ function personalMonth(wid,now){
   const line=(label,a,b,unit=' h',cls='')=>`<div class="summary-line ${cls}"><span>${esc(label)}</span><b>${amount(a,unit)}</b><b>${amount(b,unit)}</b></div>`;
   const metric=(label,k,unit,cls)=>line(label,done[k],all[k],unit,cls);
   return `<section class="card personal-month" aria-label="Mi resumen mensual">
-    <div class="ct">${uiIcon('calendar')}<b>Mi resumen mensual</b></div>
+    <div class="ct">${uiIcon('stats')}<b>Mi resumen mensual</b></div>
     <div class="roster-pick"><button class="btn sec" data-a="summary-period" data-d="-1" aria-label="Mes anterior">‹</button>
     <strong>${MES[m-1]} ${y}</strong><button class="btn sec" data-a="summary-period" data-d="1" aria-label="Mes siguiente">›</button></div>
     <div class="goal-box">
@@ -748,6 +748,8 @@ function compareTeam(year,month,rows){
 }
 
 const iconPaths={
+  pump:'M2 21h14M4 21V5q0-2 2-2h6q2 0 2 2v16M4 10h10m0 3h1q2 0 2 2v2a2 2 0 0 0 4 0V8l-4-4m1 1v3q0 2 3 2',
+  rest:'M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 10h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2',
   stats:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
   message:'M4 4h16v13H9l-5 4ZM8 9h8M8 13h5',
   calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
@@ -936,7 +938,7 @@ function homeRest(id,td,jobs){
   const names=people.filter(w=>(codeOn(w.id,td)==='V')===vac).map(w=>esc(wname(w)));
   return names.length?`<div class="rest-list"><small>${vac?'Vacaciones':'Libre'} · ${names.length}</small>${names.map(name=>'<strong>'+name+'</strong>').join('')}</div>`:'';
  }).join('');
- const header=`<section class="card home-rest"><h3>${uiIcon('calendar')}Descanso de hoy</h3>${roster||'<small>Sin descansos de día completo confirmados.</small>'}`;
+ const header=`<section class="card home-rest"><h3>${uiIcon('rest')}Descanso de hoy</h3>${roster||'<small>Sin descansos de día completo confirmados.</small>'}`;
  if(!id)return header+'</section>';
  const outside=new Set((S.external||[]).filter(j=>j.owner===id&&usableJob(j)).map(j=>j.date));
  const info=restInfo(td,addDays,date=>{
@@ -959,7 +961,7 @@ function homeNews(id,td,now){
  }
  if(!since)return '';
  const records=newRecords(S.tasks,since,now,dayAt);
- return `<details id="home-news" class="card"><summary>Desde mi último turno · ${records.length}</summary>
+ return `<details id="home-news" class="card"><summary>${uiIcon('message')}Desde mi último turno <span class="home-count">${records.length}</span></summary>
  <small>Salida de Indra · ${homeStamp(since)}</small>
  ${records.map(t=>`<button class="home-line" data-a="home-record" data-id="${esc(t.id)}"><span>${esc(t.title)}<small>${esc(t.kind||t.cat||'Tarea')} · ${t.createdAt?homeStamp(t.createdAt):esc(t.date||t.due?.slice(0,10))+' · Hora sin confirmar'}${t.done?' · Completada':''}</small></span>›</button>`).join('')||'<p>Sin nuevos registros en este dispositivo.</p>'}</details>`;
 }
@@ -975,7 +977,7 @@ function homeTeam(td,current){
   list.push(`<div class="home-line"><span>${esc(wname(w))}<small>${esc(status)}${external?' · Otro servicio':''}</small></span>
    ${subs?`<button data-a="substitute" data-w="${esc(w.id)}" data-date="${date}">Sustitutos · ${subs.length} ›</button>`:''}</div>`);
  }
- return `<details class="card" id="home-team"><summary>Personal de hoy · ${team.length}</summary>${list.join('')||'<p>Sin cuadrante para este mes.</p>'}<small>Posibles sustitutos según turnos y descansos. Confirma su disponibilidad.</small></details>`;
+ return `<details class="card" id="home-team"><summary>${uiIcon('person')}Personal de hoy <span class="home-count">${team.length}</span></summary>${list.join('')||'<p>Sin cuadrante para este mes.</p>'}<small>Posibles sustitutos según turnos y descansos. Confirma su disponibilidad.</small></details>`;
 }
 function homeSettings(){
  let draft=preferences(S.home);
@@ -1070,7 +1072,7 @@ function vInicio(){
   }
   if(m){
     const later=nextShifts.slice(1);
-    if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
+    if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>${uiIcon('calendar')}Siguientes turnos</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     cards.month=personalMonth(m.id,dt);
     if(!pref.hidden.includes('fuel')){
@@ -2546,7 +2548,7 @@ function vAjustes(){
   <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
   ${me()?'<button class="card file-history" data-a="fuel-settings">'+uiIcon('relay')+'<span>Estación y coche<small>Kilómetros, combustible y descuento Waylet</small></span>›</button>':''}
   ${group('version','download','Gestión Indra · v'+release,'Novedades y actualizaciones',`<section class="card">
-   <h3>Versión ${release}</h3><p>Rotación de Navidad, vacaciones, comparativa anual, trayectos y registro de repostajes.</p>
+   <h3>Versión ${release}</h3><p>Inicio estrena títulos con colores e iconos propios y contadores más visibles.</p>
    <button class="btn" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>`)}
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>

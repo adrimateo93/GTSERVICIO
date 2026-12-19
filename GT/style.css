@@ -1209,3 +1209,44 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #hf-panel .card{padding:12px}
 #hf-panel .job-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:365px){#hf-panel .job-pair{grid-template-columns:1fr}}
+
+/* Inicio · cabeceras y contadores */
+.home-layout{--heading:var(--focus)}
+.home-layout>.handover{--heading:#a7eeff}
+.home-layout>.home-status[data-level=ok]{--heading:light-dark(#006348,#72efc7)}
+.home-layout>.home-status[data-level=review],.home-layout>.backup-state[data-due=true]{--heading:light-dark(#894400,#ffc774)}
+.home-layout>.home-status[data-level=gap]{--heading:light-dark(#a11a34,#ffadb7)}
+.home-layout>.clock-card{--heading:light-dark(#5939af,#c4afff)}
+.home-layout>.home-rest{--heading:light-dark(#006e56,#69e1bd)}
+.home-layout>#home-news{--heading:light-dark(#a33471,#ffacd6)}
+.home-layout>#home-team{--heading:light-dark(#006884,#73ddfa)}
+.home-layout>.personal-month{--heading:light-dark(#404bb3,#abb6ff)}
+.home-layout>.fuel-card{--heading:light-dark(#994400,#ffb47c)}
+.home-layout>.backup-state{--heading:light-dark(#356087,#a4cbed)}
+#view .home-layout>.card>:is(h2,h3,.ct,summary),
+#view .home-layout>.clock-card>b:first-child,
+#view .home-layout>.backup-state>span{
+ display:flex;align-items:center;gap:9px;color:var(--heading);
+ font-size:clamp(15px,4.2vw,17px);font-weight:700;letter-spacing:-.018em;
+ line-height:1.26;text-transform:none
+}
+#view .home-layout>.backup-state>span{display:block}
+#view .home-layout>.card>.ct b{font:inherit}
+#view .home-layout>.card>:is(h2,h3,.ct,summary,b)>.ui-icon,
+#view .home-layout>.backup-state>.ui-icon{
+ width:32px;height:32px;flex:none;padding:6px;border-radius:10px;
+ color:var(--heading);background:color-mix(in srgb,currentColor 12%,transparent)
+}
+.home-layout .home-count,.home-layout .home-status h3 small{
+ border-radius:20px;padding:3px 8px;font-size:12px;letter-spacing:0;white-space:nowrap;
+ background:color-mix(in srgb,currentColor 12%,transparent);font-variant-numeric:tabular-nums
+}
+#view .home-layout>details.card>summary{justify-content:flex-start}
+#view .home-layout>details.card>summary::after{
+ content:'';margin:-4px 4px 0 auto;flex:none;width:8px;height:8px;
+ border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+#view .home-layout>details.card[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+#view .home-layout>details.card[open]>summary{margin-bottom:10px}
+.home-layout button.clock-card>b{padding-right:18px}
+.home-layout button.clock-card:after{color:var(--heading);top:14px}
