@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||97;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||98;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -802,7 +802,10 @@ function findActions(){
     ['person','Mi perfil y apariencia','perfil','nombre identidad privacidad tema claro oscuro'],
     ['shifts','Turnos y cómputo','turnos','horas horarios festivos jornada'],
     ['calendar','Widget y calendario','avisos','apple iphone semana mes'],
-    ['lock','Copias y seguridad','copias','guardar recuperar restaurar pin icloud contraseña']
+    ['backup','Guardar o cargar copia','backup','copias recuperar restaurar icloud archivo json'],
+    ['lock','Seguridad y aplicación','copias','pin contraseña almacenamiento actualizar versión recuperación'],
+    ['shifts','Personalizar Inicio','home-settings','tarjetas orden vista compacta'],
+    ...(me()?[['pump','Estación y coche','fuel-settings','gasolina combustible waylet kilómetros']]:[])
   ];
   sheet(`<h2>Ir a…</h2><input id="find-action" type="search" aria-label="Buscar una función" placeholder="Busca turnos, PDF, nómina…"><div class="action-list"></div>`);
   const input=$('#find-action'),list=$('.action-list');
@@ -820,6 +823,9 @@ function findActions(){
 }
 function jumpTo(key){
   closeSheet();
+  if(key==='home-settings')return homeSettings();
+  if(key==='fuel-settings')return fuelSettings();
+  if(key==='backup'){tab='ajustes';V.settings=null;render();$('#content-scroll').scrollTop=0;return;}
   if(key==='gonomina'){tab='nomina';return currentPay(true);}
   if(['team','files'].includes(key)){
     [V.y,V.m]=planningMonth().split('-').map(Number);
@@ -860,7 +866,7 @@ function widgetWelcome(){
   return `<section class="card"><div class="ct">${uiIcon('calendar')}<b>${list?'Mis turnos · Copia del widget':'Abrir mis datos'}</b></div>
     ${list}<p class="muted">${list?'Vista de consulta. ':''}Este navegador no tiene tu cuadrante. En el iPhone, abre el icono original de Gestión Indra para ver todos tus datos.</p>
     <details><summary>Usar una copia en este navegador</summary>
-      <p>En la app original, ve a Ajustes → Copias y seguridad → Guardar. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
+      <p>En la app original, ve a Ajustes → Guardar. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
       <p class="muted">Restaurar sustituye los datos de este navegador. Las dos copias no se sincronizan. Conserva el icono original.</p>
       <button class="btn sec" data-a="start-backup">Cargar copia</button>
     </details></section>`;
@@ -2550,28 +2556,28 @@ function vAjustes(){
       ${content}
     </details>`;
   return sectionHeader('Ajustes')+`
-  <button class="card file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio<small>Tarjetas, orden y vista compacta</small></span>›</button>
-  <button class="card file-history" data-a="files">${uiIcon('folder')}<span>Archivos<small>Importar, exportar y recuperar cuadrantes</small></span>›</button>
-  <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
-  ${me()?'<button class="card file-history" data-a="fuel-settings">'+uiIcon('relay')+'<span>Estación y coche<small>Kilómetros, combustible y descuento Waylet</small></span>›</button>':''}
-  ${group('version','download','Gestión Indra · v'+release,'Novedades y actualizaciones',`<section class="card">
-   <h3>Versión ${release}</h3><p>Guardar y cargar copias desde Inicio o Ajustes, con verificación antes de sustituir los datos.</p>
-   <button class="btn" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>`)}
-  ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
+  <div class="settings-links">
+    <button data-a="files">${uiIcon('folder')}Archivos</button>
+    <button data-a="jump" data-key="stats">${uiIcon('stats')}Estadísticas</button>
+  </div>
+  ${backupStatus()}
+  ${group('perfil','person','Mi perfil e Inicio',me()?'Apariencia, tarjetas y vehículo':'Apariencia y tarjetas de Inicio',`
+  <button class="file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio</span>›</button>
+  ${me()?'<button class="file-history" data-a="fuel-settings">'+uiIcon('pump')+'<span>Estación y coche</span>›</button>':''}
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
   <div class="card"><label>Vigilantes en el cuadrante<select data-a="row-label">${[['auto','Automático · punto en móvil'],['dot','Punto de color'],['initials','Iniciales'],['name','Nombre']].map(([k,v])=>`<option value="${k}" ${(S.rowLabel||'auto')===k?'selected':''}>${v}</option>`).join('')}</select></label><small>En las vistas de semana y mes. Pulsa el punto para identificar al vigilante.</small></div>
   <div class="card"><label>Apariencia<select data-a="appearance">${[['auto','Sistema'],['light','Claro'],['dark','Oscuro']].map(([value,label])=>`<option value="${value}" ${(S.appearance||'auto')===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
   `)}
-  ${group('turnos','shifts','Turnos y cómputo','Horarios, festivos y cobertura mínima',`
+  ${group('turnos','shifts','Turnos y cómputo','Horarios, festivos y cobertura',`
   <div class="card"><div class="ct">${uiIcon('clock')}<b>Cómputo de horas</b></div><p>${hoursSettings(new Date().getFullYear())}</p><p class="muted" style="margin:4px 0">Nocturnidad fija: 22:00–06:00.</p><label>Mínimo de personas por hora (cobertura; 0 = no avisar)</label><input type="number" min="0" max="9" data-a="minst" value="${S.config.minStaff??1}"><label>Descanso mínimo entre turnos (horas)<input type="number" min="0" max="24" step="0.5" data-a="restLimit" value="${restLimit()}"></label>
   <label><input type="checkbox" data-a="we" ${S.config.weekendIsFestive?'checked':''}> Sábados y domingos cuentan como festivos</label>
   <label style="display:block;margin-top:10px">Festivos (AAAA-MM-DD, separados por comas)</label><textarea data-a="hol" rows="3">${esc(S.config.holidays.join(', '))}</textarea>
   <p class="muted">Un turno es festivo si empieza en sábado, domingo o festivo (criterio comprobado con tu cuadrante de 2027).</p></div>
   <div class="card"><div class="ct">${uiIcon('shifts')}<b>Tipos de turno</b></div>${shiftCategories()}<button class="btn sec sm" data-a="sedit" data-c="">+ Nuevo tipo de turno</button></div>
   `)}
-  ${group('avisos','calendar','Widget y Calendario de Apple','Semana, próximos 7 días o mes en el iPhone',`
+  ${group('avisos','calendar','Widget y calendario','Turnos y avisos en el iPhone',`
   <div class="card"><div class="ct">${uiIcon('calendar')}<b>Widget para iPhone</b></div>
   <p class="muted">Consulta tus turnos del mes o de lunes a domingo con Scriptable.</p>
   <button class="btn" data-a="widget-setup">Preparar widget</button></div>
@@ -2582,22 +2588,22 @@ function vAjustes(){
   <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button><details class="widget-help"><summary>Configurar el widget del iPhone</summary><p class="muted">Importa el archivo en Calendario. Mantén pulsada la pantalla de inicio y toca Editar → Añadir widget → Calendario. Elige la vista de próximos eventos.</p></details>
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
   `)}
-  ${group('copias','lock','Copias y seguridad','Guardar, restaurar y proteger los datos',`
-  ${backupStatus()}
+  ${group('copias','lock','Seguridad y aplicación','Copias locales, PIN y versión',`
   <section class="card safe-area">
-    <p>Guarda el archivo JSON en una carpeta privada de Archivos o iCloud Drive. Las copias nuevas no llevan contraseña.</p>
-    <p>Carga una copia para revisar su contenido antes de sustituir tus datos. Las copias antiguas cifradas requieren su clave original.</p>
-    <details><summary>Otras opciones de recuperación</summary>
+    <div class="ct">${uiIcon('backup')}<b>Recuperación de datos</b></div>
       <button class="btn sec" data-a="snapshots">Copias locales de este dispositivo</button>
       <label class="btn sec restore-one">Recuperar solo un mes<input type="file" id="restore-month" accept=".json,application/json" hidden></label>
-    </details>
+    <small>Las copias nuevas se guardan sin contraseña. Las antiguas cifradas requieren su clave original.</small>
   </section>
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <section class="card safe-area"><div class="ct">${uiIcon('lock')}<b>Bloqueo de la aplicación</b></div>
     ${S.pinHash?`<label>Bloquear tras un periodo de inactividad<select data-a="lock-delay">${[1,5,15,30].map(n=>`<option value="${n}" ${(S.lockMinutes||5)===n?'selected':''}>${n} min</option>`).join('')}</select></label><button class="btn" data-a="lock-now">Bloquear ahora</button>`:''}
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
-  <div class="card"><div class="ct">${uiIcon('warning')}<b>Zona de peligro</b></div><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></div>
+  <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
+    <p>Ajustes simplificados y acceso directo a Guardar y Cargar.</p>
+    <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
+  <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
 }
 document.addEventListener('toggle',event=>{

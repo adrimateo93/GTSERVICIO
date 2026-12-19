@@ -62,6 +62,7 @@ with sync_playwright() as pw:
     click('#home-issues button')
     assert p.get_attribute('#view','data-page')=='cuadrante'
     click('[data-t=ajustes]')
+    if not p.locator('[data-group=perfil][open]').count(): click('[data-group=perfil]>summary')
     click('[data-a=home-settings]')
     p.select_option('#home-mode','compact')
     click('#home-options [data-key=team]')
@@ -72,6 +73,7 @@ with sync_playwright() as pw:
     p.wait_for_selector('.home-compact .handover + .home-week')
     assert not p.locator('#home-team').count()
     click('[data-t=ajustes]')
+    if not p.locator('[data-group=perfil][open]').count(): click('[data-group=perfil]>summary')
     click('[data-a=home-settings]')
     click('#home-reset')
     click('#home-save')
@@ -130,7 +132,7 @@ with sync_playwright() as pw:
     for tab,content,expected in [('inicio',b'{','JSON'),('ajustes',copy_bytes,'Sustituir los datos')]:
         if tab=='ajustes':
             click('[data-t=ajustes]')
-            click('[data-group=copias] summary')
+            assert p.locator('.settings-group').count()==4
         assert p.locator('.backup-actions button').all_text_contents()==['Guardar','Cargar']
         with p.expect_file_chooser() as picker:
             click('.backup-actions [data-a=start-backup]')
