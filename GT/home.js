@@ -1,7 +1,7 @@
 export const titles={
  week:'Calendario semanal',relay:'Servicio y relevo',status:'Estado del servicio',next:'Mi próxima entrada',
  rest:'Descanso de hoy',news:'Desde mi último turno',
- team:'Personal de hoy',month:'Resumen mensual',backup:'Copia de seguridad'
+ team:'Personal de hoy',month:'Resumen mensual',fuel:'Combustible y repostajes',backup:'Copia de seguridad'
 };
 export function preferences(value={}){
  const ids=Object.keys(titles),valid=a=>Array.isArray(a)?a.filter(x=>ids.includes(x)):[];

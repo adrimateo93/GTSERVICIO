@@ -44,6 +44,13 @@ with sync_playwright() as pw:
     assert p.get_attribute('.week-preview button','data-date')=='2026-12-21'
     click('[data-step="0"]')
     assert p.locator('.week-preview [aria-current]').count()==1
+    assert '756 / 1120 km' in p.inner_text('.goal-box')
+    click('[data-a=fuel-log]')
+    p.fill('#gas-entry [name=litres]','30')
+    p.fill('#gas-entry [name=price]','1.6')
+    click('#gas-entry button')
+    assert '42,00' in p.inner_text('[data-gas]')
+    click('#sheetbox .sx')
     assert not p.locator('.home-pay,[data-a=home-money]').count()
     assert p.inner_text('.week-preview [aria-current] small').lower()=='lun'
     assert p.locator('.handover + .home-status[data-level=gap]').count()==1
@@ -311,7 +318,9 @@ with sync_playwright() as pw:
       }
       check(messages.length===4 && messages.every(t=>t.includes('No se han sustituido')),'Datos inválidos de copia');
       s.plan[k].w0=['V'];
+      s.workers[0].travel={logs:[]};
       await restoreBackup(new File([JSON.stringify(good)],"backup.json"));
+      check(JSON.parse(localStorage.gs_v1).workers[0].travel.logs[0].litres===30,'Recuperar repostajes');
       check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
     }""")
     assert not errors, errors

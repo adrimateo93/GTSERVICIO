@@ -1,4 +1,7 @@
-import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=92';
+import {annualCount,rangeDays,rotate} from './annual.js?v=94';
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||94;
+import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
 import {servicePanel,late} from './service.js?v=91';
@@ -363,6 +366,145 @@ function dateShort(date){
   const [y,m,d]=date.split('-');
   return d+'/'+m+'/'+y;
 }
+const travel=()=>travelConfig(me()?.travel);
+const litPrice=n=>n.toFixed(3).replace('.',',')+' €/l';
+const amountL=n=>Number(n.toFixed(3)).toLocaleString('es-ES')+' l';
+function driveMonth(wid,y,m,now){
+ const jobs=cells(y,m,wid).flatMap((c,i)=>{
+  const s=shiftBy(c);
+  return s?.kind==='work'?[span(iso(y,m,i+1),s,addDays)]:[];
+ });
+ return distance(jobs,+now,travel().km);
+}
+function driveBar(wid,y,m,now){
+ const km=driveMonth(wid,y,m,now);
+ return `<div class="goal-label"><strong>Trayectos · ${n1(km.done)} / ${n1(km.planned)} km</strong><b>${km.pct} %</b></div>
+ <progress class="drive-progress" max="100" value="${km.pct}" aria-label="Kilómetros de Indra"></progress>
+ <small>Estimación según los turnos de Indra · ${n1(travel().km)} km por trayecto. Ida al empezar, vuelta al terminar.</small>`;
+}
+let fetchingPrice=false,priceProblem='',lastAttempt=0;
+function fuelCard(){
+ const c=travel(),q=c.quote;
+ const valid=q?.id===c.station&&q.fuel===c.fuel&&Number.isFinite(q.price)&&q.price>0;
+ const source=valid&&q.updated?new Date(q.updated):null;
+ const fresh=source&&todayStr(source)===todayStr()&&!q.stale;
+ const month=V.summaryMonth||todayStr().slice(0,7),[y,m]=month.split('-').map(Number);
+ const km=driveMonth(S.me,y,m,new Date());
+ const cost=tripCost(2*c.km,c.consumption,valid?q.price:0,c.discount);
+ const total=fillTotals(c.logs.filter(x=>x.date.startsWith(month)));
+ return `<section class="card fuel-card" id="fuel-card"><div class="ct">${uiIcon('relay')}<b>Combustible · ${fuels[c.fuel]}</b></div>
+ ${c.station?`<p>${esc(c.label)}</p>`:'<p>Selecciona tu Repsol para calcular el coste de ir y volver del trabajo.</p>'}
+ ${valid?`<div class="fuel-pair"><div><small>Surtidor</small><b>${litPrice(q.price)}</b></div><div><small>Waylet · −${litPrice(c.discount)}</small><b class="earned">${litPrice(cost.net)}</b></div></div>
+ <small class="${fresh?'':'warn'}">${fresh?'Precio de hoy':'Último dato · Sin confirmar hoy'} · ${source?source.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'Sin fecha'}</small>
+ <div class="pay-row"><span>Ida y vuelta · ${n1(2*c.km)} km</span><b>${eur(cost.cost)}</b></div>
+ <small>${amountL(cost.litres)} · ${n1(c.consumption)} l/100 km · Sin descuento ${eur(cost.normal)}</small>
+ <div class="pay-row"><span>${MES[m-1]} · ${n1(km.done)} km</span><b>${eur(tripCost(km.done,c.consumption,q.price,c.discount).cost)}</b></div>
+ <small>Estimado al último precio con descuento. <a href="${q.official?'https://geoportalgasolineras.es/':'https://preciosgasolina.es/'}" target="_blank" rel="noopener noreferrer">${esc(q.attribution||'Gasolina hoy · MITECO')}</a></small>`:''}
+ ${total.litres?`<div class="pay-row"><span>Repostado · ${amountL(total.litres)}</span><b>${eur(total.paid)}</b></div>`:''}
+ <small role="status">${fetchingPrice?'Consultando precio…':esc(priceProblem)}</small>
+ <div class="row"><button class="btn sec sm sp" data-a="fuel-settings">${c.station?'Estación y coche':'Elegir estación'}</button>
+ ${c.station?'<button class="btn sec sm" data-a="fuel-update">Actualizar</button>':''}</div>
+ <button class="btn sm" data-a="fuel-log">Repostajes · ${MES[m-1]} ${y}</button></section>`;
+}
+function refreshFuel(){
+ const el=$('#fuel-card');if(el&&me())el.outerHTML=fuelCard();
+}
+async function requestFuel(force=false){
+ const person=me(),c=travel(),now=Date.now();
+ if(!person||!c.station||fetchingPrice||(!force&&(now-lastAttempt<300000||now-(c.quote?.checked||0)<1800000)))return;
+ fetchingPrice=true;lastAttempt=now;priceProblem='';refreshFuel();
+ try{
+  const result=await refreshQuote(c.station,c.fuel,c.municipality);
+  if(person===me()&&travel().station===c.station&&travel().fuel===c.fuel){
+   if(!c.quote||result.updated>=c.quote.updated){person.travel.quote=result;save();}
+   else priceProblem='El dato recibido es anterior. Se conserva la última lectura.';
+  }
+ }catch{priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
+ finally{fetchingPrice=false;refreshFuel();}
+}
+function fuelSettings(){
+ if(!me())return alert('Elige tu ficha en Ajustes.');
+ const c=travel(),person=me();
+ sheet(`<h2>Estación y coche</h2><form id="drive-form">
+ <label>Carburante<select name="fuel">${Object.entries(fuels).map(([v,l])=>`<option value="${v}" ${v===c.fuel?'selected':''}>${l}</option>`).join('')}</select></label>
+ <label>Municipio<input id="town-query" placeholder="Ej. Ferrol" maxlength="70"></label>
+ <button type="button" class="btn sec" id="town-search">Buscar municipio</button><div id="town-list"></div>
+ <label>Estación Repsol<select name="station"><option value="">Sin estación</option>${c.station?`<option selected value="${c.station}">${esc(c.label)}</option>`:''}</select></label>
+ <small id="station-status" role="status">Consulta en Gasolina hoy y el MITECO. Se envían las búsquedas y el identificador de estación. El cuadrante y los repostajes se guardan en este dispositivo.</small>
+ <label>Descuento Waylet (€/l)<input type="number" step=".001" min="0" max="5" required name="discount" value="${c.discount}"></label>
+ <label>Kilómetros de ida a Indra<input type="number" step=".01" min="0" max="2000" required name="km" value="${c.km}"></label>
+ <label>Consumo medio (l/100 km)<input type="number" step=".01" min="0" max="100" required name="consumption" value="${c.consumption}"></label>
+ <p class="muted">La distancia se aplica a todos los meses. No añade locomoción a la nómina.</p>
+ <button class="btn">Guardar</button></form>`);
+ const form=$('#drive-form'),list=$('#town-list'),message=$('#station-status'),pick=form.elements.station;
+ let query=0;
+ const error=()=>message.textContent='No se pudo consultar la lista. Reintenta más tarde.';
+ async function load(code){
+  const n=++query;
+  message.textContent='Buscando estaciones…';
+  try{
+   const opts=await stations(code,form.elements.fuel.value);
+   if(n!==query)return;
+   pick.replaceChildren(new Option('Selecciona una estación',''));
+   for(const x of opts)pick.add(new Option('Repsol · '+x.municipality.name+' · '+x.address,x.id));
+   message.textContent=opts.length?'Elige la dirección exacta.':'Sin Repsol con este carburante en el municipio.';
+  }catch{if(n===query)error();}
+ }
+ form.elements.fuel.onchange=()=>{if(list.firstElementChild?.value)load(list.firstElementChild.value);};
+ $('#town-search').onclick=async()=>{
+  const text=$('#town-query').value.trim();if(text.length<2){message.textContent='Escribe el municipio.';return;}
+  const n=++query;message.textContent='Buscando…';list.replaceChildren();
+  try{
+   const results=await towns(text);if(n!==query)return;
+   if(!results.length){message.textContent='Sin resultados. Revisa el municipio.';return;}
+   const townsMenu=document.createElement('select');townsMenu.setAttribute('aria-label','Municipios');
+   townsMenu.add(new Option('Elige municipio',''));
+   for(const x of results)townsMenu.add(new Option(x.name+' · '+x.detail,x.code));
+   list.append(townsMenu);townsMenu.onchange=()=>{if(townsMenu.value)load(townsMenu.value);};
+   message.textContent='Selecciona tu municipio.';
+  }catch{if(n===query)error();}
+ };
+ $('#town-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#town-search').click();}};
+ form.onsubmit=e=>{
+  e.preventDefault();if(person!==me())return;
+  const data=Object.fromEntries(new FormData(form));
+  if(list.childElementCount&&!+data.station)return alert('Elige la estación antes de guardar.');
+  person.travel={...travel(),km:+data.km,discount:+data.discount,consumption:+data.consumption,fuel:data.fuel,station:+data.station,municipality:list.firstElementChild?.value||c.municipality,label:+data.station?pick.selectedOptions[0].text:''};
+  if(c.station!==+data.station||c.fuel!==data.fuel)delete person.travel.quote;
+  priceProblem='';save();closeSheet();render();requestFuel(true);
+ };
+}
+function fuelLog(period=V.summaryMonth||todayStr().slice(0,7),edit=''){
+ const person=me();if(!person)return;
+ const c=travel(),logs=c.logs.filter(r=>r.date.startsWith(period)).sort((a,b)=>b.date.localeCompare(a.date));
+ const old=logs.find(r=>r.id===edit),sum=fillTotals(logs);
+ const [y,m]=period.split('-').map(Number);
+ const suggested=c.quote?.updated&&todayStr(new Date(c.quote.updated))===todayStr()&&!c.quote.stale&&todayStr().startsWith(period)?c.quote.price:'';
+ sheet(`<h2>Repostajes</h2><div class="roster-pick"><button class="btn sec" id="gas-prev">‹</button><b>${MES[m-1]} ${y}</b><button class="btn sec" id="gas-next">›</button></div>
+ <section class="goal-box"><strong>${amountL(sum.litres)} · ${eur(sum.paid)}</strong><small>Descuento total · ${eur(sum.saved)}</small></section>
+ <form id="gas-entry"><label>Fecha<input type="date" name="date" required max="${todayStr()}" value="${old?.date||(todayStr().startsWith(period)?todayStr():period+'-01')}"></label>
+ <div class="job-pair"><label>Litros<input type="number" name="litres" step=".001" min=".001" max="1000" required value="${old?.litres??''}"></label>
+ <label>Surtidor (€/l)<input type="number" step=".001" min=".001" max="10" name="price" required value="${old?.price??suggested}"></label></div>
+ <label>Descuento (€/l)<input type="number" step=".001" min="0" max="10" required name="discount" value="${old?.discount??c.discount}"></label>
+ <label>Estación<input name="label" maxlength="150" value="${esc(old?.label??c.label)}"></label>
+ <output id="gas-total"></output><button class="btn">${old?'Guardar cambios':'Añadir repostaje'}</button>
+ ${old?'<button type="button" id="gas-delete" class="btn bad">Eliminar repostaje</button>':''}</form>
+ ${logs.map(r=>`<button class="home-line" data-gas="${esc(r.id)}"><span>${dateShort(r.date)} · ${amountL(r.litres)}<small>${esc(r.label)} · ${litPrice(r.price)} − ${litPrice(r.discount)}</small></span><b>${eur(r.litres*(r.price-r.discount))} ›</b></button>`).join('')}`);
+ const form=$('#gas-entry');
+ const read=()=>{const r=Object.fromEntries(new FormData(form));return {...r,litres:+r.litres,price:+r.price,discount:+r.discount,id:old?.id||uid()};};
+ form.oninput=()=>{const r=read();$('#gas-total').textContent=r.price?'Importe final · '+eur(r.litres*(r.price-r.discount)):'';};form.oninput();
+ const finish=(list,key)=>{if(me()!==person)return;person.travel={...travel(),logs:list};save();render();fuelLog(key);};
+ form.onsubmit=e=>{
+  e.preventDefault();const row=read();
+  if(!validTravel({logs:[row]}))return alert('Revisa el importe y el descuento.');
+  finish([...c.logs.filter(r=>r.id!==row.id),row],row.date.slice(0,7));
+ };
+ if(old)$('#gas-delete').onclick=()=>{if(confirm('¿Eliminar este repostaje?'))finish(c.logs.filter(r=>r.id!==edit),period);};
+ for(const b of document.querySelectorAll('[data-gas]'))b.onclick=()=>fuelLog(period,b.dataset.gas);
+ $('#gas-prev').onclick=()=>fuelLog(mkey(...prevYM(y,m)));
+ $('#gas-next').onclick=()=>fuelLog(mkey(m===12?y+1:y,m%12+1));
+}
+
 function personalMonth(wid,now){
   const current=todayStr(now).slice(0,7),period=V.summaryMonth||current;
   const [y,m]=period.split('-').map(Number),today=todayStr(now);
@@ -419,6 +561,7 @@ function personalMonth(wid,now){
       <b>${threshold>0?Math.floor(completed*100/threshold):0} %</b></div>
       <progress aria-label="Cómputo de Indra" value="${Math.min(completed,threshold)}" max="${threshold||1}"></progress>
       <div class="goal-label"><span>${completed>=threshold?'Cómputo cubierto':n1(threshold-completed)+' h pendientes'}</span><b>${n1(done.extra)} h extras</b></div>
+      ${driveBar(wid,y,m,now)}
       <button class="goal-link" data-a="annual-hours" data-year="${y}">Balance anual de jornada ›</button>
     </div>
     <div class="summary-line summary-head"><span>Concepto</span><span>Hasta hoy</span><span>Mes entero</span></div>
@@ -930,6 +1073,10 @@ function vInicio(){
     if(later.length)cards.next+=`<details class="card future" ${V.futureOpen?'open':''}><summary>Turnos después de mi jornada</summary>
       ${later.map(u=>`<div class="wl">${pill(u.s.code)}<span>${dateShort(u.date)}</span><span class="sp"></span><span class="muted">${u.s.start}–${u.s.end}</span></div>`).join('')}</details>`;
     cards.month=personalMonth(m.id,dt);
+    if(!pref.hidden.includes('fuel')){
+      cards.fuel=fuelCard();
+      if($('#lock').hidden)queueMicrotask(()=>requestFuel());
+    }
     cards.news=homeNews(m.id,td,+dt);
   }
   if(S.workers.length){
@@ -1313,6 +1460,178 @@ function openPlanner(){
   if(monthTeam(planningMonth()).length)monthlyEditor();
   else planningSheet();
 }
+function yearCounts(y,w,elapsed=false){
+ return annualCount(y,d=>codeOn(w.id,d),shiftBy,new Set(S.config.holidays),todayStr(),elapsed);
+}
+function holidayComparison(year,team,elapsed=false){
+ const rows=team.map(w=>({w,...yearCounts(year,w,elapsed)}));
+ const info=(list)=>list.length?list.map(d=>dateShort(d).slice(0,5)).join(' · '):'—';
+ return `<section class="card holiday-counts"><h3>Fines de semana y festivos · ${year}</h3>
+ <div class="seg"><button class="btn sm ${elapsed?'':'sec'}" data-a="fair-period" data-until="1">Hasta hoy</button>
+ <button class="btn sm ${elapsed?'sec':''}" data-a="fair-period" data-until="0">Año completo</button></div>
+ <div class="fair-line"><small>Personal</small><small>Fines de semana</small><small>Festivos</small></div>
+ ${rows.map(r=>`<details><summary><span class="fair-line"><span>${esc(wname(r.w))}<small>${r.known} días con datos</small></span><b>${r.known?r.weekends.length:'—'}</b><b>${r.known?r.festive.length:'—'}</b></span></summary>
+ <p>Fines de semana por sábado · ${info(r.weekends)}</p><p>Festivos · ${info(r.festive)}</p></details>`).join('')}
+ <small>Indra · Por fecha de inicio. Sábado y domingo del mismo fin de semana cuentan una vez. Los festivos de Ajustes se cuentan aparte, incluso si caen en fin de semana.</small>
+ ${!S.config.holidays.some(d=>d.startsWith(year+'-'))?'<p class="warn">Sin festivos configurados para este año.</p>':''}</section>`;
+}
+const planRoles=['Noche del 24','Mañana del 24','Noche del 31','Mañana del 31'];
+function holidayPlanner(initial){
+ sheet(`<h2>Vacaciones y festivos</h2><div class="roster-pick"><button class="btn sec" id="hf-prev">‹</button><strong id="hf-year"></strong><button class="btn sec" id="hf-next">›</button></div>
+ <div id="hf-panel"></div>`);
+ let y=initial;
+ if(y===new Date().getFullYear()&&monthTeam(y+'-12').some(w=>[24,31].some(d=>{
+  const shift=shiftBy(codeOn(w.id,iso(y,12,d)));
+  return shift?.kind==='work'&&shift.end<shift.start;
+ })))y++;
+ const panel=$('#hf-panel');
+ function draw(){
+  $('#hf-year').textContent=y;
+  const team=workers().filter(w=>!/^por determinar/i.test(w.name)&&MES.some((_,i)=>included(w,mkey(y,i+1))));
+  if(!team.length){panel.textContent='Sin personal para este año.';return;}
+  const rows=team.map(w=>({w,...yearCounts(y,w)}));
+  const names=id=>esc(wname(team.find(w=>w.id===id)));
+  const options=id=>team.map(w=>`<option value="${esc(w.id)}" ${id===w.id?'selected':''}>${names(w.id)}</option>`).join('');
+  const people=team.filter(w=>included(w,y+'-12'));
+  const season=people.map(w=>w.id);
+  const fromYear=y-1;
+  function detect(year,day,night){
+   return people.filter(w=>{
+    const s=shiftBy(codeOn(w.id,year+'-12-'+day));
+    return s?.kind==='work'&&(night?s.end<s.start&&s.end!=='00:00':s.start<'12:00'&&s.end>s.start);
+   }).map(w=>w.id);
+  }
+  const slots=[24,24,31,31];
+  const base=slots.map((day,i)=>detect(fromYear,day,i%2===0));
+  const saved=S.rotations?.[fromYear];
+  const picks=base.map((ids,i)=>ids.length===1?ids[0]:ids.length===0&&season.includes(saved?.[i])?saved[i]:'');
+  for(const k of [1,3])if(picks[k]&&(picks[0]===picks[k]||picks[2]===picks[k]||k===3&&picks[1]===picks[k]))picks[k]='';
+  const vacancy=new Map();
+  for(const r of rows)for(const d of r.vacation)vacancy.set(d,[...(vacancy.get(d)||[]),r.w.id]);
+  const concurrent=[...vacancy].filter(([,ids])=>ids.length>1).sort();
+  panel.innerHTML=`<section class="card"><h3>Rotación de Navidad</h3>
+  <small>Desde ${y} · Noche del 24 → mañana del 24 → noche del 31 → descanso en ambas fechas → mañana del 31. Con más de cinco personas se amplía el descanso.</small>
+  ${season.length<5?'<p>Se necesitan al menos cinco vigilantes activos en diciembre para reservar un descanso completo.</p>':`
+  <h4>Punto de partida · ${fromYear}</h4>
+  <small>Comprueba las asignaciones del cuadrante anterior. Si faltan datos, elige los dos turnos de noche. Las mañanas vacías se reparten por orden de equipo.</small>
+  <div class="job-pair">${planRoles.map((label,i)=>`<label>${label}<select data-seed="${i}"><option value="">${i%2?'Por orden':'Elegir'}</option>${people.map(w=>`<option value="${esc(w.id)}" ${picks[i]===w.id?'selected':''}>${names(w.id)}</option>`).join('')}</select></label>`).join('')}</div>
+  <button class="btn sec" id="hf-store">Guardar referencia</button><div id="hf-cycle"></div>`}</section>
+  <section class="card"><h3>Vacaciones · ${y}</h3>
+  ${rows.map(r=>`<details><summary>${names(r.w.id)} · ${r.vacation.length} días</summary>
+   <small>${r.vacation.filter(d=>d<=todayStr()).length} hasta hoy · ${r.w.leave?.[y]!=null?n1(r.w.leave[y]-r.vacation.length)+' por asignar':'Sin cupo en la ficha'}</small>
+   <p>${r.vacation.map(d=>dateShort(d).slice(0,5)).join(' · ')||'Sin vacaciones programadas'}</p></details>`).join('')}
+  <details><summary>Coincidencias · ${concurrent.length} días</summary>${concurrent.map(([d,ids])=>`<p>${dateShort(d)} · ${ids.map(names).join(', ')}</p>`).join('')}</details>
+  <form id="hf-leave"><label>Vigilante<select name="who">${options(S.me)}</select></label>
+  <div class="job-pair"><label>Desde<input type="date" name="from" min="${y}-01-01" max="${y}-12-31" required></label><label>Hasta<input type="date" name="to" min="${y}-01-01" max="${y}-12-31" required></label></div>
+  <button class="btn sec">Revisar vacaciones</button></form><div id="hf-check"></div></section>
+  <section class="card"><h3>Reparto de festivos</h3>
+  <small>Por cada fecha, primero quien tiene menos festivos asignados este año. En empate, se da prioridad a quien no trabajó esa fecha el año anterior y tiene menos fines de semana.</small>
+  ${[...new Set(S.config.holidays)].filter(d=>d.startsWith(y+'-')).sort().map(d=>{
+   const duty=rows.filter(r=>r.festive.includes(d));
+   const previous=iso(y-1,+d.slice(5,7),+d.slice(8));
+   const past=r=>Number(shiftBy(codeOn(r.w.id,previous))?.kind==='work');
+   const free=rows.filter(r=>shiftBy(codeOn(r.w.id,d))?.kind==='off'&&!homeJobs(d).some(j=>j.id===r.w.id&&j.start<+new Date(addDays(d,1)+'T00:00')&&j.end>+new Date(d+'T00:00')))
+    .sort((a,b)=>a.festive.length-b.festive.length||past(a)-past(b)||a.weekends.length-b.weekends.length);
+   return `<details><summary>${dateShort(d)} · ${duty.length} VS</summary><p>Trabajan · ${duty.map(r=>names(r.w.id)).join(', ')||'Sin asignar'}</p>
+   <small>Prioridad entre libres confirmados · ${free.map(r=>names(r.w.id)+' ('+r.festive.length+')').join(', ')||'Nadie confirmado'}. Revisa el descanso para el turno concreto.</small></details>`;
+  }).join('')||'<p>Añade festivos en Ajustes → Turnos y cómputo.</p>'}</section>`;
+  function preview(box,edits,description,notes=[],blocked=false){
+   const conflicts=editConflicts(edits),risk=riskOf(edits);
+   const alerts=[...notes,...conflicts,...risk.issues];
+   box.innerHTML=`<h4>${description}</h4><p>${edits.length} cambios · ${alerts.length} avisos</p>
+   ${alerts.map(t=>'<p class="warn">'+esc(t)+'</p>').join('')}
+   ${edits.map(c=>`<div class="chg">${names(c.wid)} · ${dateShort(c.date)} · ${esc(c.from||'—')} → ${esc(c.to)}</div>`).join('')}
+   ${edits.length&&!blocked&&!conflicts.length?'<button class="btn">Confirmar cambios</button>':''}`;
+   const btn=box.querySelector('button');
+   if(btn)btn.onclick=()=>{
+    if(edits.some(c=>codeOn(c.wid,c.date)!==c.from))return alert('El cuadrante ha cambiado. Revisa la propuesta de nuevo.');
+    if(!confirm('¿Aplicar estos cambios al cuadrante? Se conservará una versión anterior.'))return;
+    saveVersion(description);edits.forEach(c=>putCell(c.wid,c.date,c.to));recordEdits(edits);save();render();closeSheet();
+   };
+  }
+  const form=$('#hf-leave');
+  form.oninput=()=>$('#hf-check').replaceChildren();
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const {who:id,from,to}=Object.fromEntries(new FormData(form)),days=rangeDays(from,to);
+   if(!days.length)return alert('Revisa el orden de las fechas.');
+   if(!shiftBy('V')||days.some(d=>!enrolled(id,d)))return alert('Comprueba el código V y los meses activos de la ficha.');
+   const r=rows.find(x=>x.w.id===id),edits=days.map(date=>({date,wid:id,from:codeOn(id,date),to:'V'})).filter(c=>c.from!=='V');
+   const notes=[],limit=r.w.leave?.[y],total=r.vacation.length+edits.length;
+   if(limit!=null&&total>limit)notes.push('Supera el cupo de '+limit+' días.');
+   const candidates=team.filter(w=>days.every(d=>included(w,d.slice(0,7)))).map(w=>{
+    const past=days.map(d=>codeOn(w.id,fromYear+d.slice(4))).filter(Boolean);
+    const already=rows.find(x=>x.w.id===w.id).vacation.length;
+    return {w,past:past.filter(c=>c==='V').length,known:past.length===days.length,already};
+   }).sort((a,b)=>a.past-b.past||a.already-b.already);
+   const coinc=edits.filter(c=>vacancy.has(c.date)).length;
+   if(coinc)notes.push(coinc+' días coinciden con otras vacaciones.');
+   const jobs=homeJobs(from).filter(j=>j.id===id&&j.date<from&&j.end>+new Date(from+'T00:00'));
+   const overlaps=jobs.length||(S.external||[]).some(j=>j.owner===id&&usableJob(j)&&j.date>=from&&j.date<=to);
+   if(overlaps)notes.push('Revisa el turno nocturno anterior o los servicios externos que coinciden.');
+   const absent=edits.some(c=>shiftBy(c.from)?.kind==='absence');
+   if(absent)notes.push('Ya hay otra ausencia. Corrígela antes de asignar vacaciones.');
+   preview($('#hf-check'),edits,'Vacaciones · '+total+' días en total',notes,absent||!!overlaps);
+   const complete=candidates.filter(r=>r.known);
+   $('#hf-check').insertAdjacentHTML('afterbegin',`<section class="goal-box"><strong>Prioridad de vacaciones</strong>
+    <small>Primero quienes disfrutaron menos días en estas fechas el año anterior. En empate, quienes llevan menos días asignados este año.</small>
+    ${complete.map(r=>`<p>${names(r.w.id)} · ${r.past} entonces · ${r.already} este año</p>`).join('')}
+    ${candidates.some(r=>!r.known)?'<small>Sin histórico completo · '+candidates.filter(r=>!r.known).map(r=>names(r.w.id)).join(', ')+'</small>':''}</section>`);
+  };
+  if(season.length<5)return;
+  const seeds=()=>Array.from(panel.querySelectorAll('[data-seed]'),el=>el.value);
+  const cycle=$('#hf-cycle');
+  function project(){
+   const selected=seeds();
+   if(!selected[0]||!selected[2]){cycle.textContent='Falta indicar quién hizo cada noche.';return;}
+   if([0,2].some(i=>base[i].length>1)){cycle.textContent='Hay varias noches asignadas en una misma fecha. Revisa el año anterior.';return;}
+   if(base.some((ids,i)=>i%2===0&&ids.length&&!ids.includes(selected[i]))){cycle.textContent='Las noches no coinciden con el cuadrante de partida. Revisa los datos.';return;}
+   let years;
+   try{years=season.map((_,i)=>rotate(season,selected,i+1));}
+   catch(e){cycle.textContent=e.message;return;}
+   cycle.innerHTML=years.map(({roles,rest},i)=>`<details ${i?'':'open'}><summary>${y+i} · Propuesta</summary>
+   ${roles.map((id,k)=>`<div class="pay-row"><span>${planRoles[k]}</span><b>${names(id)}</b></div>`).join('')}
+   <p>Descansa · ${rest.map(names).join(', ')}</p></details>`).join('')+
+   `<small>Proyección con la plantilla de ${y}. Solo se aplica el primer año, previa revisión. Los demás son orientativos.</small>
+    <button class="btn sec" id="hf-preview">Revisar 24 y 31 de ${y}</button><div id="hf-result"></div>`;
+   $('#hf-preview').onclick=()=>{
+    const edits=[],notes=[],{roles}=years[0];
+    let blocked=false;
+    const day=shiftBy('D12'),night=shiftBy('N12');
+    if(!day||!night||day.kind!=='work'||night.kind!=='work'||day.start!==night.end||day.end!==night.start||night.end>=night.start||!shiftBy('L'))return alert('Se necesitan los turnos complementarios D12 y N12 y el código L.');
+    for(const d of [24,31]){
+     const date=iso(y,12,d),i=d===24?0:2;
+     const jobs=homeJobs(date),start=+new Date(date+'T00:00'),end=+new Date(addDays(date,1)+'T00:00');
+     for(const id of season){
+      if(years[0].rest.includes(id)&&jobs.some(j=>j.id===id&&(j.external||j.date!==date)&&j.start<end&&j.end>start)){
+       blocked=true;notes.push(dateShort(date)+' · El descanso completo de '+wname(team.find(w=>w.id===id))+' coincide con otra jornada. Revisa la noche anterior y otros servicios.');
+      }
+      const from=codeOn(id,date),to=roles[i]===id?'N12':roles[i+1]===id?'D12':'L';
+      if(shiftBy(from)?.kind==='absence'){
+       if(to!=='L'){blocked=true;notes.push(dateShort(date)+' · '+wname(team.find(w=>w.id===id))+' tiene una ausencia.');}
+       continue;
+      }
+      if(from!==to)edits.push({wid:id,date,from,to});
+     }
+    }
+    if(workWarnings(edits).length)blocked=true;
+    if(blocked)notes.push('Resuelve los conflictos antes de aplicar esta rotación.');
+    preview($('#hf-result'),edits,'Rotación de Navidad · '+y,notes,blocked);
+   };
+   return true;
+  }
+  panel.querySelectorAll('[data-seed]').forEach(s=>s.onchange=project);
+  $('#hf-store').onclick=()=>{
+   if(!project())return;
+   (S.rotations??={})[fromYear]=seeds();save();$('#hf-store').textContent='Referencia guardada';
+  };
+  project();
+ }
+ $('#hf-prev').onclick=()=>{if(y>1901){y--;draw();}};
+ $('#hf-next').onclick=()=>{if(y<2190){y++;draw();}};
+ draw();
+}
+
 function planningSheet(){
   const [year,month]=planningMonth().split('-').map(Number);
   const groups=[
@@ -1322,6 +1641,7 @@ function planningSheet(){
       ['whatsapp','message','Preparar WhatsApp','Compartir el cuadrante o los cambios']
     ]],
     ['Gestionar equipo',[
+      ['holiday-plan','calendar','Vacaciones y festivos','Rotación de Navidad y reparto del año'],
       ...(workers().length?[['roster','person','Vigilantes por mes','Elegir quién participa sin borrar fichas']]:[]),
       ...(workers().length>1?[['order-team','relay','Ordenar vigilantes','Mover filas completas en todos los meses']]:[]),
       ['newVS','person','Añadir vigilante','Crear ficha y asignar turnos']
@@ -1367,7 +1687,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     <div class="planner-actions"><button class="btn sec sm" id="plan-back">Equipo y revisión</button>
     <button class="btn sec sm" id="plan-pair">Intercambiar casillas</button>
     ${me()?'<button class="btn sec sm" id="plan-hours">Mis horas</button><button class="btn sec sm" id="plan-games">Mis partidos</button>':''}</div>
-    <button class="btn sec sm" id="build-cycle">Crear secuencia de turnos ›</button>
+    <div class="row"><button class="btn sec sm sp" id="build-cycle">Crear secuencia</button><button class="btn sec sm sp" id="holiday-open">Vacaciones y festivos</button></div>
     <div id="brushes">${S.shifts.map(s=>`<button title="${esc(s.name)}" aria-label="${esc(s.name)}" data-brush="${esc(s.code)}">${pill(s.code)}</button>`).join('')}<button data-brush="">Borrar</button></div>
     <select aria-label="Turno para asignar" id="plan-code"><option value="" disabled selected>Elige turno y toca los días</option>${options}<option value="">Borrar turno</option></select>
     <div class="plan-days" id="plan-days"></div>
@@ -1413,6 +1733,10 @@ function monthlyEditor(id=V.f,period=planningMonth()){
   $('#plan-pair').onclick=()=>{
     if(changes().length)return alert('Guarda o deshaz los cambios antes de intercambiar casillas.');
     pairPlanner(w.id,y,m);
+  };
+  $('#holiday-open').onclick=()=>{
+    if(changes().length)return alert('Guarda o deshaz los cambios antes de abrir el planificador.');
+    holidayPlanner(y);
   };
   $('#plan-back').onclick=()=>{
     if(changes().length)return alert('Guarda o deshaz los cambios antes de abrir las herramientas.');
@@ -1977,6 +2301,7 @@ function statsPage(){
   if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Ajustes → Archivos.</div>';
   const selected=person?[person]:team;
   const rows=statsRows(y,m,selected);
+  html+=holidayComparison(y,selected,!!V.untilToday);
   if(person&&!m)html+=annualHours(y,person);
   html+=serviceChart(y,m,selected,rows);
   if(selected.some(w=>w.id===S.me)){
@@ -2183,6 +2508,32 @@ function widgetSetup(){
   $('#widget-target').onchange=$('#widget-image').onchange=$('#widget-week-link').onchange=()=>$('.widget-modes [aria-pressed=true]').click();
   select(['mes','7dias','semana'].includes(saved)?saved:'semana');
 }
+async function checkVersion(button){
+ const msg=$('#version-message');
+ button.disabled=true;msg.textContent='Comprobando la versión publicada…';
+ try{
+  const response=await fetch('./sw.js?check='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw Error();
+  const version=Number((await response.text()).match(/gs-v(\d+)/)?.[1]);
+  if(!version||version<release)throw Error();
+  if(version===release){msg.textContent='Estás al día · v'+release;return;}
+  msg.textContent='Disponible la versión '+version;
+  button.textContent='Actualizar a la versión '+version;
+  button.removeAttribute('data-a');
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{
+    if(!await storeSnapshot('Antes de actualizar')&&!STORE.ls)throw Error();
+    if('serviceWorker' in navigator){
+     const registration=await navigator.serviceWorker.getRegistration();
+     if(registration)await registration.update();
+    }
+    location.replace('./?v='+version);
+   }catch{button.disabled=false;msg.textContent='No se pudo completar la actualización. Se conservan tus datos.';}
+  };
+ }catch{msg.textContent='No se pudo consultar la versión. Revisa la conexión e inténtalo de nuevo.';}
+ finally{button.disabled=false;}
+}
 function vAjustes(){
   const group=(id,icon,label,detail,content)=>`
     <details class="settings-group" data-group="${id}" ${V.settings===id?'open':''}>
@@ -2193,6 +2544,10 @@ function vAjustes(){
   <button class="card file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio<small>Tarjetas, orden y vista compacta</small></span>›</button>
   <button class="card file-history" data-a="files">${uiIcon('folder')}<span>Archivos<small>Importar, exportar y recuperar cuadrantes</small></span>›</button>
   <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
+  ${me()?'<button class="card file-history" data-a="fuel-settings">'+uiIcon('relay')+'<span>Estación y coche<small>Kilómetros, combustible y descuento Waylet</small></span>›</button>':''}
+  ${group('version','download','Gestión Indra · v'+release,'Novedades y actualizaciones',`<section class="card">
+   <h3>Versión ${release}</h3><p>Rotación de Navidad, vacaciones, comparativa anual, trayectos y registro de repostajes.</p>
+   <button class="btn" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>`)}
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
@@ -2251,6 +2606,12 @@ document.addEventListener('click',e=>{
 
   if(e.target.closest('#tabs button'))return navigateTab(e.target.closest('#tabs button').dataset.t);
   if(!t)return;const a=t.dataset.a;
+  if(a==='fuel-settings')return fuelSettings();
+  if(a==='fuel-log')return fuelLog();
+  if(a==='fuel-update')return requestFuel(true);
+  if(a==='check-update')return checkVersion(t);
+  if(a==='holiday-plan')return holidayPlanner(+planningMonth().slice(0,4));
+  if(a==='fair-period'){V.untilToday=t.dataset.until==='1';render();return;}
   if(a==='home-week')return weekMove(+t.dataset.step);
   if(a==='home-settings')return homeSettings();
   if(a==='home-record'){
@@ -2590,6 +2951,12 @@ function mergedProfiles(keep,duplicate){
   };
   a.annualGoal=combine(a.annualGoal,b.annualGoal,'objetivos anuales');
   a.leave=combine(a.leave,b.leave,'vacaciones');
+  if(b.travel){
+    const first=travelConfig(a.travel||b.travel),rows=new Map();
+    for(const entry of [...(a.travel?.logs||[]),...(b.travel.logs||[])])rows.set(entry.id,entry);
+    a.travel={...first,logs:[...rows.values()]};
+  }
+  for(const [year,slots] of Object.entries(next.rotations||{}))next.rotations[year]=slots.map(id=>id===duplicate?keep:id);
   const duties=next.pay.duty;
   if(duties?.[duplicate]){
     const target=duties[keep]??={};
@@ -3070,6 +3437,7 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       (o.special==null||Number.isInteger(+o.special)&&+o.special<=2);
     const validGames=o=>record(o)&&['pFer','pRia'].every(k=>o[k]==null||bounded(o[k])&&Number.isInteger(+o[k]))&&bounded(o.rateFer)&&bounded(o.rateRia);
     const hours=v=>bounded(v,744)&&+v>0;
+    if(restored.workers.some(w=>!validTravel(w?.travel))||!validTable(restored.rotations,v=>Array.isArray(v)&&v.length===4&&v.every(id=>typeof id==='string')))throw Error('Revisa los repostajes y la rotación de Navidad en la copia.');
     if(!record(restored.config)||!validTable(restored.config.hoursByMonth,(v,k)=>validMonth(k)&&hours(v))||
       !validTable(restored.config.hoursByYear,(v,k)=>/^\d{4}$/.test(k)&&hours(v))||
       (restored.config.holidays!=null&&!Array.isArray(restored.config.holidays))||
