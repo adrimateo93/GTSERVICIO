@@ -117,11 +117,49 @@ with sync_playwright() as pw:
       s.plan=old;
     }""")
     click('[data-t=inicio]')
-    click('.backup-state[data-due=true]')
+    click('.backup-state[data-due=true] [data-a=bk]')
     with p.expect_download() as downloaded:
         click('#backup-save')
     assert json.loads(downloaded.value.path().read_text())['lastBackup']
     p.wait_for_selector('.backup-state[data-due=false]')
+    copy_bytes = downloaded.value.path().read_bytes()
+    p.evaluate("""async()=>{
+        const {S}=await import(document.querySelector('script[type=module]').src);
+        S.workers[0].name='Antes de cargar';
+    }""")
+    for tab,content,expected in [('inicio',b'{','JSON'),('ajustes',copy_bytes,'Sustituir los datos')]:
+        if tab=='ajustes':
+            click('[data-t=ajustes]')
+            click('[data-group=copias] summary')
+        assert p.locator('.backup-actions button').all_text_contents()==['Guardar','Cargar']
+        with p.expect_file_chooser() as picker:
+            click('.backup-actions [data-a=start-backup]')
+        messages=[]
+        def cancel(dialog):
+            messages.append(dialog.message)
+            dialog.dismiss()
+        p.once('dialog',cancel)
+        picker.value.set_files(dict(name='copia.json',mimeType='application/json',buffer=content))
+        for _ in range(50):
+            if messages: break
+            p.wait_for_timeout(100)
+        assert messages and expected in messages[0], messages
+        assert p.evaluate("async()=> (await import(document.querySelector('script[type=module]').src)).S.workers[0].name")=='Antes de cargar'
+    click('[data-t=inicio]')
+    with p.expect_file_chooser() as picker:
+        click('.backup-actions [data-a=start-backup]')
+    p.once('dialog',lambda dialog: dialog.accept())
+    picker.value.set_files(dict(name='copia.json',mimeType='application/json',buffer=copy_bytes))
+    p.wait_for_selector('.restore-notice')
+    assert p.evaluate("JSON.parse(localStorage.gs_v1).workers[0].name")=='Uno'
+    assert p.evaluate("""async()=>{
+        const [store]=await indexedDB.databases();
+        const db=await new Promise(resolve=>indexedDB.open(store.name).onsuccess=e=>resolve(e.target.result));
+        return new Promise(resolve=>db.transaction('kv').objectStore('kv').get('daily-snapshots').onsuccess=e=>{
+            db.close();
+            resolve(e.target.result.some(x=>x.data.workers[0]?.name==='Antes de cargar'));
+        });
+    }""")
     p.clock.set_fixed_time('2026-12-21T09:00:00Z')
     p.reload()
     p.wait_for_selector('.backup-state[data-due=true]')

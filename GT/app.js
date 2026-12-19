@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||96;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||97;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -860,9 +860,9 @@ function widgetWelcome(){
   return `<section class="card"><div class="ct">${uiIcon('calendar')}<b>${list?'Mis turnos · Copia del widget':'Abrir mis datos'}</b></div>
     ${list}<p class="muted">${list?'Vista de consulta. ':''}Este navegador no tiene tu cuadrante. En el iPhone, abre el icono original de Gestión Indra para ver todos tus datos.</p>
     <details><summary>Usar una copia en este navegador</summary>
-      <p>En la app original, ve a Ajustes → Copias y seguridad → Guardar copia. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
+      <p>En la app original, ve a Ajustes → Copias y seguridad → Guardar. Guarda el archivo en iCloud Drive. Después vuelve aquí y elígelo.</p>
       <p class="muted">Restaurar sustituye los datos de este navegador. Las dos copias no se sincronizan. Conserva el icono original.</p>
-      <label class="btn sec">Restaurar copia<input id="rest" type="file" accept=".json,application/json" hidden></label>
+      <button class="btn sec" data-a="start-backup">Cargar copia</button>
     </details></section>`;
 }
 function backupStatus(){
@@ -871,7 +871,14 @@ function backupStatus(){
   const date=valid?new Date(time).toLocaleString('es-ES',{dateStyle:'medium',timeStyle:'short'}):'';
   const due=!valid||age>=7*86400000;
   const title=!valid?'Sin copia exportada':due?'Copia de hace '+Math.floor(age/86400000)+' días':'Última exportación';
-  return `<button class="card file-history backup-state" data-a="bk" data-due="${due}">${uiIcon('backup')}<span>${title}<small>${date?date+' · ':''}${due?'Guardar copia ahora':'Guardar otra copia'}</small></span>›</button>`;
+  return `<section class="card backup-state" data-due="${due}">
+    <div class="ct">${uiIcon('backup')}<b>Copia de seguridad</b></div>
+    <small>${title}${date?' · '+date:''}</small>
+    <div class="backup-actions">
+      <button class="btn" data-a="bk">${uiIcon('download')}Guardar</button>
+      <button class="btn sec" data-a="start-backup">${uiIcon('upload')}Cargar</button>
+    </div>
+  </section>`;
 }
 function refreshBackup(){
   for(const node of document.querySelectorAll('.backup-state'))node.outerHTML=backupStatus();
@@ -1092,7 +1099,7 @@ function vInicio(){
     h+=`<section class="card onboarding welcome">
       <h2>¿Cómo quieres empezar?</h2>
       <button class="file-history" data-a="start-pdf">${uiIcon('calendar')}<span>Importar cuadrante<small>Elige un PDF y revisa los turnos antes de aplicarlos.</small></span>›</button>
-      <button class="file-history" data-a="start-backup">${uiIcon('backup')}<span>Restaurar copia de seguridad<small>Recupera tus datos desde un archivo JSON de Gestión Indra.</small></span>›</button>
+      <button class="file-history" data-a="start-backup">${uiIcon('backup')}<span>Cargar copia de seguridad<small>Recupera tus datos desde un archivo JSON de Gestión Indra.</small></span>›</button>
       <button class="btn sec" data-a="team">Crear el equipo a mano</button>
       <div id="impmsg" role="status"></div>
     </section>`;
@@ -1214,7 +1221,7 @@ async function replaceState(restored,files){
   const {history,...data}=S;
   const before={day:todayStr()+' · Antes de restaurar · '+new Date().toLocaleTimeString('es-ES'),data,files:archived};
   const keep=files?previous.filter(c=>!c.files):previous;
-  const points=S.workers.length||S.tasks.length||archived?.length||Object.keys(S.plan).length?[before,...keep].slice(0,30):previous;
+  const points=[before,...keep].slice(0,30);
   restored.savedAt=Date.now();
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(['files','kv'],'readwrite');
@@ -2548,7 +2555,7 @@ function vAjustes(){
   <button class="card file-history" data-a="jump" data-key="stats">${uiIcon('stats')}<span>Estadísticas<small>Horas, turnos y descansos por vigilante</small></span>›</button>
   ${me()?'<button class="card file-history" data-a="fuel-settings">'+uiIcon('relay')+'<span>Estación y coche<small>Kilómetros, combustible y descuento Waylet</small></span>›</button>':''}
   ${group('version','download','Gestión Indra · v'+release,'Novedades y actualizaciones',`<section class="card">
-   <h3>Versión ${release}</h3><p>Las tarjetas de Inicio tienen fondos suaves a juego con el color de cada título.</p>
+   <h3>Versión ${release}</h3><p>Guardar y cargar copias desde Inicio o Ajustes, con verificación antes de sustituir los datos.</p>
    <button class="btn" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>`)}
   ${group('perfil','person','Mi perfil','Identidad, servicio, privacidad y apariencia',`
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
@@ -2576,13 +2583,15 @@ function vAjustes(){
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
   `)}
   ${group('copias','lock','Copias y seguridad','Guardar, restaurar y proteger los datos',`
-  <section class="card safe-area"><div class="ct">${uiIcon('backup')}<b>Copias de seguridad</b></div>
-    ${backupStatus()}
-    <small>Exporta cada 7 días y después de cambios importantes. Comprueba que el JSON se haya guardado en Archivos o iCloud Drive. Las versiones locales se quedan en este dispositivo.</small>
-    <div class="job-pair"><label class="btn sec" style="color:var(--tx)">Restaurar todo<input type="file" id="rest" accept=".json,application/json" hidden></label>
-    <button class="btn sec" data-a="snapshots">Copias locales</button></div>
-    <label class="btn sec restore-one">Recuperar un mes desde JSON<input type="file" id="restore-month" accept=".json,application/json" hidden></label>
-    <small>Las nuevas copias se guardan sin contraseña. Solo las copias antiguas cifradas requieren la clave original.</small></section>
+  ${backupStatus()}
+  <section class="card safe-area">
+    <p>Guarda el archivo JSON en una carpeta privada de Archivos o iCloud Drive. Las copias nuevas no llevan contraseña.</p>
+    <p>Carga una copia para revisar su contenido antes de sustituir tus datos. Las copias antiguas cifradas requieren su clave original.</p>
+    <details><summary>Otras opciones de recuperación</summary>
+      <button class="btn sec" data-a="snapshots">Copias locales de este dispositivo</button>
+      <label class="btn sec restore-one">Recuperar solo un mes<input type="file" id="restore-month" accept=".json,application/json" hidden></label>
+    </details>
+  </section>
   <div class="card" id="stcard"><div class="ct">${uiIcon('storage')}<b>Almacenamiento</b></div><p class="muted" style="margin:6px 0 0">${STORE.ls===false&&STORE.idb===false?'<span class="err">⚠ Este navegador no permite guardar datos: se perderán al cerrar.</span>':'✓ Datos guardados en este dispositivo.'}${(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'':' <span class="warn">Instálala en la pantalla de inicio: en una pestaña de Safari, iOS puede borrar los datos tras 7 días sin abrirla.</span>'}</p></div>
   <section class="card safe-area"><div class="ct">${uiIcon('lock')}<b>Bloqueo de la aplicación</b></div>
     ${S.pinHash?`<label>Bloquear tras un periodo de inactividad<select data-a="lock-delay">${[1,5,15,30].map(n=>`<option value="${n}" ${(S.lockMinutes||5)===n?'selected':''}>${n} min</option>`).join('')}</select></label><button class="btn" data-a="lock-now">Bloquear ahora</button>`:''}
@@ -2758,8 +2767,9 @@ document.addEventListener('change',e=>{
   const t=e.target,a=t.dataset.a;
   if(t.id==='start-pdf'||t.id==='start-backup'){
     const file=t.files[0];t.value='';
-    if(!file||tab!=='inicio'||S.workers.length)return;
+    if(!file)return;
     if(t.id==='start-backup')return restoreBackup(file);
+    if(tab!=='inicio'||S.workers.length)return;
     return importPDF(file);
   }
   if(a==='row-label'){S.rowLabel=t.value;save();return;}
@@ -2791,7 +2801,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='pdf'&&t.files[0]){const f=t.files[0];t.value='';importPDF(f);}
   else if(t.id==='jsonq'&&t.files[0]){const file=t.files[0];t.value='';file.text().then(x=>{try{previewImport(JSON.parse(x),file.name);}catch{alert('JSON no válido.');}});}
   else if(t.id==='restore-month'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file,null,false,true);}
-  else if(t.id==='rest'&&t.files[0]){const file=t.files[0];t.value='';restoreBackup(file);}
+
 });
 function editCell(wid,date){
   if(!enrolled(wid,date))return alert('Vigilante fuera del cuadrante de este mes.');
@@ -3406,7 +3416,13 @@ async function backup(){
 }
 async function restoreBackup(file,decoded=null,convert=false,one=false){
   try{
-    const input=decoded||JSON.parse(await file.text());
+    let input=decoded;
+    if(!input){
+      const raw=await file.text();
+      try{input=JSON.parse(raw);}
+      catch{throw Error('Elige un archivo JSON de Gestión Indra completo. Se conservan tus datos.');}
+    }
+    if(!input||typeof input!=='object'||Array.isArray(input))throw Error('El archivo no es una copia válida.');
     if(!decoded&&input.format==='indra-aes-v1')return openLegacyBackup(input,one);
     const {integrity,...payload}=input;
     if('integrity' in input&&integrity!==await backupDigest(payload))throw Error('El archivo cambió o está dañado. Se conservan tus datos.');
@@ -3475,9 +3491,20 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
     });
     if(convert)return exportBackup(payload);
     if(one)return monthRecovery(restored);
-    if(!confirm(`Copia verificada · ${restored.workers.length} fichas · ${Object.keys(restored.plan).length} ${Object.keys(restored.plan).length===1?'mes':'meses'}${files?' · '+files.length+' PDF':''}. Se reemplazarán los datos${files?' y los PDF':''} de este dispositivo. ¿Restaurar?`))return;
+    const stamp=new Date(restored.lastBackup);
+    const date=Number.isFinite(restored.lastBackup)&&restored.lastBackup>0&&Number.isFinite(+stamp)
+      ?stamp.toLocaleString('es-ES',{dateStyle:'medium',timeStyle:'short'}):'Fecha desconocida';
+    const months=Object.keys(restored.plan).length;
+    const summary=[`Cargar copia · ${date}`,`${restored.workers.length} fichas · ${months} ${months===1?'mes':'meses'}`,
+      files?`Se sustituirán los PDF actuales por los de la copia (${files.length}).`:'Se conservarán los PDF actuales.',
+      'Se guardará una copia local antes del cambio.','¿Sustituir los datos de este dispositivo?'];
+    if(!confirm(summary.join('\n')))return;
     restored.pinHash=S.pinHash;
     await replaceState(restored,files);
+    const notice=document.createElement('div');
+    notice.className='restore-notice';notice.setAttribute('role','status');
+    notice.textContent='Copia cargada correctamente';
+    document.body.append(notice);setTimeout(()=>notice.remove(),3500);
   }catch(e){alert('No se pudo restaurar la copia: '+e.message);}
 }
 async function shareFile(blob,name){
