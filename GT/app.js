@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote} from './travel.js?v=94';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||99;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods} from './travel.js?v=100';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||100;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -395,7 +395,76 @@ function driveBar(wid,y,m,now){
  <progress class="drive-progress" max="100" value="${km.pct}" aria-label="Kilómetros de Indra"></progress>
  <small>Estimación según los turnos de Indra · ${n1(travel().km)} km por trayecto. Ida al empezar, vuelta al terminar.</small>`;
 }
-let fetchingPrice=false,priceProblem='',lastAttempt=0;
+const historyKey=c=>c.station+'-'+c.fuel;
+const chart={unit:'day',page:0,net:false,selected:null};
+const pendingHistory=new Set(),failedHistory=new Map();
+function dailyPrices(c){
+ const record=c.priceHistory[historyKey(c)],q=c.quote;
+ const saved=Array.isArray(record?.points)?record.points:[];
+ const quote=q?.id===c.station&&q.fuel===c.fuel&&q.updated>0&&!q.stale
+   ?[{date:todayStr(new Date(q.updated)),price:q.price}]:[];
+ return mergePrices(saved,quote,todayStr());
+}
+async function requestHistory(force){
+ const person=me(),c=travel(),key=historyKey(c),now=Date.now();
+ if(!person||!c.station||pendingHistory.has(key))return;
+ const prev=c.priceHistory[key],age=now-(prev?.checked||0);
+ if(!force&&((age>=0&&age<6*3600000&&todayStr(new Date(prev.checked))===todayStr())||now-failedHistory.get(key)<300000))return;
+ pendingHistory.add(key);failedHistory.delete(key);refreshFuel();
+ try{
+  const result=await fetchHistory(c.station,c.fuel);
+  if(person!==me()||historyKey(travel())!==key)return;
+  const current=travel(),saved=dailyPrices(current);
+  const points=result.stale?mergePrices(result.points,saved,todayStr()):mergePrices(saved,result.points,todayStr());
+  if(!points.length)throw Error('Sin fechas válidas');
+  const prices={...current.priceHistory,[key]:{checked:now,points,stale:result.stale}};
+  person.travel={...current,priceHistory:prices};save();
+ }catch{failedHistory.set(key,now);}
+ finally{pendingHistory.delete(key);refreshFuel();}
+}
+function fuelTrend(c){
+ const key=historyKey(c),points=dailyPrices(c);
+ const note=pendingHistory.has(key)?'Consultando histórico…':failedHistory.has(key)?'No se pudo actualizar el histórico. Se muestran solo datos disponibles.':
+  c.priceHistory[key]?.stale?'Histórico pendiente de actualización.':'';
+ if(!points.length)return `<small role="status">${note||'Aún no hay precios publicados para la gráfica.'}</small>`;
+ if(chart.key!==key||chart.person!==S.me)Object.assign(chart,{key,person:S.me,page:0,selected:null});
+ const {unit,net}=chart;
+ const rows=pricePeriods(points,todayStr(),unit,chart.page,net?c.discount:0);
+ const filled=rows.filter(r=>r.days),first=filled[0],last=filled.at(-1);
+ const selected=filled.find(r=>r.from===chart.selected)||last;
+ const fmt=d=>dateShort(d).slice(0,5);
+ const label=r=>unit==='month'?MES[+r.from.slice(5,7)-1]+' '+r.from.slice(0,4):unit==='week'?fmt(r.from)+' – '+fmt(r.to>todayStr()?todayStr():r.to):dateShort(r.from);
+ const axis=r=>unit==='month'?label(r).slice(0,3):fmt(r.from);
+ const price=n=>n.toFixed(3).replace('.',',');
+ const delta=filled.length>1?Math.round((last.price-first.price)*1000)/1000:null;
+ const values=filled.map(r=>r.price),hi=Math.max(...values),lo=Math.min(...values);
+ const pad=Math.max(.002,(hi-lo)*.12),max=hi+pad,min=Math.max(0,lo-pad);
+ const x=i=>48+252*(i+.5)/rows.length,y=v=>12+100*(max-v)/(max-min);
+ const svg=filled.length?`<div class="price-plot">
+ <svg viewBox="0 0 320 144" aria-hidden="true">
+ ${[max,(min+max)/2,min].map(v=>`<text x="0" y="${y(v)+4}">${price(v)}</text><path d="M46 ${y(v)}H306" class="price-grid"/>`).join('')}
+ ${rows.map((r,i)=>[0,Math.round((rows.length-1)/3),Math.round(2*(rows.length-1)/3),rows.length-1].includes(i)?`<text text-anchor="middle" x="${x(i)}" y="136">${axis(r)}</text>`:'').join('')}
+ <path class="price-line" d="${rows.map((r,i)=>r.days?(rows[i-1]?.days?'L':'M')+x(i)+' '+y(r.price):'').join(' ')}"/>
+ ${rows.map((r,i)=>r.days?`<circle cx="${x(i)}" cy="${y(r.price)}" r="${r===selected?5.5:3.4}" class="${r===selected?'price-active':''}"/>`:'').join('')}
+ </svg>
+ <div class="price-targets">${rows.map(r=>`<button data-a="price-point" data-value="${r.from}" aria-label="${label(r)} · ${r.days?litPrice(r.price):'Sin precio'}" aria-pressed="${r===selected}" ${r.days?'':'disabled'}></button>`).join('')}</div>
+ </div>`:'';
+ return `<section class="price-trend" aria-label="Evolución del precio">
+ <div class="price-head"><strong>Evolución · €/l</strong><button data-a="price-net" aria-pressed="${net}">${net?'✓ ':''}Waylet</button></div>
+ <div class="job-tabs price-views">${[['day','Días'],['week','Semanas'],['month','Meses']].map(([id,name])=>`<button data-a="price-unit" data-value="${id}" aria-pressed="${unit===id}">${name}</button>`).join('')}</div>
+ <div class="price-dates"><button aria-label="Ver fechas anteriores" data-a="price-page" data-value="1" ${points[0].date<rows[0].from?'':'disabled'}>‹</button>
+ <span>${dateShort(rows[0].from)} – ${dateShort(chart.page?rows.at(-1).to:todayStr())}</span>
+ <button aria-label="Ver fechas posteriores" data-a="price-page" data-value="-1" ${chart.page?'':'disabled'}>›</button></div>
+ ${svg}
+ ${selected?`<div class="price-head" aria-live="polite"><span>${label(selected)}${unit==='day'?'':' · '+selected.days+' d'}</span><b>${litPrice(selected.price)}</b></div>`:'<small>Sin precios en este intervalo.</small>'}
+ ${delta===null?'':`<div class="price-head"><span>Variación</span><b class="${delta>0?'taxed':delta<0?'earned':''}">${delta>0?'+':''}${litPrice(delta)} · ${first.price?((delta/first.price)*100).toFixed(2).replace('.',',')+' %':'—'}</b></div>
+ <small>Del primer al último dato · ${axis(first)} – ${axis(last)}</small>`}
+ <small>${net?'Estimación con el descuento actual de '+litPrice(c.discount):'Precio de surtidor'}. ${unit==='day'?'Toca un punto para ver el precio.':'Media de los días con precio. Toca un punto para ver el detalle.'}</small>
+ ${note?`<small role="status">${note}</small>`:''}
+ <small><a href="https://preciosgasolina.es/" target="_blank" rel="noopener noreferrer">Gasolina hoy</a> · MITECO · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small>
+ </section>`;
+}
+let fetchingPrice=false,priceProblem='',lastAttempt=0,attemptKey='';
 function fuelCard(){
  const c=travel(),q=c.quote;
  const valid=q?.id===c.station&&q.fuel===c.fuel&&Number.isFinite(q.price)&&q.price>0;
@@ -414,6 +483,7 @@ function fuelCard(){
  <div class="pay-row"><span>${MES[m-1]} · ${n1(km.done)} km</span><b>${eur(tripCost(km.done,c.consumption,q.price,c.discount).cost)}</b></div>
  <small>Estimado al último precio con descuento. <a href="${q.official?'https://geoportalgasolineras.es/':'https://preciosgasolina.es/'}" target="_blank" rel="noopener noreferrer">${esc(q.attribution||'Gasolina hoy · MITECO')}</a></small>`:''}
  ${total.litres?`<div class="pay-row"><span>Repostado · ${amountL(total.litres)}</span><b>${eur(total.paid)}</b></div>`:''}
+ ${c.station?fuelTrend(c):''}
  <small role="status">${fetchingPrice?'Consultando precio…':esc(priceProblem)}</small>
  <div class="row"><button class="btn sec sm sp" data-a="fuel-settings">${c.station?'Estación y coche':'Elegir estación'}</button>
  ${c.station?'<button class="btn sec sm" data-a="fuel-update">Actualizar</button>':''}</div>
@@ -424,16 +494,25 @@ function refreshFuel(){
 }
 async function requestFuel(force=false){
  const person=me(),c=travel(),now=Date.now();
- if(!person||!c.station||fetchingPrice||(!force&&(now-lastAttempt<300000||now-(c.quote?.checked||0)<1800000)))return;
+ if(!person||!c.station)return;
+ requestHistory(force);
+ const key=historyKey(c);
+ if((fetchingPrice&&attemptKey===key)||(!force&&((attemptKey===key&&now-lastAttempt<300000)||now-(c.quote?.checked||0)<1800000)))return;
+ attemptKey=key;
  fetchingPrice=true;lastAttempt=now;priceProblem='';refreshFuel();
  try{
   const result=await refreshQuote(c.station,c.fuel,c.municipality);
   if(person===me()&&travel().station===c.station&&travel().fuel===c.fuel){
-   if(!c.quote||result.updated>=c.quote.updated){person.travel.quote=result;save();}
+   if(!c.quote||result.updated>=c.quote.updated){
+     const current=travel(),record=current.priceHistory[key];
+     const points=dailyPrices({...current,quote:result});
+     person.travel={...current,quote:result,priceHistory:{...current.priceHistory,[key]:{...record,points}}};
+     save();
+   }
    else priceProblem='El dato recibido es anterior. Se conserva la última lectura.';
   }
- }catch{priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
- finally{fetchingPrice=false;refreshFuel();}
+ }catch{if(attemptKey===key)priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
+ finally{if(attemptKey===key){fetchingPrice=false;refreshFuel();}}
 }
 function fuelSettings(){
  if(!me())return alert('Elige tu ficha en Ajustes.');
@@ -2677,7 +2756,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Inicio por bloques, Cuadrante con estadísticas y archivos, y un mes compartido entre apartados.</p>
+    <p>Gráfica diaria, semanal y mensual del precio del combustible, con estimación Waylet.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -2700,6 +2779,19 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#tabs button'))return navigateTab(e.target.closest('#tabs button').dataset.t);
   if(!t)return;const a=t.dataset.a;
   if(a==='fuel-settings')return fuelSettings();
+  if(a?.startsWith('price-')){
+    const value=t.dataset.value;
+    if(a==='price-unit')Object.assign(chart,{unit:value,page:0,selected:null});
+    if(a==='price-net')chart.net=!chart.net;
+    if(a==='price-page')Object.assign(chart,{page:Math.max(0,chart.page+Number(value)),selected:null});
+    if(a==='price-point')chart.selected=value;
+    const plot=$('.price-trend');
+    if(plot){
+      plot.outerHTML=fuelTrend(travel());
+      if(e.detail===0)document.querySelector('.price-trend [data-a="'+a+'"]'+(value?'[data-value="'+value+'"]':''))?.focus({preventScroll:true});
+    }
+    return;
+  }
   if(a==='fuel-log')return fuelLog();
   if(a==='fuel-update')return requestFuel(true);
   if(a==='check-update')return checkVersion(t);

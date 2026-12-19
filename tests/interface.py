@@ -45,6 +45,34 @@ with sync_playwright() as pw:
     click('[data-step="0"]')
     assert p.locator('.week-preview [aria-current]').count()==1
     assert '756 / 1120 km' in p.inner_text('.goal-box')
+    # Estación de prueba sin llamadas a servicios externos.
+    def history_response(route):
+        points=[dict(date='2026-11-30',price=1.45),dict(date='2026-12-12',price=1.5),dict(date='2026-12-14',price=1.6)]
+        route.fulfill(json={'data':{'station':{'id':11},'currency':'EUR','series':[{'fuel':'gasoline_95','unit':'L','points':points}]}},
+                      headers={'Access-Control-Allow-Origin':'*'})
+    p.route('**/stations/11',lambda route:route.abort())
+    p.route('**/stations/11/history?*',history_response)
+    p.evaluate("""async()=>{
+        const {S}=await import(document.querySelector('script[type=module]').src);
+        S.workers[0].travel={station:11,quote:{id:11,fuel:'gasoline_95',price:1.6,updated:Date.now(),checked:Date.now()}};
+    }""")
+    click('[data-t=ajustes]')
+    click('[data-t=inicio]')
+    p.wait_for_selector('[data-a=price-point][data-value="2026-12-12"]:enabled')
+    assert p.locator('.price-plot circle').count()==2
+    click('[data-a=price-point][data-value="2026-12-12"]')
+    assert '1,500' in p.inner_text('.price-trend [aria-live]')
+    click('[data-a=price-net]')
+    assert '1,300' in p.inner_text('.price-trend [aria-live]')
+    click('[data-a=price-unit][data-value=week]')
+    assert p.locator('.price-plot circle').count()==3
+    click('[data-a=price-unit][data-value=month]')
+    assert '1,350' in p.inner_text('.price-trend [aria-live]')
+    click('[data-a=price-unit][data-value=day]')
+    click('[data-a=price-page][data-value="1"]')
+    assert '30/11/2026' in p.inner_text('.price-trend [aria-live]')
+    click('[data-a=price-page][data-value="-1"]')
+    click('[data-a=price-net]')
     click('[data-a=fuel-log]')
     p.fill('#gas-entry [name=litres]','30')
     p.fill('#gas-entry [name=price]','1.6')
@@ -410,6 +438,7 @@ with sync_playwright() as pw:
       s.plan[k].w0=['V'];
       s.workers[0].travel={logs:[]};
       await restoreBackup(new File([JSON.stringify(good)],"backup.json"));
+      check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===3,'Recuperar precios');
       check(JSON.parse(localStorage.gs_v1).workers[0].travel.logs[0].litres===30,'Recuperar repostajes');
       check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
     }""")

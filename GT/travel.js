@@ -6,7 +6,7 @@ export function travelConfig(value={}){
   fuel:Object.hasOwn(fuels,value.fuel)?value.fuel:'gasoline_95',
   station:Number.isSafeInteger(value.station)&&value.station>0?value.station:0,
   municipality:/^\d+$/.test(value.municipality)?String(value.municipality):'',
-  label:typeof value.label==='string'?value.label:'',quote:value.quote,logs:Array.isArray(value.logs)?value.logs:[]};
+  label:typeof value.label==='string'?value.label:'',quote:value.quote,priceHistory:value.priceHistory??{},logs:Array.isArray(value.logs)?value.logs:[]};
 }
 export function distance(jobs,now,km){
  let legs=0;
@@ -77,4 +77,39 @@ export async function refreshQuote(id,fuel,municipality){
  const [a,b]=await Promise.all([official().catch(()=>null),priceQuote(id,fuel).catch(()=>null)]);
  if(!a&&!b)throw Error('Sin precios');
  return a&&(!b||a.updated>=b.updated)?a:b;
+}
+
+// Histórico por estación y producto. Cada fecha publicada cuenta una sola vez.
+const stamp=d=>d.toISOString().slice(0,10);
+const validPoint=p=>p&&typeof p.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p.date)&&Number.isFinite(Date.parse(p.date))
+ &&stamp(new Date(p.date))===p.date&&Number.isFinite(p.price)&&p.price>0&&p.price<=10;
+export async function fetchHistory(id,fuel){
+ const {data,meta}=await request('stations/'+id+'/history?days=90&fuel='+fuel);
+ const points=data?.series?.find(s=>s.fuel===fuel&&s.unit==='L')?.points;
+ if(data?.station?.id!==id||data.currency!=='EUR'||!Array.isArray(points)||!points.some(validPoint))throw Error('Sin histórico');
+ return {points:points.filter(validPoint),stale:!!meta?.stale};
+}
+export function mergePrices(old,updates,today){
+ const cutoff=shiftDate(today,-399),byDate=new Map();
+ for(const p of [...old,...updates]){
+  if(validPoint(p)&&p.date>=cutoff&&p.date<=today)byDate.set(p.date,p.price);
+ }
+ return [...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([date,price])=>({date,price}));
+}
+function shiftDate(day,n,months=false){
+ const d=new Date(day);
+ if(months)d.setUTCMonth(d.getUTCMonth()+n,1);
+ else d.setUTCDate(d.getUTCDate()+n);
+ return stamp(d);
+}
+export function pricePeriods(points,today,unit,page=0,discount=0){
+ const count={day:14,week:12,month:6}[unit],monthly=unit==='month';
+ const anchor=monthly?today.slice(0,7)+'-01':unit==='week'?shiftDate(today,-((new Date(today).getUTCDay()+6)%7)):today;
+ const start=i=>shiftDate(anchor,(i+1-count*(page+1))*(unit==='week'?7:1),monthly);
+ return Array.from({length:count},(_,i)=>{
+  const from=start(i),to=shiftDate(start(i+1),-1);
+  const rows=points.filter(p=>p.date>=from&&p.date<=to&&p.date<=today);
+  const sum=rows.reduce((s,p)=>s+Math.max(0,p.price-discount),0);
+  return {from,to,days:rows.length,price:rows.length?Math.round(sum/rows.length*1000)/1000:null};
+ });
 }

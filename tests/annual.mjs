@@ -32,3 +32,21 @@ const source={Fecha:'19/12/2026 10:15:00',ListaEESSPrecio:[{IDEESS:'5','Rótulo'
 assert.equal(ministryQuote(source,5,'gasoline_95').price,1.555);
 assert.equal(ministryQuote(source,5,'gasoline_95').updated,Date.parse('2026-12-19T09:15:00Z'));
 assert.equal(ministryQuote(source,6,'gasoline_95'),null);
+import {mergePrices,pricePeriods} from '../GT/travel.js';
+const today='2027-01-04';
+const points=mergePrices([{date:'2026-12-31',price:1.75}],[
+ {date:'2026-12-31',price:1.6},{date:'2027-01-03',price:1.7},
+ {date:today,price:1.5},{date:'2027-01-05',price:1.9},
+ {date:'2026-02-30',price:1.5},{date:today,price:-3}
+],today);
+assert.equal(points.length,3);
+const periods=(unit,d=0)=>pricePeriods(points,today,unit,0,d);
+assert.equal(periods('day').at(-3).price,null);
+assert.equal(periods('day').at(-1).price,1.5);
+assert.equal(periods('week').at(-2).price,1.65);
+assert.equal(periods('week').at(-2).from,'2026-12-28');
+assert.equal(periods('week').at(-1).days,1);
+assert.equal(periods('month',.2).at(-1).price,1.4);
+assert.equal(periods('month').at(-2).days,1);
+assert.equal(pricePeriods(points,today,'month',1).at(-1).to,'2026-07-31');
+assert.equal(pricePeriods([], '2024-02-29','month').at(-1).to,'2024-02-29');
