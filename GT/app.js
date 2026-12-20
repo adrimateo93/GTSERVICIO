@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=102';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||102;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||103;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -2770,7 +2770,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Combustible destaca el mínimo registrado en los últimos 30, 60 o 90 días. Se exige precio en al menos el 90 % de los días.</p>
+    <p>Acceso a la modalidad de Indra desde Nómina y vista previa del reparto de horas por fecha.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -3823,15 +3823,16 @@ function editTarget(y){
 }
 
 const nightPlus=(h,n)=>n>=4?Math.min(8,h):n;
+const armedOn=(manual,from,date)=>manual?manual==='vigarma':!!from&&date>=from;
 function payInputs(y,m){
   const w=me();if(!w)return null;
   const c=cells(y,m,w.id),P=S.pay,ncfg={...S.config,nightStart:P.nightStart,nightEnd:P.nightEnd};
   const localJobs=[],duty=P.duty?.[w.id]||{};
   const period=mkey(y,m),choice=duty.categories?.[period];
   const manual=Object.hasOwn(PCATS,choice)?choice:null;
-  const auto=date=>manual?manual==='vigarma':!!duty.from&&date>=duty.from;
+  const auto=date=>armedOn(manual,duty.from,date);
   const standard=Object.hasOwn(PCATS,P.cat)?P.cat:'vig';
-  const category=manual||(standard==='vig'&&auto(iso(y,m,1))?'vigarma':standard);
+
   let payableNight=0,tot=0,night=0,fin=0,resp=0,nores=0,worked=0;
   c.forEach((code,i)=>{const s=shiftBy(code);if(!s||s.kind!=='work')return;const date=iso(y,m,i+1),b=breakdown(s,date,ncfg),h=b.total/60;
     localJobs.push({local:true,armed:duty.days?.[date]??auto(date),name:'Indra',date,start:s.start,end:s.end,hours:h,night:nightPlus(h,b.night/60),fin:(P.festCrit==='natural'?b.festiveNat:b.festive)/60,resp:S.noResp[w.id+'|'+date]?0:h});
@@ -3851,7 +3852,13 @@ function payInputs(y,m){
   const indraJobs=localJobs.slice();
   const extra=enrolled(w.id,period)?+mm.extraH||0:0;
   if(extra>0)indraJobs.push({hours:extra,armed:duty.adjust?.[mkey(y,m)]??auto(iso(y,m,daysInMonth(y,m)))});
-  return {w,duty,category,manual,indraJobs,tot,night,payableNight,localJobs,jobs:rows.filter(x=>!x.conflict),fin,resp,nores,worked,extra,mm,outside,conflicts:rows.filter(x=>x.conflict),ext:sum('hours'),extNight:realNight,extPaidNight:sum('night'),extFin:sum('fin')};
+  const reference=manual||standard;
+  const isVS=['vig','vigarma'].includes(reference);
+  const anyArmed=indraJobs.some(j=>j.armed);
+  const mixed=isVS&&anyArmed&&indraJobs.some(j=>!j.armed);
+  const allArmed=indraJobs.length?anyArmed&&!mixed:auto(iso(y,m,1));
+  const category=isVS?(allArmed?'vigarma':'vig'):reference;
+  return {w,duty,category,mixed,manual,indraJobs,tot,night,payableNight,localJobs,jobs:rows.filter(x=>!x.conflict),fin,resp,nores,worked,extra,mm,outside,conflicts:rows.filter(x=>x.conflict),ext:sum('hours'),extNight:realNight,extPaidNight:sum('night'),extFin:sum('fin')};
 }
 const prevYM=(y,m)=>m===1?[y-1,12]:[y,m-1];
 const wkey=(y,m,k)=>{const P=S.pay;if(P.venc&&['extraH','special','pFer','pRia','locomotion','km','d1','d2','d3','d4','d5','hForm','hRad','hAer','hFil','hRadA'].includes(k)){const [wy,wm]=prevYM(y,m);return mkey(wy,wm);}return mkey(y,m);};
@@ -3920,15 +3927,18 @@ function personalHours(key){
   sheet(`<h2>Mis horas · ${MES[m-1]} ${y}</h2>
     <form id="personal-hours">
     <strong>${esc(wname(i.w))}</strong>
-    <p>Indra · ${n1(i.tot)} h &nbsp; Otros servicios · ${n1(i.ext)} h</p>
+    <p>Mes trabajado · ${MES[m-1]} ${y} · ${n1(i.tot)} h en Indra</p>
     <label class="category-picker">Categoría profesional en Indra · ${MES[m-1]}
       <select name="category" data-period="${key}">
       <option value="auto">Automático según fecha</option>
       ${Object.entries(PCATS).map(([v,c])=>`<option value="${v}" ${i.manual===v?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
     </label>
     <div id="auto-date"><label>Indra con arma desde<input name="from" type="date" value="${esc(d.from||'')}"></label>
-    <small>Se aplica a todos los meses en automático. Sin fecha se usa la categoría habitual.</small></div>
-    <p class="muted">Incluye las extras de Indra. La modalidad de otros servicios se elige al crear cada turno externo.</p>
+    <small>Cuenta desde el turno que empieza ese día. Se aplica a todos los meses en automático, incluidas las horas extra. Deja la fecha vacía si aún no la conoces.</small></div>
+    <div id="manual-duty" hidden><p>La categoría manual solo se aplica a este mes y tiene prioridad sobre la fecha.</p>
+    <button class="btn sec sm" type="button" id="use-duty-date">Usar fecha de inicio</button></div>
+    <div id="duty-preview" aria-live="polite"></div>
+    <small>Otros servicios · ${n1(i.ext)} h. Su modalidad se elige en cada turno externo.</small>
     <details id="exceptions"><summary>Excepciones por turno · ${i.indraJobs.filter(j=>j.date?d.days?.[j.date]!=null:d.adjust?.[key]!=null).length}</summary>
     <small>Una excepción tiene prioridad sobre la categoría del mes.</small>
     ${i.indraJobs.map(job=>{
@@ -3941,16 +3951,39 @@ function personalHours(key){
     <details id="extra-fields" ${hourFields.some(([k])=>+mm[k]>0)?'open':''}><summary>Formación y horas con plus</summary>
     ${field(hourFields[0])}<p class="muted">Las siguientes horas solo generan un plus. No se suman otra vez al turno.</p>
     <div class="job-pair">${hourFields.slice(1).map(field).join('')}</div></details>
-    <button class="btn" type="submit">Guardar en Planificación</button></form>`);
+    <button class="btn" type="submit">Guardar</button></form>`);
   const form=$('#personal-hours'),box=$('#sheetbox'),el=k=>form.elements.namedItem(k);
   let dirty=false;
   box.allowClose=()=>!dirty||confirm('¿Descartar cambios de Mis horas?');
   const update=()=>{
     const cat=el('category').value;
     $('#auto-date').hidden=cat!=='auto';
-    $('#exceptions').hidden=!['auto','vig','vigarma'].includes(cat);
+    $('#manual-duty').hidden=cat==='auto';
+    const manual=cat==='auto'?null:cat,from=el('from').value;
+    const controls=[...form.querySelectorAll('[data-exception]')];
+    const count=controls.filter(c=>c.value!=='auto').length;
+    $('#exceptions summary').textContent='Excepciones por turno · '+count;
+    const isVS=['vig','vigarma'].includes(manual||S.pay.cat);
+    $('#exceptions').hidden=!isVS;
+    const preview=$('#duty-preview');
+    preview.hidden=!isVS;
+    if(!isVS)return;
+    const jobs=i.indraJobs.map((job,index)=>{
+      const value=controls[index].value;
+      const armed=value==='auto'?armedOn(manual,from,job.date||iso(y,m,daysInMonth(y,m))):value==='1';
+      return {armed,hours:job.date?job.hours:+el('extraH').value||0};
+    });
+    const split=splitIndra(jobs,targetFor(y,m,owner));
+    const overrides=Object.keys(d.categories||{}).filter(k=>k!==key&&k>=from.slice(0,7)).sort();
+    const row=(name,total,armed)=>`<tr><th>${name}</th><td>${n1(armed)} h</td><td>${n1(total-armed)} h</td></tr>`;
+    preview.innerHTML=`<table><thead><tr><th>Indra</th><th>Con arma</th><th>Sin arma</th></tr></thead>
+      <tbody>${row('Ordinarias',split.regular,split.regularArmed)}${row('Extras',split.extra,split.extraArmed)}</tbody></table>
+      ${!jobs.length?'<small>Sin turnos de Indra en este mes. Puedes guardar la fecha igualmente.</small>':''}
+      ${count?'<small>Se mantienen las excepciones por turno.</small>':''}
+      ${!manual&&from&&overrides.length?'<small class="warn">Se mantienen las categorías manuales de '+overrides.map(k=>esc(k)).join(', ')+'.</small>':''}`;
   };
-  form.oninput=()=>{dirty=true;update();};
+  $('#use-duty-date').onclick=()=>{el('category').value='auto';dirty=true;update();el('from').focus();};
+  form.oninput=form.onchange=()=>{dirty=true;update();};
   update();
   form.onsubmit=e=>{
     e.preventDefault();
@@ -4087,7 +4120,12 @@ function vNomina(){
       ${row('IRPF','−'+mny(R.irpf),'taxed')}
     </div>
     <button class="btn sec sm" data-a="pay-section" data-panel="breakdown">Ver desglose ›</button>
-    </section>`+switches+annualLink;
+    </section>`+switches+`
+    <button class="card file-history duty-link" data-a="my-hours" data-period="${mkey(wy,wm)}">
+      ${uiIcon('calendar')}<span>Modalidad de Indra<small>Mes trabajado · ${MES[wm-1]} ${wy}</small>
+      <small>${i.manual?'Manual · '+esc(PCATS[i.manual].name):i.duty.from?'Automático · Con arma desde '+esc(dateShort(i.duty.from)):'Automático · Sin fecha de cambio'}</small>
+      ${R.split?'<small>'+n1(R.split.regularArmed+R.split.extraArmed)+' h con arma · '+n1(R.split.regular+R.split.extra-R.split.regularArmed-R.split.extraArmed)+' h sin arma</small>':''}
+      </span>›</button>`+annualLink;
   if(PV.panel==='breakdown')return h+warnings+`<section class="card net-card pay-split">
     <small>DESGLOSE · ${PMES[m-1].toUpperCase()} ${y}</small>
     <section class="net-parts">
@@ -4198,7 +4236,8 @@ function vNomina(){
     <h4>${future?'Previsión con meses futuros':'Detalle por mes'}</h4><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted"><td></td><td>Horas</td><td>Bruto</td><td>Líquido</td></tr>${rows}<tr style="font-weight:700"><td>Total</td><td></td><td>${mny(allGross)}</td><td>${mny(allNet)}</td></tr></table></div><p class="muted">${n} de 12 meses con datos. Pulsa un mes para abrir su nómina.</p>`;
   };
   const payTable=tablaConvenio(i.category);
-  const agreement=`<section class="card salary-table"><h3>Convenio · 2026–2030</h3><p>Categoría de referencia · ${esc(PCATS[i.category].name)}</p>
+  if(i.mixed)payTable.splice(2,0,tablaConvenio('vigarma').find(([label])=>label.startsWith('Peligrosidad')));
+  const agreement=`<section class="card salary-table"><h3>Convenio · 2026–2030</h3><p>Categoría de referencia · ${i.mixed?'Vigilante de seguridad · Mes mixto':esc(PCATS[i.category].name)}</p>
 
   <p class="muted">Estimación mensual de ${PMES[m-1].toLowerCase()} con las mismas ${n1(hTot)} h de ${MES[wm-1].toLowerCase()}, pluses y ajustes. El cómputo y la antigüedad se calculan para cada año.</p>
   ${!P.ingreso?'<p class="muted">Añade tu fecha de antigüedad en Configuración de la nómina para incluirla.</p>':''}

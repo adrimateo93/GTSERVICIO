@@ -274,6 +274,36 @@ with sync_playwright() as pw:
     click('[data-a=pvenc][data-v="0"]')
     click('[data-a=month-target][data-limit="148.5"]')
     assert p.locator('.pay-sections button').all_text_contents()==['Resumen','Desglose','Pluses','Convenio']
+    # Cambio de modalidad por fecha, con cómputo de 148,5 horas y 160 h de Indra.
+    click('.duty-link')
+    assert p.input_value('[name=category]')=='auto'
+    p.fill('#auto-date input','2026-12-11')
+    assert '68,5 h' in p.inner_text('#duty-preview')
+    assert '11,5 h' in p.inner_text('#duty-preview')
+    click('#personal-hours button[type=submit]')
+    assert '80 h con arma' in p.inner_text('.duty-link')
+    p.evaluate("""async()=>{
+      const {S}=await import(document.querySelector('script[type=module]').src);
+      const {payCalc}=testApp;
+      const ok=(v,msg)=>{if(!v)throw Error(msg)};
+      const c=payCalc(2026,12);
+      ok(c.i.mixed&&c.R.split.regularArmed===68.5&&c.R.split.extraArmed===11.5,'Mes mixto');
+      ok(c.i.ext===4&&c.i.outside[0].armedHours===0,'Externo independiente');
+      ok(c.R.lines.filter(l=>l.armedExtra).length===1,'Extras una sola vez');
+      const duty=S.pay.duty.w0;
+      duty.days['2026-12-11']=false;
+      ok(payCalc(2026,12).R.split.regularArmed===60.5,'Excepción del día');
+      delete duty.days['2026-12-11'];
+      S.pay.venc=true;
+      ok(payCalc(2027,1).R.split.extraArmed===11.5,'Mes vencido');
+      S.pay.venc=false;
+    }""")
+    click('[data-panel=agreement]')
+    assert 'Mes mixto' in p.inner_text('.salary-table')
+    click('.pay-back')
+    click('.duty-link')
+    p.fill('#auto-date input','')
+    click('#personal-hours button[type=submit]')
     net = p.inner_text('.pay-overview > div.earned')
     click('.pay-overview button')
     assert p.inner_text('#net-total strong')==net

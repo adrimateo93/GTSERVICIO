@@ -1337,3 +1337,15 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 .fuel-advice strong{font-size:15px}
 .fuel-advice span{font-size:13px;color:light-dark(#265b49,#c2e8d9)}
 .fuel-advice b{font-size:14px;font-variant-numeric:tabular-nums}
+
+#personal-hours #auto-date,#duty-preview:not([hidden]),#manual-duty:not([hidden]){
+ background:var(--accent-soft);border-radius:14px;padding:12px;margin:12px 0
+}
+#personal-hours #auto-date label{margin-top:0;font-weight:650}
+#personal-hours small{display:block;color:var(--mu);line-height:1.45;font-size:13px}
+#personal-hours small.warn{color:var(--change)}
+#duty-preview table{width:100%;font-size:clamp(12px,3.55vw,15px);border-collapse:collapse;font-variant-numeric:tabular-nums}
+#duty-preview :is(th,td){text-align:right;padding:6px 0}
+#duty-preview tr th:first-child{text-align:left}
+#duty-preview tbody tr{border-top:1px solid var(--ln)}
+#view .duty-link{color:var(--focus);text-align:left}
