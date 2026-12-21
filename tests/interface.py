@@ -22,6 +22,13 @@ with sync_playwright() as pw:
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
         '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile,swapSet,planSwap,undoSwap,undoLatest,monthlyEditor,referenceCode,exportPDF,parseAllPages,exportICS,outsideEdit,fuelSettings,fuelLog,requestFuel};'))
+    p.add_init_script("""window.confirmImport=async()=>{
+      const who=document.querySelector('#import-me');
+      who.value='w0';who.onchange();
+      const role=document.querySelector('#import-role');
+      role.value='no';role.onchange();
+      await testApp.applyImport();
+    }""")
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -57,7 +64,7 @@ with sync_playwright() as pw:
     p.route('**/stations/11/history?*',history_response)
     p.evaluate("""async()=>{
         const {S}=await import(document.querySelector('script[type=module]').src);
-        S.workers[0].travel={station:11,quote:{id:11,fuel:'gasoline_95',price:1.6,updated:Date.now(),checked:Date.now()}};
+        S.workers[0].travel={station:11,discount:0.2,quote:{id:11,fuel:'gasoline_95',price:1.6,updated:Date.now(),checked:Date.now()}};
     }""")
     click('[data-t=ajustes]')
     click('[data-t=inicio]')
@@ -565,7 +572,7 @@ with sync_playwright() as pw:
       s.plan[k].w0=[];w.reference={};
       s.external=[{id:'ext',date:'2026-12-01',owner:w.id,start:'08:00',end:'09:00',name:'Evento',kind:'work'}];
       previewImport(row(['M']),'test.pdf',null,true);
-      await applyImport();
+      await confirmImport();
       check(!s.plan[k].w0.length&&alerts.pop().includes('solapados'),'Importación sin cambios parciales');
       closeSheet();
       w.excludedMonths=[k];s.plan[k].w0=['M'];
@@ -575,10 +582,10 @@ with sync_playwright() as pw:
       check(w.excludedMonths.includes(k)&&alerts.pop().includes('solapados'),'Reincorporación con solapamiento');
       closeSheet();
       w.excludedMonths=[];s.external=[];s.plan[k].w0=[];
-      previewImport(row(['M','T']),'test.pdf',null,true);await applyImport();
+      previewImport(row(['M','T']),'test.pdf',null,true);await confirmImport();
       check(payCalc(2026,12).i.tot===16,'Horas al importar');
       const n=s.history.length;
-      previewImport(row(['M','T']),'test.pdf',null,true);await applyImport();
+      previewImport(row(['M','T']),'test.pdf',null,true);await confirmImport();
       check(s.history.length===n&&s.workers.length===3&&payCalc(2026,12).i.tot===16,'Reimportación idéntica');
       w.reference[k]={imported:false,cells:['M','T']};
       previewImport(row(['N','L']),'test.pdf',null,true);
@@ -758,7 +765,7 @@ with sync_playwright() as pw:
       s.plan[k].w0=['M','T','L'];a.reference={[k]:{cells:['M','T','L'],imported:false}};
       const row=cells=>({months:[{year:2026,month:12,workers:[{profileId:a.id,name:a.name,cells,doubtful:[],reported:[]}]}]});
       previewImport(row(['N',null,null,'M']),'test.pdf',null,true);
-      await applyImport();
+      await confirmImport();
       check(s.plan[k].w0[0]==='M'&&s.plan[k].w0[3]==='M'&&referenceCode(a,k+'-02')==='T','Referencia anterior en importación parcial');
       previewImport(row(['N','L']),'test.pdf',null,true);
       check(window.__imp.changes.length===2&&window.__imp.changes.every(c=>!c.on),'Respetar selección al reimportar dos veces');
@@ -879,6 +886,64 @@ with sync_playwright() as pw:
       }
       return s.workers.map(w=>w.travel.quote?.price);
     }""")==[1.51,1.51]
+    # Primera carga real desde la revisión de fichas, sin identidad preseleccionada.
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      window.confirm=()=>true;
+      s.workers=[];s.me=null;s.plan={};s.external=[];s.payM={};s.pay.venc=false;
+      window.reviewSample=()=>testApp.previewImport({months:[11,12].map(month=>({
+        month,year:2026,workers:['Alba Lago','Bruno Valle'].map(name=>({
+          name,cells:['M','L'],reported:[],doubtful:[]
+        }))
+      }))},'demo.pdf',null);
+      reviewSample();
+    }""")
+    click('#review-next')
+    assert p.is_disabled('#imok') and p.input_value('#import-me')==''
+    assert p.locator('#import-me option').count()==3
+    waylet='#import-profile [name=discount]'
+    p.select_option('#import-me',index=1)
+    assert p.is_disabled('#imok') and p.input_value(waylet)=='0,00'
+    p.select_option('#import-role','yes')
+    p.fill(waylet,'20')
+    assert p.is_disabled('#imok')
+    p.fill(waylet,'0,20')
+    click('#imok')
+    p.wait_for_selector('#sheet',state='hidden')
+    def my_settings():
+        return p.evaluate("""async()=>{
+          const {S:s}=await import(document.querySelector('script[type=module]').src);
+          const w=s.workers.find(w=>w.id===s.me);
+          return [s.workers.length,w.name,w.responsable,s.pay.resp,
+            testApp.payCalc(2026,12).R.lines.some(l=>l.label.includes('Responsable de equipo')),w.travel?.discount];
+        }""")
+    alba=[2,'Alba Lago',True,True,True,0.2]
+    assert my_settings()==alba, my_settings()
+    for cancel in [True,False]:
+        p.evaluate('reviewSample()')
+        click('#review-next')
+        p.select_option('#import-me',index=2)
+        assert p.input_value(waylet)=='0,00'
+        p.select_option('#import-role','no')
+        p.fill(waylet,'0.125')
+        if cancel:
+            click('#sheetbox .row [data-a=close]')
+            assert my_settings()==alba
+        else:
+            click('#imok')
+            assert my_settings()==[2,'Bruno Valle',False,False,False,0.125]
+    p.evaluate("testApp.fuelSettings()")
+    p.fill('#drive-form [name=discount]','0,15')
+    click('#drive-form button:not([type])')
+    assert my_settings()[-1]==0.15
+    p.evaluate("testApp.fuelLog()")
+    assert p.input_value('#gas-entry [name=discount]')=='0.15'
+    p.evaluate("""async()=>{
+      testApp.closeSheet();
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      testApp.selectProfile(s.workers[0].id);
+    }""")
+    assert my_settings()==alba
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))

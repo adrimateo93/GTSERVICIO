@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=110';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||110;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=111';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||111;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -9,7 +9,7 @@ import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as 
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
 
-const PAYDEF={resp:true,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
+const PAYDEF={resp:false,cat:'vig',jornada:100,venc:true,ingreso:'',contrato:'ind',pgMar:'pro',pgJul:'int',pgNav:'int',irpfFix:15,respMode:'hora',cap:true,festCrit:'natural',nightStart:'22:00',nightEnd:'06:00'};
 const KEY='gs_v1', MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'], DS=['D','L','M','X','J','V','S'];
 const CATS=['Cuadrantes y turnos','Gestión del personal','Vacaciones y permisos','Formación','Documentación','Incidencias y seguimiento','Gestiones con la empresa','Gestiones con el cliente','Reuniones','Tareas pendientes','Otros'];
 const COLORS=['#ef4444','#f97316','#eab308','#22c55e','#14b8a6','#3b82f6','#8b5cf6','#ec4899','#64748b'];
@@ -524,7 +524,7 @@ function fuelCard(){
  ${total.litres?`<div class="pay-row"><span>Repostado · ${amountL(total.litres)}</span><b>${eur(total.paid)}</b></div>`:''}
  ${c.station?fuelTrend(c):''}
  <small role="status">${fetchingPrice?'Consultando precio…':esc(priceProblem)}</small>
- <div class="row"><button class="btn sec sm sp" data-a="fuel-settings">${c.station?'Estación y coche':'Elegir estación'}</button>
+ <div class="row"><button class="btn sec sm sp" data-a="fuel-settings">${c.station?'Waylet, estación y coche':'Elegir estación'}</button>
  ${c.station?'<button class="btn sec sm" data-a="fuel-update">Actualizar</button>':''}</div>
  <button class="btn sm" data-a="fuel-log">Repostajes · ${MES[m-1]} ${y}</button></section>`;
 }
@@ -553,21 +553,33 @@ async function requestFuel(force=false){
  }catch{if(session===fuelSession&&attemptKey===key)priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
  finally{if(session===fuelSession&&attemptKey===key){fetchingPrice=false;refreshFuel();}}
 }
+function wayletField(value){
+ const amount=value.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:3});
+ return `<label>Tu descuento Waylet (€/l)<input type="text" inputmode="decimal" name="discount" required maxlength="6" value="${amount}"></label>
+ <small>Ejemplo · 0,20 para 20 céntimos por litro. Si no usas Waylet, deja 0. No cambia los repostajes guardados.</small>`;
+}
+function wayletAmount(input){
+ const text=input.value.trim().replace(',','.');
+ const ok=/^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(text)&&Number(text)<=5;
+ input.setCustomValidity(ok?'':'Escribe entre 0 y 5 €/l, con hasta tres decimales.');
+ return ok?Number(text):null;
+}
 function fuelSettings(){
  if(!me())return alert('Elige tu ficha en Ajustes.');
  const c=travel(),person=me();
- sheet(`<h2>Estación y coche</h2><form id="drive-form">
+ sheet(`<h2>Waylet, estación y coche</h2><form id="drive-form">
  <label>Carburante<select name="fuel">${Object.entries(fuels).map(([v,l])=>`<option value="${v}" ${v===c.fuel?'selected':''}>${l}</option>`).join('')}</select></label>
  <label>Municipio<input id="town-query" placeholder="Ej. Ferrol" maxlength="70"></label>
  <button type="button" class="btn sec" id="town-search">Buscar municipio</button><div id="town-list"></div>
  <label>Estación Repsol<select name="station"><option value="">Sin estación</option>${c.station?`<option selected value="${c.station}">${esc(c.label)}</option>`:''}</select></label>
  <small id="station-status" role="status">Consulta en Gasolina hoy y el MITECO. Se envían las búsquedas y el identificador de estación. El cuadrante y los repostajes se guardan en este dispositivo.</small>
- <label>Descuento Waylet (€/l)<input type="number" step=".001" min="0" max="5" required name="discount" value="${c.discount}"></label>
+ ${wayletField(c.discount)}
  <label>Kilómetros de ida a Indra<input type="number" step=".01" min="0" max="2000" required name="km" value="${c.km}"></label>
  <label>Consumo medio (l/100 km)<input type="number" step=".01" min="0" max="100" required name="consumption" value="${c.consumption}"></label>
  <p class="muted">La distancia se aplica a todos los meses. No añade locomoción a la nómina.</p>
  <button class="btn">Guardar</button></form>`);
  const form=$('#drive-form'),list=$('#town-list'),message=$('#station-status'),pick=form.elements.station;
+ form.elements.discount.oninput=()=>wayletAmount(form.elements.discount);
  let query=0,choosing=false;
  const submit=form.querySelector('button:not([type])');
  function clearStations(){
@@ -607,8 +619,10 @@ function fuelSettings(){
  form.onsubmit=e=>{
   e.preventDefault();if(person!==me())return;
   const data=Object.fromEntries(new FormData(form));
+  const discount=wayletAmount(form.elements.discount);
+  if(discount===null)return form.reportValidity();
   if(choosing&&(!+data.station||!list.firstElementChild?.value))return alert('Elige la estación antes de guardar.');
-  person.travel={...travel(),km:+data.km,discount:+data.discount,consumption:+data.consumption,fuel:data.fuel,station:+data.station,municipality:+data.station?(list.firstElementChild?.value||c.municipality):'',label:+data.station?pick.selectedOptions[0].text:''};
+  person.travel={...travel(),km:+data.km,discount,consumption:+data.consumption,fuel:data.fuel,station:+data.station,municipality:+data.station?(list.firstElementChild?.value||c.municipality):'',label:+data.station?pick.selectedOptions[0].text:''};
   if(c.station!==+data.station||c.fuel!==data.fuel){delete person.travel.quote;resetFuelSession();}
   priceProblem='';save();closeSheet();render();requestFuel(true);
  };
@@ -854,6 +868,12 @@ const personalFields=['jornada','ingreso','irpfFix','resp','respMode','cat','con
 function paySettings(source){
   return Object.fromEntries(personalFields.map(k=>[k,source[k]??PAYDEF[k]]));
 }
+function setResponsible(person,value){
+  if(!person)return;
+  person.responsable=!!value;
+  if(person.id===S.me)S.pay.resp=!!value;
+  else if(person.payProfile)person.payProfile.resp=!!value;
+}
 function selectProfile(id){
   const previous=me(),next=S.workers.find(w=>w.id===id);
   if((id&&!next)||S.me===id)return;
@@ -862,7 +882,10 @@ function selectProfile(id){
     const settings=next?.payProfile||{resp:!!next?.responsable};
     Object.assign(S.pay,paySettings(settings));
   }
-  if(next)delete next.payProfile;
+  if(next){
+    if(!previous&&!next.payProfile)S.pay.resp=!!next.responsable;
+    delete next.payProfile;
+  }
   S.me=id;resetFuelSession();
   assignLegacyMonths(S);
   Object.assign(V,{f:'all',sw:id,calendarWorker:'',xw:'all',futureOpen:false});
@@ -1003,7 +1026,7 @@ function findActions(){
     ['backup','Guardar o cargar copia','backup','copias recuperar restaurar icloud archivo json'],
     ['lock','Seguridad y aplicación','copias','pin contraseña almacenamiento actualizar versión recuperación'],
     ['shifts','Personalizar Inicio','home-settings','tarjetas orden vista compacta'],
-    ...(me()?[['pump','Estación y coche','fuel-settings','gasolina combustible waylet kilómetros']]:[])
+    ...(me()?[['pump','Waylet, estación y coche','fuel-settings','gasolina combustible waylet kilómetros']]:[])
   ];
   sheet(`<h2>Ir a…</h2><input id="find-action" type="search" aria-label="Buscar una función" placeholder="Busca turnos, PDF, nómina…"><div class="action-list"></div>`);
   const input=$('#find-action'),list=$('.action-list');
@@ -2868,8 +2891,9 @@ function vAjustes(){
   ${backupStatus()}
   ${group('perfil','person','Mi perfil e Inicio',me()?'Apariencia, tarjetas y vehículo':'Apariencia y tarjetas de Inicio',`
   <button class="file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio</span>›</button>
-  ${me()?'<button class="file-history" data-a="fuel-settings">'+uiIcon('pump')+'<span>Estación y coche</span>›</button>':''}
+  ${me()?'<button class="file-history" data-a="fuel-settings">'+uiIcon('pump')+'<span>Waylet, estación y coche</span>›</button>':''}
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
+  ${me()?`<label class="chk"><input type="checkbox" data-a="pcb" data-k="resp" ${S.pay.resp?'checked':''}> Soy responsable de equipo</label>`:''}
   <small>Al cambiar de ficha se recuperan sus ajustes personales de nómina. Revísalos en Nómina → Convenio la primera vez.</small>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
@@ -2907,7 +2931,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Equidad por periodo, descansos completos y avisos al planificar vacaciones.</p>
+    <p>Elige tu ficha, el plus de responsable y tu descuento Waylet al importar el cuadrante.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -3111,7 +3135,7 @@ document.addEventListener('change',e=>{
   if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
   if(a==='ics-external'){S.icsExternal=t.checked;save();return;}
   if(a==='appearance'){S.appearance=t.value;save();render();}
-  else if(a==='pcb'){S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);if(!S.me||!t.validity.valid){t.reportValidity();return;}
+  else if(a==='pcb'){if(t.dataset.k==='resp')setResponsible(me(),t.checked);else S.pay[t.dataset.k]=t.checked;save();render();} else if(a==='pc'){const k=t.dataset.k;S.pay[k]=t.dataset.n?+t.value:t.value;save();render();} else if(a==='pmm'){{const kk=wkey(PV.y,PV.m,t.dataset.k);if(!S.me||!t.validity.valid){t.reportValidity();return;}
     const mm=S.payM[kk]??={};mm.adjustments??={};
     if(t.dataset.k==='special'&&t.value==='auto'){delete adjustmentsFor(kk).special;save();render();return;}
     mm.adjustments[S.me]=Object.assign(adjustmentsFor(kk),{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
@@ -3159,7 +3183,7 @@ function editWorker(id,assign=false){
     o.leave??={};
     if($('#leave').value==='')delete o.leave[V.y];
     else o.leave[V.y]=Number($('#leave').value);
-    Object.assign(o,{name:n,color:$('#wc').value,responsable:$('#wr').checked,notes:$('#wt').value});if(!id)S.workers.push(o);
+    Object.assign(o,{name:n,color:$('#wc').value,notes:$('#wt').value});setResponsible(o,$('#wr').checked);if(!id)S.workers.push(o);
     if(assign)Object.assign(V,{f:'all'});
     const period=planningMonth();
     save();closeSheet();render();
@@ -3591,6 +3615,30 @@ function reviewPeople(res,fname,file){
     }catch(error){result.textContent=error.message;}
   };
 }
+// Una opción por ficha, aunque el archivo incluya varios meses.
+function importProfiles(res){
+  const names=new Map();
+  for(const month of res.months)for(const w of month.workers){
+    const name=w.rename||w.name;
+    if(!/^POR DETERMINAR\b|^PA\d+$/i.test(norm(name)))names.set(w.profileId,name);
+  }
+  const options=[...names].map(([id,name],i)=>{
+    const duplicate=[...names.values()].filter(n=>personKey(n)===personKey(name)).length>1;
+    return `<option value="${esc(id)}">${esc(tcase(name))}${duplicate?' · ficha '+(i+1):''}${id===S.me?' · perfil actual':''}</option>`;
+  });
+  const others=workers().filter(w=>!names.has(w.id)&&!/^POR DETERMINAR\b|^PA\d+$/i.test(norm(w.name)));
+  if(others.length)options.push(`<optgroup label="Otras fichas del equipo">${others.map(w=>`<option value="${esc(w.id)}">${esc(wname(w))}${w.id===S.me?' · perfil actual':''}</option>`).join('')}</optgroup>`);
+  if(!options.length)return '<p class="warn">Solo hay puestos sin asignar. Podrás elegir tu perfil en Ajustes cuando tengas una ficha.</p>';
+  return `<section class="card" id="import-profile"><div class="ct">${uiIcon('person')}<b>Mi perfil</b></div>
+    <label>¿Quién eres?<select id="import-me" required><option value="">Elige tu nombre…</option>${options.join('')}</select></label>
+    <div id="import-personal" hidden>
+      <label>¿Eres responsable de equipo?<select required id="import-role">
+        <option value="">Elige una opción…</option><option value="yes">Sí, soy responsable</option><option value="no">No</option>
+      </select></label>
+      <small>La respuesta actualiza tu ficha y el plus de responsable en tu nómina.</small>
+      ${wayletField(0)}<small class="warn" role="status" id="discount-error"></small>
+    </div></section>`;
+}
 function previewImport(res,fname,file,reviewed=false){
   if(!Array.isArray(res.months)||!res.months.length||res.months.some(m=>
     !Number.isInteger(m.year)||m.year<1900||m.year>2200||!Number.isInteger(m.month)||m.month<1||m.month>12||
@@ -3636,7 +3684,7 @@ function previewImport(res,fname,file,reviewed=false){
   }));
   const repeated=onlyExisting&&!changes.length;
   window.__imp={res,changes,onlyExisting,unknown:[...unknown],newNames:[...newNames],fname,file};
-  sheet(`<h2>Vista previa</h2>${repeated?'<p class="card">Todos los turnos detectados ya están guardados. Se conservarán el cuadrante y sus cambios.</p>':''}<p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>w.profileId))).size} vigilantes</p>
+  sheet(`<h2>Vista previa</h2>${importProfiles(res)}${repeated?'<p class="card">Todos los turnos detectados ya están guardados. Se conservarán el cuadrante y sus cambios.</p>':''}<p><b>${res.months.length} ${res.months.length===1?'mes':'meses'}</b> (${MES[res.months[0].month-1]} ${res.months[0].year} – ${MES[res.months.at(-1).month-1]} ${res.months.at(-1).year}) · ${new Set(res.months.flatMap(m=>m.workers.map(w=>w.profileId))).size} vigilantes</p>
   ${res.skipped.length?`<p class="muted">Páginas omitidas: ${res.skipped.map(s=>esc('p.'+s.page+' · '+(s.reason||'Formato sin reconocer'))).join(', ')}.</p>`:''}
   ${rows?`<p>${okTot===rows?'✓':'⚠'} Horas verificadas en <b>${okTot} de ${rows}</b> filas.</p>`:'<p class="muted">El archivo no incluye totales de horas para comparar.</p>'}
   ${discrepancies.length?`<details class="card" open><summary>Revisar diferencias de horas</summary>${discrepancies.map(x=>`<p class="warn">${esc(x)}</p>`).join('')}</details>`:''}
@@ -3655,7 +3703,24 @@ function previewImport(res,fname,file,reviewed=false){
   ${changes.some(c=>!c.on)?'<p class="muted">Se conservan tus cambios manuales. Marca solo las casillas que quieras sustituir por las del archivo.</p>':''}
   ${changes.length?`<div style="max-height:30vh;overflow:auto">${changes.map((c,i)=>`<label class="chg" style="display:block;color:var(--tx)"><input type="checkbox" ${c.on?'checked':''} data-ci="${i}"> ${esc(c.name)} · ${c.d}/${c.m}/${c.y}: ${esc(c.from||'Vacío')} → <b>${esc(c.to)}</b></label>`).join('')}</div>`:''}
   <div class="row" style="margin-top:12px"><button class="btn" id="imok">${repeated?'Conservar y cerrar':'Aplicar'}</button><button class="btn sec" id="review-back">Volver a fichas</button><button class="btn sec" data-a="close">Cancelar</button></div>`);
-  const showAction=()=>{$('#imok').textContent=onlyExisting&&!changes.some(c=>c.on)?'Conservar y cerrar':'Aplicar';};
+  const who=$('#import-me'),role=$('#import-role'),discount=$('#import-profile [name=discount]');
+  const showAction=()=>{
+    const keep=onlyExisting&&!changes.some(c=>c.on);
+    $('#imok').textContent=keep?(who?'Guardar perfil':'Conservar y cerrar'):'Aplicar';
+    const invalid=who&&wayletAmount(discount)===null;
+    if(who)$('#discount-error').textContent=invalid?discount.validationMessage:'';
+    $('#imok').disabled=!!who&&(!who.value||!role.value||invalid);
+  };
+  if(who){
+    who.onchange=()=>{
+      const person=workers().find(w=>w.id===who.value);
+      $('#import-personal').hidden=!who.value;
+      role.value='';
+      discount.value=travelConfig(person?.travel).discount.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:3});
+      wayletAmount(discount);showAction();
+    };
+    role.onchange=discount.oninput=showAction;
+  }
   $('#sheetbox').querySelectorAll('[data-ci]').forEach(c=>c.onchange=()=>{changes[+c.dataset.ci].on=c.checked;showAction();});
   showAction();
   $('#imok').onclick=()=>{if($('#imok').disabled)return;$('#imok').disabled=true;applyImport();};
@@ -3665,7 +3730,18 @@ async function applyImport(){
   const pending=window.__imp;
   if(!pending)return;
   const {res,changes,unknown,fname,file,onlyExisting}=pending;
-  if(onlyExisting&&!changes.some(c=>c.on)){delete window.__imp;if(file)archiveRoster(file,fname);closeSheet();return;}
+  const who=$('#import-me'),role=$('#import-role'),field=$('#import-profile [name=discount]');
+  const id=who?.value,resp=role?.value,discount=field?wayletAmount(field):null;
+  if(who&&(!id||!['yes','no'].includes(resp)||discount===null))return;
+  function applyProfile(){
+    if(!id)return;
+    const person=workers().find(w=>w.id===id);
+    if(!person)return;
+    selectProfile(id);
+    setResponsible(person,resp==='yes');
+    if(person.travel||discount)person.travel={...person.travel,discount};
+  }
+  if(onlyExisting&&!changes.some(c=>c.on)){applyProfile();save();delete window.__imp;if(file)archiveRoster(file,fname);closeSheet();render();return;}
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
   const incoming=res.months.flatMap(m=>m.workers.flatMap(w=>w.cells.flatMap((to,j)=>to&&!skip.has(`${w.profileId}|${m.year}|${m.month}|${j+1}`)&&enrolled(w.profileId,mkey(m.year,m.month))&&j<daysInMonth(m.year,m.month)?[{wid:w.profileId,date:iso(m.year,m.month,j+1),to,name:w.name}]:[])));
   const changed=incoming.filter(c=>codeOn(c.wid,c.date)!==c.to);
@@ -3682,7 +3758,7 @@ async function applyImport(){
    }
   }
   if(!approveReview([...new Set(review)])){$('#imok').disabled=false;return;}
-  const options=$('#sheetbox').querySelectorAll('[data-ci]');
+  const options=$('#sheetbox').querySelectorAll('[data-ci],#import-profile select,#import-profile input');
   options.forEach(c=>c.disabled=true);
   const saved=await storeSnapshot('Antes de importar');
   options.forEach(c=>c.disabled=false);
@@ -3715,6 +3791,7 @@ async function applyImport(){
     if(w.aliases?.length)ex.importAliases=[...new Set([...(ex.importAliases||[]),...w.aliases])];
     w.cells.forEach((c,i)=>{if(i<daysInMonth(m.year,m.month)&&c&&!skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`))setCell(m.year,m.month,ex.id,i+1,c);});
   }
+  applyProfile();
   recordEdits(changes.filter(c=>c.on).map(c=>({wid:c.wid,date:iso(c.y,c.m,c.d),from:c.from,to:c.to})));
   S.lastAction={type:'version',ts:S.history[0].ts};
   const nowD=new Date(),cur=res.months.find(m=>m.year===nowD.getFullYear()&&m.month===nowD.getMonth()+1),first=cur||res.months[0];V.y=first.year;V.m=first.month;V.date=iso(V.y,V.m,1);V.mode='mes';V.external=false;V.f='all';save();closeSheet();tab='cuadrante';render();$('#content-scroll').scrollTop=0;

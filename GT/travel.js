@@ -2,7 +2,7 @@ const API='https://api.preciosgasolina.es/v1/';
 export const fuels={gasoline_95:'Gasolina 95',gasoline_98:'Gasolina 98',diesel:'Gasóleo A'};
 export function travelConfig(value={}){
  const num=(v,d,max)=>Number.isFinite(v)&&v>=0&&v<=max?v:d;
- return {km:num(value.km,28,2000),consumption:num(value.consumption,7.5,100),discount:num(value.discount,0.2,5),
+ return {km:num(value.km,28,2000),consumption:num(value.consumption,7.5,100),discount:num(value.discount,0,5),
   fuel:Object.hasOwn(fuels,value.fuel)?value.fuel:'gasoline_95',
   station:Number.isSafeInteger(value.station)&&value.station>0?value.station:0,
   municipality:/^\d+$/.test(value.municipality)?String(value.municipality):'',
