@@ -26,7 +26,15 @@ export function fillTotals(entries){
  },{litres:0,paid:0,saved:0});
 }
 export function validTravel(t){
- return t==null||typeof t==='object'&&!Array.isArray(t)&&(!t.logs||Array.isArray(t.logs)&&t.logs.every(r=>r&&typeof r.id==='string'&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&Number.isFinite(r.price)&&r.price>0&&r.price<=10&&Number.isFinite(r.litres)&&r.litres>0&&r.litres<=1000&&Number.isFinite(r.discount)&&r.discount>=0&&r.discount<=r.price));
+ const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ if(t==null)return true;
+ if(!record(t))return false;
+ const logs=t.logs??[],history=t.priceHistory??{};
+ return Array.isArray(logs)&&new Set(logs.map(r=>r?.id)).size===logs.length&&
+  logs.every(r=>record(r)&&typeof r.id==='string'&&r.id.trim()&&validPoint(r)&&
+   Number.isFinite(r.litres)&&r.litres>0&&r.litres<=1000&&Number.isFinite(r.discount)&&r.discount>=0&&r.discount<=r.price)&&
+  record(history)&&Object.entries(history).every(([key,v])=>/^\d+-(gasoline_95|gasoline_98|diesel)$/.test(key)&&
+   Array.isArray(v?.points)&&v.points.every(validPoint)&&(v.checked==null||Number.isFinite(v.checked)));
 }
 async function request(path){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),14000);

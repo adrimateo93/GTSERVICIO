@@ -144,6 +144,15 @@ with sync_playwright() as pw:
     click('[data-a=year-day][data-date="2026-12-24"]')
     click('#planner-return')
     click('[data-a=mode][data-m=mes]')
+    p.evaluate("document.querySelector('.grid').scrollLeft=0")
+    click('[data-a=solome]')
+    assert p.evaluate("document.querySelector('.grid').scrollLeft===0")
+    click('[data-a=solome]')
+    click('[data-a=today]')
+    assert p.evaluate("document.querySelector('.grid').scrollLeft>0")
+    click('[data-a=mm][data-d="-1"]')
+    click('[data-a=today]')
+    assert p.evaluate("document.querySelector('.grid').scrollLeft>0")
     # Navegación en el cambio de año y filtros del registro unificado.
     click('[data-t=inicio]')
     assert p.locator('.home-block').all_text_contents()==['Ahora','Planificación','Mi resumen']
@@ -479,6 +488,22 @@ with sync_playwright() as pw:
       check(blocked && s.external[1].owner==='w1','Solapamiento al unir fichas');
       s.external[1].start='06:00';
       check(mergedProfiles('w0','w1').next.external.every(j=>j.owner==='w0'),'Servicios consecutivos');
+      const otherProfile=s.workers.find(x=>x.id==='w1');
+      otherProfile.travel={logs:[{...w.travel.logs[0]}],priceHistory:{'22-diesel':{points:[{date:'2026-12-01',price:1.55}]}}};
+      const combined=mergedProfiles('w0','w1').next.workers.find(x=>x.id==='w0').travel;
+      check(combined.logs.length===w.travel.logs.length&&combined.priceHistory['22-diesel']&&combined.priceHistory['11-gasoline_95'],'Unir historial y repostajes');
+      otherProfile.travel.logs[0].litres=99;
+      blocked=false;
+      try{mergedProfiles('w0','w1')}catch(e){blocked=e.message.includes('repostaje')}
+      check(blocked,'Conflicto de repostajes');
+      delete otherProfile.travel;
+      otherProfile.excludedMonths=[k];
+      s.plan[k].w1=[null,'N'];
+      blocked=false;
+      try{mergedProfiles('w0','w1')}catch(e){blocked=e.message.includes('participación')}
+      check(blocked,'No reactivar turnos excluidos');
+      s.plan[k].w1=[];
+      otherProfile.excludedMonths=[];
       s.plan['2026-11']={w0:['M']};
       check(!annualHours(2026,w,new Date('2026-12-15T12:00')).includes('Saldo de meses completos'),'Mes incompleto');
       const good=JSON.parse(JSON.stringify(await backup()));
@@ -492,6 +517,19 @@ with sync_playwright() as pw:
         await restoreBackup(null,bad);
       }
       check(messages.length===4 && messages.every(t=>t.includes('No se han sustituido')),'Datos inválidos de copia');
+      for(const rule of [{from:'2027-02-31'},{byHour:'false'},{adjust:{'2027-13':true}},{days:{'2026-02-29':false}}]){
+        const bad=structuredClone(good);
+        bad.pay.duty={w0:rule};
+        await restoreBackup(null,bad);
+        check(messages.length===5&&messages.pop().includes('Se conserva'),'Modalidad inválida');
+      }
+      const changed=structuredClone(good);
+      changed.shifts.find(x=>x.code==='T').start='12:30';
+      await restoreBackup(null,changed,false,true);
+      const period=document.querySelector('#recover-period');
+      period.value=k;period.onchange();
+      check(document.querySelector('#recover-apply').disabled&&document.querySelector('#recover-preview').textContent.includes('horarios de'),'Horarios incompatibles');
+      closeSheet();
       s.plan[k].w0=['V'];
       s.workers[0].travel={logs:[]};
       await restoreBackup(new File([JSON.stringify(good)],"backup.json"));

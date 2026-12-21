@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=102';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||103;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||104;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -292,11 +292,12 @@ function navigateTab(dest){
   if(saved?.period===V.y+'-'+V.m&&$('.grid'))$('.grid').scrollLeft=saved.left;
 }
 const payOpen=new Map();
-function render(){
+function render(focusToday=false){
   updateBell();
   document.documentElement.dataset.theme=S.appearance||'auto';
   const view=$('#view');
   const page=view.dataset.page;
+  const left=page==='cuadrante'&&tab==='cuadrante'?view.querySelector('.grid')?.scrollLeft:null;
   const details=page==='nomina'?new Map([...view.querySelectorAll('details')].map(d=>[d.id||d.dataset.year||d.querySelector('summary')?.textContent,d.open])):null;
   if(details&&view.dataset.payPanel)payOpen.set(view.dataset.payPanel,details);
   const expanded=page==='inicio'?Array.from(view.querySelectorAll('details[id][open]'),el=>el.id):positions.get('inicio')?.expanded||[];
@@ -309,9 +310,13 @@ function render(){
   }
  $('#brand-service').textContent=S.services.find(s=>s.id===S.service)?.name||''; $('#tabs').querySelectorAll('button').forEach(b=>{const active=b.dataset.t===(['stats','archivos','personal'].includes(tab)?'cuadrante':tab);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}); try{$('#view').innerHTML=({inicio:vInicio,cuadrante:vCuadrante,personal:vPersonal,stats:statsPage,tareas:vTareas,ajustes:vAjustes,archivos:vArchivos,nomina:vNomina})[tab]();if(tab==='inicio')for(const id of expanded){const d=document.getElementById(id);if(d)d.open=true;}if(opened)view.querySelectorAll('details').forEach((d,j)=>{const key=d.id||d.dataset.year||d.querySelector('summary')?.textContent;if(opened.has(key))d.open=opened.get(key);});}catch(e){console.error(e);$('#view').innerHTML=`<div class="card warn"><b>Algo ha fallado en esta pantalla</b><p class="muted">${esc(String(e&&e.message||e))}</p><button class="btn sm" data-a="pgoinicio">Volver al inicio</button></div>`;}$('main').style.maxWidth=tab==='cuadrante'?'none':'';if(tab==='archivos')loadFiles();if(tab==='cuadrante'){
    const period=V.y+'-'+V.m;
-   if(view.dataset.period!==period)shareMonth(V.y,V.m);
+   const same=left!=null&&view.dataset.period===period&&view.dataset.rosterMode===V.mode;
+   if(page!=='cuadrante'||view.dataset.period!==period)shareMonth(V.y,V.m);
+   view.dataset.rosterMode=V.mode;
    view.dataset.period=period;
-   scrollToday();
+   const grid=view.querySelector('.grid');
+   if(same&&grid&&focusToday!==true)grid.scrollLeft=left;
+   else scrollToday();
  } }
 function scrollToday(){const g=document.querySelector('.grid'),th=g&&g.querySelector('th.today');if(g&&th){const nw=g.querySelector('th.n')?.offsetWidth||0;g.scrollLeft=Math.max(0,th.getBoundingClientRect().left-g.getBoundingClientRect().left-g.clientLeft-nw-2*th.getBoundingClientRect().width);}}
 async function loadFiles(){const el=$('#filelist');if(!el)return;const fs=((await idbAll('files'))||[]).sort((a,b)=>b.ts-a.ts);if(!$('#filelist'))return;$('#filelist').innerHTML=fs.length?fs.map(f=>`<div class="wl" style="flex-wrap:wrap"><div class="sp" style="flex:1 1 100%;overflow-wrap:anywhere;font-size:14px">${esc(f.name.replace(/^[0-9a-f]{8}-/,""))}<div class="muted">${new Date(f.ts).toLocaleDateString('es-ES')} · ${(f.size/1024).toFixed(0)} KB</div></div><button class="btn sec sm" data-a="fopen" data-id="${f.id}">Abrir</button><button class="btn sec sm" data-a="fshare" data-id="${f.id}">Compartir</button><button class="btn sec sm" data-a="freimp" data-id="${f.id}">Reimportar</button><button class="btn bad sm" data-a="fdel" data-id="${f.id}">✕</button></div>`).join(''):'<p class="muted">Aún no hay PDFs guardados. Se guardan al aplicar una importación.</p>';}
@@ -1286,13 +1291,19 @@ function monthRecovery(source){
   function preview(){
     const key=select.value,[y,m]=key.split('-').map(Number);
     const plan=source.plan[key],rows=[],warnings=[];
+    const compatible=code=>{
+      if(!code)return true;
+      const old=source.shifts.find(s=>s.code===code),current=shiftBy(code);
+      return old&&current&&old.kind===current.kind&&
+        (old.kind!=='work'||old.start===current.start&&old.end===current.end);
+    };
     for(const [id,codes] of Object.entries(plan)){
       const w=workers(true).find(x=>x.id===id),old=source.workers.find(x=>x.id===id);
       if(!w||!old||w.archived||personKey(w.name)!==personKey(old.name)){
         warnings.push('Sin ficha activa coincidente · '+(old?.name||'Desconocida'));continue;
       }
-      if(!Array.isArray(codes)||codes.slice(daysInMonth(y,m)).some(Boolean)||codes.some(c=>c&&!shiftBy(c))){
-        warnings.push('Revisa los códigos de '+wname(w));continue;
+      if(!Array.isArray(codes)||codes.slice(daysInMonth(y,m)).some(Boolean)||!codes.every(compatible)){
+        warnings.push('Revisa los códigos y horarios de '+wname(w));continue;
       }
       const current=storedCells(y,m,id);
       const count=current.filter((c,i)=>(c||null)!==(codes[i]||null)).length;
@@ -1322,6 +1333,7 @@ function monthRecovery(source){
         await replaceState(next);
         closeSheet();
         Object.assign(V,{y,m,date:iso(y,m,1),mode:'mes',external:false,f:'all'});
+        shareMonth(y,m);
         tab='cuadrante';render();$('#content-scroll').scrollTop=0;
       }catch(err){alert(err.message);apply.disabled=select.disabled=false;}
     };
@@ -2770,7 +2782,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Acceso a la modalidad de Indra desde Nómina y vista previa del reparto de horas por fecha.</p>
+    <p>Mejoras al unir fichas, recuperar turnos y mantener la posición del cuadrante.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -2913,7 +2925,7 @@ document.addEventListener('click',e=>{
   else if(a==='phide'){PV.hide=!PV.hide;render();}
   else if(a==='pm'){const d=new Date(PV.y,PV.m-1+Number(t.dataset.d),1);payPeriod(d.getFullYear(),d.getMonth()+1);}
   else if(a==='gonomina'||a==='paynow'){tab='nomina';currentPay(true);}
-  else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render();}
+  else if(a==='today'){const t=new Date();V.y=t.getFullYear();V.m=t.getMonth()+1;V.date=todayStr();render(true);}
   else if(a==='mode'){V.mode=t.dataset.m;render();}
   else if(a==='stats-mode'){V.statsMode=t.dataset.mode;render();$('#content-scroll').scrollTop=0;}
   else if(a==='stats-step'){
@@ -3114,9 +3126,17 @@ function mergedProfiles(keep,duplicate){
   if(!a||!b||a===b||a.archived||a.service!==S.service||b.service!==S.service)throw Error('Elige dos fichas distintas y conserva una activa.');
   let count=0;
   a.reference={...b.reference,...a.reference};
-  // El mes debe seguir visible si alguna de las dos fichas participaba en él.
-  if(a.excludedMonths)a.excludedMonths=a.excludedMonths.filter(k=>!included(b,k)||!next.plan[k]?.[duplicate]?.some(Boolean));
+  // Unir fichas nunca debe reactivar jornadas excluidas del cómputo.
+  const excluded=new Set(a.excludedMonths||[]);
   for(const [month,plan] of Object.entries(next.plan)){
+    if(included(a,month)!==included(b,month)){
+      const [active,hidden]=included(a,month)?[plan[keep],plan[duplicate]]:[plan[duplicate],plan[keep]];
+      if(active?.some(Boolean)){
+        if(hidden?.some((code,i)=>code&&active[i]!==code))
+          throw Error('Hay turnos fuera del cómputo en '+month+'. Revisa la participación de ambas fichas antes de unir.');
+        excluded.delete(month);
+      }else if(hidden?.some(Boolean))excluded.add(month);
+    }
     if(!plan[duplicate])continue;
     const dest=plan[keep]??=[];
     plan[duplicate].forEach((code,i)=>{
@@ -3127,6 +3147,7 @@ function mergedProfiles(keep,duplicate){
     });
     delete plan[duplicate];
   }
+  a.excludedMonths=[...excluded];
   for(const key of ['notes','noResp']){
     const map=next[key]||{};
     for(const k of Object.keys(map).filter(k=>k.startsWith(duplicate+'|'))){
@@ -3146,11 +3167,29 @@ function mergedProfiles(keep,duplicate){
   a.annualGoal=combine(a.annualGoal,b.annualGoal,'objetivos anuales');
   a.leave=combine(a.leave,b.leave,'vacaciones');
   if(b.travel){
-    const first=travelConfig(a.travel||b.travel),rows=new Map();
-    for(const entry of [...(a.travel?.logs||[]),...(b.travel.logs||[])])rows.set(entry.id,entry);
-    a.travel={...first,logs:[...rows.values()]};
+    const first=travelConfig(a.travel||b.travel),other=travelConfig(b.travel),rows=new Map();
+    for(const entry of [...first.logs,...other.logs]){
+      const prev=rows.get(entry.id);
+      if(prev&&['date','litres','price','discount','label'].some(k=>prev[k]!==entry[k]))
+        throw Error('Hay dos versiones del repostaje del '+entry.date+'. Revisa las dos fichas antes de unir.');
+      rows.set(entry.id,entry);
+    }
+    if(!first.station&&other.station){
+      for(const key of ['station','municipality','label','fuel','quote'])first[key]=other[key];
+    }
+    const history={...first.priceHistory};
+    for(const [key,item] of Object.entries(other.priceHistory)){
+      const previous=history[key];
+      if(!previous){history[key]=item;continue;}
+      const [older,newer]=item.checked>previous.checked?[previous,item]:[item,previous];
+      history[key]={...newer,points:mergePrices(older.points,newer.points,todayStr())};
+    }
+    a.travel={...first,priceHistory:history,logs:[...rows.values()]};
   }
-  for(const [year,slots] of Object.entries(next.rotations||{}))next.rotations[year]=slots.map(id=>id===duplicate?keep:id);
+  for(const [year,slots] of Object.entries(next.rotations||{})){
+    if(slots.includes(keep)&&slots.includes(duplicate))throw Error('Revisa la rotación de Navidad de '+year+'. Ambas fichas tienen turno.');
+    next.rotations[year]=slots.map(id=>id===duplicate?keep:id);
+  }
   const duties=next.pay.duty;
   if(duties?.[duplicate]){
     const target=duties[keep]??={};
@@ -3625,9 +3664,10 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
           Object.values(month).every(row=>Array.isArray(row)&&row.every(code=>code==null||typeof code==='string')));
     }
     function validDuty(d){
-      const flags=(table,pattern)=>table==null||record(table)&&Object.entries(table).every(([key,v])=>pattern.test(key)&&typeof v==='boolean');
-      return record(d)&&(!d.from||typeof d.from==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d.from))&&
-        flags(d.days,/^\d{4}-\d{2}-\d{2}$/)&&flags(d.adjust,/^\d{4}-\d{2}$/)&&
+      const day=k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&Number.isFinite(Date.parse(k))&&new Date(k).toISOString().slice(0,10)===k;
+      const flags=(table,valid)=>table==null||record(table)&&Object.entries(table).every(([key,v])=>valid(key)&&typeof v==='boolean');
+      return record(d)&&(d.from==null||d.from===''||day(d.from))&&(d.byHour==null||typeof d.byHour==='boolean')&&
+        flags(d.days,day)&&flags(d.adjust,validMonth)&&
         (d.categories==null||record(d.categories)&&Object.entries(d.categories).every(([k,v])=>validMonth(k)&&Object.hasOwn(PCATS,v)));
     }
     const bounded=(v,max=Number.MAX_SAFE_INTEGER)=>v==null||

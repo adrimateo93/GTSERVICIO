@@ -66,3 +66,7 @@ assert.equal(rollingLow([...history.slice(0,26),...history.slice(0,26)],today),n
 assert.deepEqual(rollingLow(history.slice(0,81),today),{period:90,count:81,tied:false});
 assert.equal(rollingLow(history.slice(0,80),today).period,60);
 assert.equal(rollingLow(history.slice(0,30),today).period,30);
+assert(!validTravel({logs:[logs[0],logs[0]]}));
+assert(!validTravel({logs:[{...logs[0],date:'2026-02-29'}]}));
+assert(validTravel({logs:[{...logs[0],date:'2028-02-29'}]}));
+assert(!validTravel({priceHistory:{'11-diesel':{points:'bad'}}}));
