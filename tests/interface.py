@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile,swapSet,planSwap,undoSwap,undoLatest,monthlyEditor,referenceCode,exportPDF,parseAllPages};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -705,6 +705,89 @@ with sync_playwright() as pw:
     p.select_option('[data-a=payyear]', '2030')
     assert p.input_value('[data-a=payperiod]')=='2'
     assert 'Algo ha fallado' not in p.inner_text('#view')
+    p.evaluate('''async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {swapSet,planSwap,undoSwap,undoLatest,monthlyEditor,previewImport,applyImport,closeSheet,shareMonth,backup,restoreBackup,referenceCode}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const k='2026-12',d=k+'-31',jan='2027-01-01',a=s.workers[0],b=s.workers[1],alerts=[];
+      window.alert=msg=>{alerts.push(msg)};window.confirm=()=>true;
+      s.plan={[k]:{w0:[...Array(30).fill(null),'M'],w1:[...Array(30).fill(null),'T']},'2027-01':{w0:['L'],w1:['N']}};
+      s.external=[];s.history=[];s.swaps=[];s.edits=[];
+      shareMonth(2026,12);
+      a.excludedMonths=[];b.excludedMonths=[];
+      check(!planSwap('cobertura','w0',d,'w1').ch.length,'Una cobertura no puede borrar otra jornada');
+      s.plan[k].w1[30]='L';
+      const changes=planSwap('cruce','w0',d,'w1',jan).ch;
+      check(changes.length===4,'Cruce entre diciembre y enero');
+      a.reference={};b.reference={};
+      const swap={id:'cruce1',ts:Date.now(),type:'cruce',changes};
+      s.swaps.push(swap);
+      for(const c of changes)s.plan[c.date.slice(0,7)][c.wid][+c.date.slice(-2)-1]=c.to;
+      check(swapSet().size===4,'Marcas de cambio');
+      s.plan[k].w1[30]='T';
+      undoSwap(swap.id);
+      check(s.plan[k].w1[30]==='T'&&!swap.undone&&!swapSet().size,'Conservar edición posterior');
+      s.plan[k].w1[30]='M';b.excludedMonths=[k];
+      undoSwap(swap.id);
+      check(s.plan[k].w1[30]==='M'&&!swap.undone,'Proteger turno oculto');
+      b.excludedMonths=[];
+      const team=s.workers;s.workers=team.filter(w=>w.id!=='w1');undoSwap(swap.id);s.workers=team;
+      check(alerts.length===3&&!swap.undone,'Proteger fichas eliminadas');
+      check(undoSwap(swap.id)&&swap.undone&&s.plan[k].w0[30]==='M'&&s.plan['2027-01'].w1[0]==='N'&&s.history.length===1,'Deshacer cruce completo');
+      s.plan[k].w0=['M','T','L'];a.reference={[k]:{cells:['M','T','L'],imported:false}};
+      const row=cells=>({months:[{year:2026,month:12,workers:[{profileId:a.id,name:a.name,cells,doubtful:[],reported:[]}]}]});
+      previewImport(row(['N',null,null,'M']),'test.pdf',null,true);
+      await applyImport();
+      check(s.plan[k].w0[0]==='M'&&s.plan[k].w0[3]==='M'&&referenceCode(a,k+'-02')==='T','Referencia anterior en importación parcial');
+      previewImport(row(['N','L']),'test.pdf',null,true);
+      check(window.__imp.changes.length===2&&window.__imp.changes.every(c=>!c.on),'Respetar selección al reimportar dos veces');
+      closeSheet();
+      monthlyEditor('w0',k);
+      document.querySelector('[data-brush="T"]').click();
+      document.querySelector('#plan-days [data-index="0"]').click();
+      document.querySelector('#plan-base').click();
+      check(s.plan[k].w0[0]==='T'&&referenceCode(a,k+'-01')==='T','Definir como original');
+      check(undoLatest()&&s.plan[k].w0[0]==='M'&&referenceCode(a,k+'-01')==='M','Recuperar también la referencia');
+      const copy=JSON.parse(JSON.stringify(await backup()));
+      alerts.length=0;
+      for(const mutate of [b=>b.swaps[0].changes[0].date='2026-02-31',b=>b.edits=[{changes:[null]}],
+        b=>b.lastAction={changes:[{wid:'w0',date:d}]},b=>b.workers[0].reference[k].kept=[40]]){
+        const bad=structuredClone(copy);mutate(bad);await restoreBackup(null,bad);
+        check(alerts.pop()?.includes('Se conserva'),'Rechazar historial dañado');
+      }
+      await restoreBackup(null,copy);
+      check(!alerts.length&&JSON.parse(localStorage.gs_v1).swaps[0].undone,'Cargar historial válido');
+    }''')
+    p.evaluate("""async()=>{
+      const {S}=await import(document.querySelector('script[type=module]').src);
+      testApp.shareMonth(2028,2);
+      S.workers=S.workers.slice(0,2);S.config.holidays=[];S.config.weekendIsFestive=true;S.pay.festCrit='natural';
+      S.workers[0].name='Nombre Uno Apellido';
+      S.workers[1].name='Nombre Dos Apellido';
+      S.workers.forEach(w=>w.excludedMonths=[]);
+      S.plan['2028-02']={w0:['M','N','L','T','V','N12',...Array(22).fill(null),'D12'],w1:Array(29).fill('M')};
+    }""")
+    with p.expect_download() as downloaded:
+        p.evaluate('testApp.exportPDF()')
+    data=downloaded.value.path().read_bytes()
+    assert data.startswith(b'%PDF')
+    parsed=p.evaluate("""async data=>{
+      pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+      const {S}=await import(document.querySelector('script[type=module]').src);
+      const doc=await pdfjsLib.getDocument({data:new Uint8Array(data)}).promise;
+      const page=await doc.getPage(1),height=page.getViewport({scale:1}).height;
+      const items=(await page.getTextContent()).items.map(it=>({x:it.transform[4],y:height-it.transform[5],w:it.width,str:it.str}));
+      return testApp.parseAllPages([items],S.shifts.map(s=>s.code),S.shifts);
+    }""",list(data))
+
+    assert not parsed['skipped'] and len(parsed['months'])==1
+    feb=parsed['months'][0]
+    assert (feb['year'],feb['month'],feb['days'])==(2028,2,29)
+    one,two=feb['workers']
+    assert [one['name'],two['name']]==['Nombre Uno Apellido','Nombre Dos Apellido']
+    assert one['cells']==['M','N','L','T','V','N12']+[None]*22+['D12']
+    assert two['cells']==['M']*29
+    assert one['reported']==[48,16,5] and two['reported']==[232,0,64]
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))

@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||107;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||108;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -1314,9 +1314,35 @@ function vInicio(){
   if(m&&!visible.length)h+='<button class="btn sec" data-a="home-settings">Personalizar Inicio</button>';
   return h+'</div>';
 }
-const swapSet=()=>new Set(S.swaps.filter(x=>!x.undone).flatMap(x=>x.changes.map(c=>c.wid+'|'+c.date)));
+const calendarDate=k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&Number.isFinite(Date.parse(k))&&new Date(k).toISOString().slice(0,10)===k;
+function validChange(c){
+  return c&&typeof c.wid==='string'&&!!c.wid&&calendarDate(c.date)&&
+    ['from','to'].every(key=>Object.hasOwn(c,key)&&(c[key]===null||typeof c[key]==='string'));
+}
+function reversible(action){
+  if(!action||action.undone||!Array.isArray(action.changes)||!action.changes.length)return false;
+  const seen=new Set(),active=new Set(workers().map(w=>w.id));
+  return action.changes.every(c=>{
+    if(!validChange(c)||!active.has(c.wid)||!enrolled(c.wid,c.date))return false;
+    const key=c.wid+'|'+c.date;
+    if(seen.has(key)||!S.plan[c.date.slice(0,7)]?.[c.wid])return false;
+    seen.add(key);
+    return codeOn(c.wid,c.date)===c.to&&(!c.from||!!shiftBy(c.from));
+  });
+}
+function swapSet(){
+  const marks=new Set(),byId=new Map(workers().map(w=>[w.id,w]));
+  for(const action of S.swaps){
+    if(!reversible(action))continue;
+    for(const c of action.changes){
+      const worker=byId.get(c.wid);
+      if(!worker.reference?.[c.date.slice(0,7)]||referenceCode(worker,c.date)!==c.to)marks.add(c.wid+'|'+c.date);
+    }
+  }
+  return marks;
+}
 const mondayOf=d=>{const [y,m,dd]=d.split('-').map(Number);return addDays(d,-((dow(y,m,dd)+6)%7));};
-function hoursFor(wid,dates){let t=0,n=0,f=0;for(const d of dates){const r=breakdown(shiftBy(codeOn(wid,d)),d,S.config);t+=r.total;n+=r.night;f+=S.pay.festCrit==='natural'?r.festiveNat:r.festive;}return {total:t/60,night:n/60,festive:f/60};}
+function hoursFor(wid,dates){let t=0,n=0,f=0;for(const d of dates){const r=breakdown(shiftBy(codeOn(wid,d)),d,S.config);t+=r.total;n+=r.night;f+=S.pay.festCrit==='natural'?r.festiveNat:r.festive;}return {total:n1(t/60),night:n1(n/60),festive:n1(f/60)};}
 
 const snapshotKey='daily-snapshots';
 let snapshotDay='';
@@ -2071,6 +2097,7 @@ function monthlyEditor(id=V.f,period=planningMonth()){
       member.reference??={};
       member.reference[period]={cells:cells(y,m,member.id),imported:false};
     }
+    S.lastAction={type:'version',ts:S.history[0].ts};
     save();closeSheet();render();
   };
   if($('#last-undo'))$('#last-undo').onclick=()=>{
@@ -2086,7 +2113,10 @@ function monthlyEditor(id=V.f,period=planningMonth()){
     saveVersion('Antes de editar '+MES[m-1]+' '+y);
     edits.forEach(c=>putCell(c.wid,c.date,c.to));
     if(edits.length)recordEdits(edits);
-    if(asBase){w.reference??={};w.reference[period]={cells:draft.slice(),imported:false};}
+    if(asBase){
+      w.reference??={};w.reference[period]={cells:draft.slice(),imported:false};
+      S.lastAction={type:'version',ts:S.history[0].ts};
+    }
     Object.assign(V,{y,m,mode:'mes',f:'all',date:iso(y,m,1)});
     box.allowClose=null;save();closeSheet();render();
     $('#content-scroll').scrollTop=0;
@@ -2447,8 +2477,10 @@ function vCuadrante(){
     h+=`</table></div>`;
   }
   h+=`<h2>Horas · nocturnas · festivas</h2><div class="card">`+ws.map(w=>{const hh=hoursFor(w.id,dates),iss=mode==='mes'?planningIssues(w.id,V.y,V.m):[];return `<div class="wl"><span class="dot" style="background:${w.color}"></span><b>${esc(wname(w))}</b><span class="sp"></span><span>${hh.total}h</span><span class="muted" style="font-size:12.5px">N ${hh.night} · F ${hh.festive}</span>${iss.length?`<span class="warn" data-a="iss" data-w="${w.id}">⚠${iss.length}</span>`:''}</div>`;}).join('')+`</div>`;
-  if(S.swaps.length)h+=`<details class="card"><summary>Historial de cambios de turno</summary><div>`+S.swaps.slice(0,6).map(x=>`<div class="chg" ${x.undone?'style="opacity:.5"':''}><b>${x.type==='mismo'?'Intercambio':x.type==='cruce'?'Cambio cruzado':'Sustitución'}</b> · ${new Date(x.ts).toLocaleDateString('es-ES')}${x.undone?' · deshecho':''}<br>${x.changes.map(c=>`${esc(wname(S.workers.find(w=>w.id===c.wid)||{name:'?'}))} ${c.date.slice(8)}/${c.date.slice(5,7)}: ${esc(c.from||'—')}→${esc(c.to||'—')}`).join(' · ')}${x.note?`<br><i>${esc(x.note)}</i>`:''}${x.undone?'':` <button class="btn sec sm" data-a="unswap" data-id="${x.id}">Deshacer</button>`}</div>`).join('')+`</div>`;
-  if(S.swaps.length)h+='</details>';
+  const shownDates=new Set(dates),shownWorkers=new Set(ws.map(w=>w.id));
+  const history=S.swaps.filter(x=>x.changes.some(c=>shownDates.has(c.date)&&shownWorkers.has(c.wid)));
+  if(history.length)h+=`<details class="card"><summary>Historial de cambios de turno</summary><div>`+history.slice(0,6).map(x=>`<div class="chg" ${x.undone?'style="opacity:.5"':''}><b>${x.type==='mismo'?'Intercambio':x.type==='cruce'?'Cambio cruzado':'Sustitución'}</b> · ${new Date(x.ts).toLocaleDateString('es-ES')}${x.undone?' · deshecho':''}<br>${x.changes.map(c=>`${esc(wname(S.workers.find(w=>w.id===c.wid)||{name:'?'}))} ${c.date.slice(8)}/${c.date.slice(5,7)}: ${esc(c.from||'—')}→${esc(c.to||'—')}`).join(' · ')}${x.note?`<br><i>${esc(x.note)}</i>`:''}${x.undone?'':!reversible(x)?' · Ya no se puede deshacer':` <button class="btn sec sm" data-a="unswap" data-id="${x.id}">Deshacer</button>`}</div>`).join('')+`</div>`;
+  if(history.length)h+='</details>';
   const used=new Set(['M','T','N','L','V','B','D12','N12']);ws.forEach(w=>dates.forEach(d=>{const c=codeOn(w.id,d);if(c)used.add(c);}));
   h+=`<details class="card"><summary>Colores y códigos de turno</summary><div class="sw">${S.shifts.filter(x=>used.has(x.code)).map(x=>`<b style="color:${shiftInk(x.color)};background:${x.color}">${esc(x.code)} ${esc(x.name)}</b>`).join('')}</div><div class="hint">Azul · fin de semana · Ámbar · festivo · Mantén pulsado un nombre para ver acciones</div></details>`;
   return h;
@@ -3551,7 +3583,7 @@ function previewImport(res,fname,file,reviewed=false){
       const old=existing[i];
       if(c===old)return;
       // Comparar por día evita que una revisión del PDF deshaga otros cambios.
-      const manual=original?(original[i]||null)!==(old||null)||(!reference.imported&&!!old):!!old;
+      const manual=original?(original[i]||null)!==(old||null)||(!reference.imported&&!!old)||reference.kept?.includes(i+1):!!old;
       if(old||manual)changes.push({y:m.year,m:m.month,wid:ex.id,name:ex.name,d:i+1,from:old,to:c,on:!manual});
       else nuevas++;
     });
@@ -3637,7 +3669,17 @@ async function applyImport(){
     let ex=workers().find(x=>x.id===w.profileId);
     if(!ex){ex={id:w.profileId,service:S.service,name:w.name,color:COLORS[S.workers.length%COLORS.length],responsable:false,notes:norm(w.name)==='POR DETERMINAR'?'Puesto sin asignar':''};S.workers.push(ex);}
     ex.reference??={};
-    ex.reference[mkey(m.year,m.month)]={imported:true,cells:[...w.cells]};
+    const key=mkey(m.year,m.month),previous=ex.reference[key];
+    const prior=storedCells(m.year,m.month,ex.id);
+    // Las casillas sin lectura o descartadas en la vista previa no cambian la referencia.
+    const kept=[];
+    const reference=prior.map((code,i)=>{
+      const incoming=w.cells[i],ignored=skip.has(`${ex.id}|${m.year}|${m.month}|${i+1}`);
+      if(incoming&&!ignored)return incoming;
+      if(ignored||previous?.kept?.includes(i+1)||(!previous?.imported&&code))kept.push(i+1);
+      return previous?previous.cells[i]||null:code;
+    });
+    ex.reference[key]={imported:true,cells:reference,kept};
     if(w.rename&&ex.name!==w.rename){
       ex.importAliases=[...new Set([...(ex.importAliases||[]),ex.name])];
       ex.name=w.rename;
@@ -3752,14 +3794,16 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       return record(plan)&&Array.isArray(team)&&!duplicateIds(team)&&
         team.every(w=>typeof w?.id==='string'&&w.id&&typeof w.name==='string'&&
           (w.excludedMonths==null||Array.isArray(w.excludedMonths)&&w.excludedMonths.every(validMonth))&&
-          validTable(w.reference,(ref,k)=>validMonth(k)&&Array.isArray(ref?.cells)))&&
+          validTable(w.reference,(ref,k)=>validMonth(k)&&Array.isArray(ref?.cells)&&
+            ref.cells.every(c=>c==null||typeof c==='string')&&
+            (ref.kept==null||Array.isArray(ref.kept)&&ref.kept.every(day=>Number.isInteger(day)&&day>0&&day<=31))))&&
         Object.entries(plan).every(([key,month])=>validMonth(key)&&record(month)&&
           Object.entries(month).every(([id,row])=>Array.isArray(row)&&
             (!strict||ids.has(id)||!row.some(Boolean))&&!row.slice(daysInMonth(...key.split('-').map(Number))).some(Boolean)&&
             row.every(code=>code==null||typeof code==='string'&&(!strict||!code||codes.has(code)))));
     }
     function validDuty(d){
-      const day=k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&Number.isFinite(Date.parse(k))&&new Date(k).toISOString().slice(0,10)===k;
+      const day=calendarDate;
       const flags=(table,valid)=>table==null||record(table)&&Object.entries(table).every(([key,v])=>valid(key)&&typeof v==='boolean');
       return record(d)&&(d.from==null||d.from===''||day(d.from))&&(d.byHour==null||typeof d.byHour==='boolean')&&
         flags(d.days,day)&&flags(d.adjust,validMonth)&&
@@ -3775,6 +3819,7 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       bounded(p.irpfFix,47)&&typeof p.resp==='boolean'&&['hora','pct'].includes(p.respMode)&&
       Object.hasOwn(PCATS,p.cat)&&typeof p.ingreso==='string'&&validDuty({from:p.ingreso})&&
       ['pgMar','pgJul','pgNav'].every(k=>['int','pro'].includes(p[k]));
+    const validLog=x=>Array.isArray(x?.changes)&&x.changes.every(validChange);
     const hours=v=>bounded(v,744)&&+v>0;
     if(restored.workers.some(w=>!validTravel(w?.travel))||!validTable(restored.rotations,v=>Array.isArray(v)&&v.length===4&&v.every(id=>typeof id==='string')))throw Error('Revisa los repostajes y la rotación de Navidad en la copia.');
     if(!record(restored.config)||!validTable(restored.config.hoursByMonth,(v,k)=>validMonth(k)&&hours(v))||
@@ -3791,7 +3836,7 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       restored.services.some(s=>!s?.id||typeof s.name!=='string')||duplicateIds(restored.services)||
       restored.shifts.some(s=>!s?.code||typeof s.code!=='string'||!['work','absence','off'].includes(s.kind)||(s.kind==='work'&&(!validTime(s.start)||!validTime(s.end)||s.start===s.end)))||
       new Set(restored.shifts.map(s=>s.code)).size!==restored.shifts.length||
-      !Array.isArray(restored.history)||!Array.isArray(restored.swaps)||restored.swaps.some(x=>!Array.isArray(x?.changes))||
+      !Array.isArray(restored.history)||!Array.isArray(restored.swaps)||duplicateIds(restored.swaps)||!restored.swaps.every(validLog)||
       restored.tasks.some(t=>!t?.id||typeof t.title!=='string'||(t.sub!=null&&!Array.isArray(t.sub)))||duplicateIds(restored.tasks)||
       !record(restored.payM)||Object.values(restored.payM).some(mm=>!record(mm))||
       !record(restored.pay)||(restored.pay.cat!=null&&!Object.hasOwn(PCATS,restored.pay.cat))||
@@ -3799,7 +3844,8 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       !record(restored.noResp)||!record(restored.notes)||
       !validRoster(state.plan,restored.workers,true)||restored.workers.some(w=>!validProfile(w.payProfile))||duplicateIds(restored.external||[])||
       (restored.me!=null&&restored.me!==''&&!restored.workers.some(w=>w.id===restored.me))||
-      (restored.edits!=null&&(!Array.isArray(restored.edits)||restored.edits.some(e=>!Array.isArray(e?.changes))))||
+      (restored.edits!=null&&(!Array.isArray(restored.edits)||!restored.edits.every(validLog)))||
+      (restored.lastAction!=null&&(restored.lastAction.type==='version'?!Number.isFinite(restored.lastAction.ts):!validLog(restored.lastAction)))||
       restored.history.some(h=>!h||h.shifts!=null&&(!Array.isArray(h.shifts)||h.shifts.some(s=>!s?.code))||!validRoster(JSON.parse(h.plan),JSON.parse(h.workers)))||
       (restored.external||[]).some(job=>!job?.id||!restored.workers.some(w=>w.id===job.owner)||!usableJob(job)||!bounded(job.km)||!bounded(job.plus)||job.armed!=null&&typeof job.armed!=='boolean'))
       throw new Error('Hay datos incompletos o repetidos. Se conserva la información actual.');
@@ -3854,6 +3900,7 @@ const hex=c=>{const n=parseInt((c||'#64748b').slice(1),16);return [n>>16&255,n>>
 function exportPDF(){
   const J=window.jspdf&&window.jspdf.jsPDF;if(!J){alert('No se cargó el módulo de PDF.');return;}
   if(!xScope().length)return alert('Sin vigilantes seleccionados para este mes.');
+  const SWAPS=swapSet();
   const ws=xScope(),y=V.y,m=V.m,n=daysInMonth(y,m),doc=new J({orientation:'landscape',unit:'mm',format:'a4'});
   const x0=10,nameW=52,hW=30,cw=(297-20-nameW-hW)/n,rh=8;let yy=18;
   const head=()=>{doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text(`${S.services.find(s=>s.id===S.service).name} · ${MES[m-1]} ${y}`,x0,12);yy=18;
@@ -3867,14 +3914,14 @@ function exportPDF(){
     doc.text(w.name,x0+5,yy+rh/2+1);doc.setFontSize(7.5);
     c.forEach((code,i)=>{const x=x0+nameW+i*cw;if(code){const s=shiftBy(code),[r2,g2,b2]=hex(s?s.color:'#64748b');doc.setFillColor(r2,g2,b2);doc.roundedRect(x+0.3,yy+0.5,cw-0.6,rh-1,0.8,0.8,'F');doc.setTextColor(255);doc.setFontSize(code.length>2?5:6.5);doc.setFont('helvetica','bold');doc.text(code,x+cw/2,yy+rh/2+1,{align:'center'});}
       if(SWAPS.has(w.id+'|'+iso(y,m,i+1))){doc.setDrawColor(20);doc.setLineDashPattern([0.6,0.6],0);doc.rect(x+0.3,yy+0.5,cw-0.6,rh-1);doc.setLineDashPattern([],0);}});
-    doc.setTextColor(20);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text(`${h.total}   ${h.night}   ${h.festive}`,x0+nameW+n*cw+2,yy+rh/2+1);
+    doc.setTextColor(20);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text(`${n1(h.total)}   ${n1(h.night)}   ${n1(h.festive)}`,x0+nameW+n*cw+2,yy+rh/2+1);
     doc.setDrawColor(220);doc.line(x0,yy+rh,x0+nameW+n*cw+hW,yy+rh);yy+=rh;}
   yy+=6;doc.setFontSize(7);let lx=x0;const used=new Set();ws.forEach(w=>cells(y,m,w.id).forEach(c=>c&&used.add(c)));
   S.shifts.filter(s=>used.has(s.code)).forEach(s=>{const [r,g,b]=hex(s.color);doc.setFillColor(r,g,b);doc.rect(lx,yy-2.5,4,4,'F');doc.setTextColor(30);const t=`${s.code} ${s.name}${s.start?` ${s.start}-${s.end}`:''}`;doc.text(t,lx+5.5,yy+0.7);lx+=doc.getTextWidth(t)+11;if(lx>250){lx=x0;yy+=6;}});
   doc.setTextColor(120);doc.text('Recuadro discontinuo = turno modificado por un cambio registrado',x0,yy+8);
   shareFile(doc.output('blob'),`cuadrante-${mkey(y,m)}.pdf`);
 }
-const SWAPS={has:k=>swapSet().has(k)};
+
 function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
 function exportICS(){
   const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero tu nombre en Ajustes → Mi perfil (o un vigilante en «Quién»).');return;}
@@ -4424,10 +4471,12 @@ function planSwap(type,a,da,b,db){
   if(type==='mismo'){const cB=codeOn(b,da);if(cA===cB)warn.push('Los dos tienen el mismo turno ese día: no cambia nada.');ch.push({wid:a,date:da,from:cA,to:cB},{wid:b,date:da,from:cB,to:cA});}
   else{
     if(isFree(cA))return {ch,warn:[`${nm(a)} no tiene turno de trabajo el ${da}.`]};
+    if(!isFree(codeOn(b,da)))return {ch:[],warn:[nm(b)+' ya trabaja el '+dateShort(da)+'. Revisa el turno antes de asignar la cobertura.']};
     if(codeOn(b,da)&&codeOn(b,da)!=='L')warn.push(`Se sustituirá ${codeOn(b,da)} de ${nm(b)} el ${da}.`);
     ch.push({wid:b,date:da,from:codeOn(b,da),to:cA},{wid:a,date:da,from:cA,to:'L'});
     if(type==='cruce'){const cB=codeOn(b,db);
       if(isFree(cB))return {ch:[],warn:[`${nm(b)} no tiene turno de trabajo el ${db}.`]};
+      if(!isFree(codeOn(a,db)))return {ch:[],warn:[nm(a)+' ya trabaja el '+dateShort(db)+'. Revisa el turno antes de asignar la cobertura.']};
       if(codeOn(a,db)&&codeOn(a,db)!=='L')warn.push(`Se sustituirá ${codeOn(a,db)} de ${nm(a)} el ${db}.`);
       ch.push({wid:a,date:db,from:codeOn(a,db),to:cB},{wid:b,date:db,from:cB,to:'L'});}
   }
@@ -4531,11 +4580,17 @@ function swapSheet(preW,preD,substitute){
     saveVersion('Antes de un cambio de turno');
     plan.ch.forEach(c=>putCell(c.wid,c.date,c.to));S.swaps.unshift({id:uid(),ts:Date.now(),type:$('#sty').value,note:$('#snt').value,changes:plan.ch.map(({wid,date,from,to})=>({wid,date,from,to}))});S.lastAction={changes:S.swaps[0].changes,swap:S.swaps[0].id};save();closeSheet();render();};
 }
-function undoSwap(id){const x=S.swaps.find(s=>s.id===id);if(!x)return;
-  const conflict=x.changes.filter(c=>codeOn(c.wid,c.date)!==c.to);
-  if(conflict.length&&!confirm('Algunas casillas se han modificado después de este cambio. ¿Deshacer igualmente?'))return;
+function undoSwap(id){
+  const x=S.swaps.find(s=>s.id===id);
+  if(!reversible(x))return alert('El cuadrante o las fichas han cambiado. Se conservan los turnos actuales.');
   if(!allowEdits(x.changes.map(c=>({...c,to:c.from}))))return;
-  x.changes.forEach(c=>putCell(c.wid,c.date,c.from));x.undone=true;delete S.lastAction;save();render();}
+  if(!confirm('¿Deshacer el cambio de '+x.changes.length+' casillas? Se guardará una versión del cuadrante.'))return;
+  saveVersion('Antes de deshacer un cambio de turno');
+  x.changes.forEach(c=>putCell(c.wid,c.date,c.from));
+  x.undone=true;
+  if(S.lastAction?.swap===id||S.lastAction?.type==='version')delete S.lastAction;
+  save();render();return true;
+}
 
 // ---------- código de acceso ----------
 function setPin(){
@@ -4678,7 +4733,8 @@ document.addEventListener('click',e=>{if(pressed&&pressed.contains(e.target)){e.
 function saveVersion(desc){
   const team=S.workers.map(({id,name,reference,excludedMonths})=>({id,name,reference,excludedMonths}));
   const shifts=S.shifts.map(({code,kind,start,end})=>({code,kind,start,end}));
-  S.history.unshift({ts:Date.now(),desc,shifts,plan:JSON.stringify(S.plan),workers:JSON.stringify(team)});
+  const ts=Math.max(Date.now(),(Number(S.history[0]?.ts)||0)+1);
+  S.history.unshift({ts,desc,shifts,plan:JSON.stringify(S.plan),workers:JSON.stringify(team)});
   S.history=S.history.slice(0,15);
 }
 // Las versiones solo afectan al cuadrante. La ficha personal pertenece al estado actual.
@@ -4811,11 +4867,14 @@ function undoLatest(){
     if(!restoreVersion(v))return;
     render();return true;
   }else{
+    if(op.swap)return undoSwap(op.swap);
+    if(!reversible(op))return alert('El cuadrante ha cambiado. Revisa las versiones en Archivos.');
     if(!allowEdits(op.changes.map(c=>({...c,to:c.from}))))return;
-    if(op.changes.some(c=>!enrolled(c.wid,c.date)||codeOn(c.wid,c.date)!==c.to||!workers(true).some(w=>w.id===c.wid)))return alert('El cuadrante ha cambiado. Revisa las versiones en Archivos.');
-    if(!confirm('¿Deshacer el último cambio de '+op.changes.length+' casilla(s)?'))return;
+    const periods=[...new Set(op.changes.map(c=>c.date.slice(0,7)))];
+    if(!confirm('¿Deshacer el último cambio de '+op.changes.length+' casilla(s) en '+periods.join(', ')+'?'))return;
+    saveVersion('Antes de deshacer una edición');
     op.changes.forEach(c=>putCell(c.wid,c.date,c.from));
-    const log=op.swap?S.swaps.find(x=>x.id===op.swap):S.edits?.find(x=>x.ts===op.ts);
+    const log=S.edits?.find(x=>x.ts===op.ts&&JSON.stringify(x.changes)===JSON.stringify(op.changes));
     if(log)log.undone=true;
   }
   delete S.lastAction;save();render();return true;
