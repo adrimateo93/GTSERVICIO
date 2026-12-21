@@ -104,7 +104,7 @@ export function servicePanel({state,$,esc,uid,norm,todayStr,save,render,sheet,cl
  }
  function complete(t,done){
    t.done=done;t.doneAt=done?Date.now():null;
-   if(done&&t.rep&&t.due&&!t.nextId){
+   if(done&&t.rep&&t.due&&!state().tasks.some(row=>row.id===t.nextId)){
      const dt=new Date(t.due);
      if(Number.isFinite(+dt)){
        const anchor=t.anchor||dt.getDate();

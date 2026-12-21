@@ -968,16 +968,56 @@ with sync_playwright() as pw:
     }''')
     assert result==[0.25,False,False,0,True],result
     assert not errors, errors
+    from journeys import check_journeys
+    check_journeys(browser,root,f'http://127.0.0.1:{server.server_port}/')
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))
     offline.goto(f'http://127.0.0.1:{server.server_port}/')
     offline.wait_for_function('async () => !!(await navigator.serviceWorker.getRegistration())?.active', timeout=15000)
     offline.wait_for_function('navigator.serviceWorker.controller?.state === "activated"', timeout=10000)
+    # El navegador puede mantener red en el service worker. Desconectar también el servidor.
+    server.shutdown()
+    server.server_close()
     offline.context.set_offline(True)
     response = offline.goto(f'http://127.0.0.1:{server.server_port}/?offline-test=1')
     assert response.from_service_worker
     offline.wait_for_selector('[data-a=start-backup]')
     assert not errors, errors
+    # Guardar y abrir registros sin conexión, con bloqueo de pantalla.
+    offline.set_default_timeout(10000)
+    offline.click('[data-t=tareas]')
+    offline.click('[data-sv=new]')
+    offline.fill('#tt','Registro sin conexión')
+    offline.select_option('#tk','Incidencias')
+    offline.click('#tsv')
+    offline.click('[data-t=ajustes]')
+    def open_security():
+        if not offline.locator('[data-group=copias][open]').count():
+            offline.click('[data-group=copias] > summary')
+        offline.click('[data-a=pin]')
+    open_security()
+    offline.fill('#new-pin','0147')
+    offline.fill('#repeat-pin','0147')
+    offline.click('#secret-form button')
+    offline.wait_for_selector('#sheet',state='hidden')
+    assert offline.reload().from_service_worker
+    offline.wait_for_selector('#lock')
+    assert offline.evaluate("document.querySelector('#tabs').inert")
+    offline.fill('#pin','0147')
+    offline.click('#unlock')
+    offline.wait_for_selector('#lock',state='hidden')
+    offline.click('[data-t=tareas]')
+    assert offline.inner_text('.task-open strong')=='Registro sin conexión'
+    offline.click('[data-t=ajustes]')
+    open_security()
+    offline.fill('#old-pin','0147')
+    offline.once('dialog',lambda dialog:dialog.accept())
+    offline.click('#secret-form button[value=remove]')
+    offline.wait_for_selector('#sheet',state='hidden')
+    assert offline.reload().from_service_worker
+    offline.wait_for_selector('#tabs button')
+    assert offline.is_hidden('#lock') and offline.evaluate('!JSON.parse(localStorage.gs_v1).pinHash')
+    assert not errors,errors
+    print('Guardar, recargar, desbloquear y recuperar una incidencia sin conexión OK')
     browser.close()
-server.shutdown()
 print('Interfaz, copia, cuadrante y nómina OK')

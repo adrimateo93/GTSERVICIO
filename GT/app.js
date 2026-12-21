@@ -1,10 +1,10 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=110';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=112';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||112;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||113;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
-import {servicePanel,late,kind as recordKind} from './service.js?v=109';
+import {servicePanel,late,kind as recordKind} from './service.js?v=113';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js?v=89';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
@@ -1088,9 +1088,9 @@ function readWidget(){
   try{
     if(hash.length<=4096&&hash.startsWith('#widget=')){
       const rows=JSON.parse(decodeURIComponent(hash.slice(8)));
-      if(Array.isArray(rows)&&rows.length===7&&rows.every(row=>Array.isArray(row)&&row.length>=3&&
-        row.every(s=>typeof s==='string'&&s.length<=24)&&/^\d{4}-\d{2}-\d{2}$/.test(row[0])&&
-        row.slice(2).every(t=>!t||/^\d\d:\d\d–\d\d:\d\d$/.test(t))))widgetVisit=rows;
+      if(Array.isArray(rows)&&rows.length===7&&rows.every((row,i)=>Array.isArray(row)&&row.length>=3&&
+        row.every(s=>typeof s==='string'&&s.length<=24)&&calendarDate(row[0])&&(!i||row[0]===addDays(rows[0][0],i))&&
+        row.slice(2).every(t=>!t||/^(?:[01]\d|2[0-3]):[0-5]\d–(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))))widgetVisit=rows;
     }
   }catch{}
   return true;
@@ -2249,7 +2249,8 @@ function messageSheet(){
     <p id="wa-status" role="status" class="muted"></p>`);
   const month=$('#wa-month'),kind=$('#wa-kind'),box=$('#wa-changes'),draft=$('#wa-text');
   const open=$('#wa-open'),copy=$('#wa-copy'),status=$('#wa-status');
-  let rows=[],generated='',previousMonth=month.value,previousKind=kind.value;
+  let rows=[],generated='',previousMonth=month.value,previousKind=kind.value,copied=null;
+  $('#sheetbox').allowClose=()=>draft.value===generated||draft.value===copied||confirm('¿Descartar el mensaje editado sin copiarlo?');
   function refresh(){
     open.disabled=copy.disabled=!draft.value.trim();
     status.textContent='Elige el grupo o el contacto y confirma el envío en WhatsApp.';
@@ -2281,7 +2282,7 @@ function messageSheet(){
   month.onchange=kind.onchange=box.onchange=update;
   draft.oninput=refresh;
   copy.onclick=async()=>{
-    try{await navigator.clipboard.writeText(draft.value);status.textContent='Mensaje copiado.';}
+    try{const text=draft.value;await navigator.clipboard.writeText(text);copied=text;status.textContent='Mensaje copiado.';}
     catch{draft.focus();draft.select();status.textContent='Texto seleccionado. Usa la opción Copiar del dispositivo.';}
   };
   open.onclick=()=>{
@@ -2944,7 +2945,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Tipo de cobro por vigilante y revisión de descuentos y pluses al unir fichas.</p>
+    <p>Mejoras al exportar CSV, editar mensajes y gestionar tareas periódicas.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -4010,11 +4011,15 @@ async function shareFile(blob,name){
 }
 const download=(name,txt,type)=>shareFile(new Blob([txt],{type}),name);
 const xScope=(year=false)=>(V.xw&&V.xw!=='all'?workers(true).filter(w=>w.id===V.xw):workers()).filter(w=>year?MES.some((_,i)=>included(w,mkey(V.y,i+1))):included(w,mkey(V.y,V.m)));
-function exportCSV(){if(!xScope().length)return alert('Sin vigilantes seleccionados para este mes.');const n=daysInMonth(V.y,V.m);const rows=[['Vigilante',...[...Array(n)].map((_,i)=>i+1),'Horas','Nocturnas','Festivas']];xScope().forEach(w=>{const c=cells(V.y,V.m,w.id),h=monthHours(c,V.y,V.m,S.shifts,S.config);rows.push([w.name,...c.map(x=>x||''),h.total,h.night,h.festive]);});download(`cuadrante-${mkey(V.y,V.m)}.csv`,'\ufeff'+rows.map(r=>r.map(x=>`"${x}"`).join(';')).join('\n'),'text/csv');}
+function csvField(value){
+  const text=String(value);
+  return '"'+text.replace(/"/g,'""')+'"';
+}
+function exportCSV(){if(!xScope().length)return alert('Sin vigilantes seleccionados para este mes.');const n=daysInMonth(V.y,V.m);const rows=[['Vigilante',...[...Array(n)].map((_,i)=>i+1),'Horas','Nocturnas','Festivas']];xScope().forEach(w=>{const c=cells(V.y,V.m,w.id),h=monthHours(c,V.y,V.m,S.shifts,S.config);rows.push([w.name,...c.map(x=>x||''),h.total,h.night,h.festive]);});download(`cuadrante-${mkey(V.y,V.m)}.csv`,'\ufeff'+rows.map(r=>r.map(csvField).join(';')).join('\r\n'),'text/csv;charset=utf-8');}
 function exportXLSX(){
   if(!window.XLSX){alert('No se cargó el módulo de Excel.');return;}
   const ws=xScope(true),wb=XLSX.utils.book_new(),months=Object.keys(S.plan).filter(k=>k.startsWith(V.y+'-')).sort();
-  if(!months.length){alert('No hay datos en '+V.y);return;}
+  if(!ws.length||!months.some(key=>ws.some(w=>included(w,key)&&S.plan[key][w.id]?.some(Boolean)))){alert('No hay turnos para la selección de '+V.y);return;}
   const resumen=[['Vigilante',...MES.map(m=>m.slice(0,3)),'Total año']];
   ws.forEach(w=>{const r=[w.name];let tot=0;for(let m=1;m<=12;m++){const h=monthHours(cells(V.y,m,w.id),V.y,m,S.shifts,S.config).total;r.push(h||'');tot+=h;}r.push(tot);resumen.push(r);});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(resumen),'Resumen anual');
@@ -4798,7 +4803,18 @@ window.addEventListener('pageshow',checkIdle);
 setInterval(checkIdle,5000);
 
 // ---------- avisos (solo con la app abierta; ver limitaciones) ----------
-function checkReminders(){if(!('Notification' in window)||Notification.permission!=='granted')return;const now=Date.now();S.tasks.forEach(t=>{if(!t.done&&t.due&&!t.notified&&new Date(t.due).getTime()<=now){t.notified=true;new Notification('Tarea: '+t.title);save();}});}
+function checkReminders(){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const now=Date.now();
+  let changed=false;
+  for(const t of S.tasks){
+    if(t.done||!t.due||t.notified||!(new Date(t.due).getTime()<=now))continue;
+    try{new Notification(recordKind(t)+' · '+t.title);}
+    catch{continue;}
+    t.notified=true;changed=true;
+  }
+  if(changed)save();
+}
 
 // Inicio y avisos
 function myFinish(current,person){
