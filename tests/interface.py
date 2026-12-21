@@ -651,6 +651,18 @@ with sync_playwright() as pw:
     click('[data-a=annual-hours]')
     click('[data-a=stats-open][data-m="12"]')
     assert p.locator('.service-chart .hours-key b').all_text_contents()==['162 h','6 h','4 h']
+    click('[data-a=stats-mode][data-mode=fair]')
+    p.clock.set_fixed_time('2026-12-14T09:00:00Z')
+    assert '21 días con datos' in p.inner_text('.holiday-counts details:first-of-type')
+    click('[data-a=fair-period][data-until="1"]')
+    assert '14 días con datos' in p.inner_text('.holiday-counts details:first-of-type')
+    p.select_option('[data-a=stats-month]','0')
+    assert '29 días con datos' in p.inner_text('.holiday-counts details:first-of-type')
+    click('[data-a=fair-period][data-until="0"]')
+    assert '36 días con datos' in p.inner_text('.holiday-counts details:first-of-type')
+    p.select_option('[data-a=stats-month]','12')
+    click('[data-a=stats-mode][data-mode=person]')
+    p.clock.set_fixed_time('2026-12-21T09:00:00Z')
     p.evaluate('''async()=>{
       const {S:s}=await import(document.querySelector('script[type=module]').src);
       const {restCalendar,homeRest,personalMonth,shareMonth,selectProfile,statsRows,payCalc,backup,restoreBackup}=testApp;
@@ -665,7 +677,16 @@ with sync_playwright() as pw:
       const html=document.createElement('div');
       html.innerHTML=personalMonth(w.id,new Date('2027-01-07T10:00:00'));
       check([...html.querySelectorAll('.summary-line')].some(l=>l.textContent.includes('Libres completos')&&l.lastChild.textContent==='1 día'),'Solo días completos');
+      const row=statsRows(2027,1,[w])[0];
+      check(row.off===4&&row.fullOff===1,'Distinguir libres de Indra y completos');
+      const vac={wid:w.id,date:'2027-01-01',to:'V'},prior={wid:w.id,date:'2026-12-31',to:'L'};
+      const warns=changes=>testApp.workWarnings(changes).some(msg=>msg.includes('Vacaciones'));
+      check(warns([vac])&&!warns([vac,prior]),'Vacaciones después de noche de diciembre');
+      check(warns([{...vac,date:'2027-01-02'}]),'Vacaciones con servicio externo');
+      check(warns([{...vac,date:'2027-01-03'}]),'Vacaciones después de servicio externo');
+      check(warns([{...vac,date:'2027-01-03',to:'N'}]),'Noche anterior a vacaciones');
       s.external[0].end='00:00';
+      check(!warns([{...vac,date:'2027-01-03'}]),'Salida justo al comenzar vacaciones');
       check(restCalendar(w.id)('2027-01-03')==='free','Salida a medianoche');
       s.plan={[k]:{w0:Array(20).fill('M'),w1:Array(20).fill('M')}};
       s.external=[];s.payM={};s.config.hoursByMonth={[k]:162};

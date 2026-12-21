@@ -1,6 +1,6 @@
-import {annualCount,rangeDays,rotate} from './annual.js?v=94';
+import {annualCount,rangeDays,rotate} from './annual.js?v=110';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||109;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||110;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -873,12 +873,16 @@ function targetFor(y,m,id){
   const f=Math.min(100,Math.max(1,pct||100))/100;
   return r1(compFor(y,m)*f);
 }
-function statsRows(year,month,team){
+function statsRows(year,month,team,elapsed=false){
+  const today=todayStr();
   const months=month?[month]:Array.from({length:12},(_,i)=>i+1);
   return team.map(w=>{
-    const row={w,worked:0,off:0,months:[],weekWork:0,weekOff:0,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0,periods:"",incomplete:false};
+    const rest=restCalendar(w.id);
+    const row={w,worked:0,off:0,fullOff:0,months:[],weekWork:0,weekOff:0,total:0,extra:0,nights:0,nightHours:0,festive:0,free:0,both:0,split:0,missing:0,vac:0,used:0,known:0,periods:"",incomplete:false};
     for(const m of months){
-      const codes=cells(year,m,w.id);
+      const monthCodes=cells(year,m,w.id);
+      if(elapsed&&mkey(year,m)>today.slice(0,7))continue;
+      const codes=elapsed&&mkey(year,m)===today.slice(0,7)?monthCodes.slice(0,+today.slice(-2)):monthCodes;
       if(!codes.some(Boolean))continue;
       row.known++;
       row.periods+=m+',';
@@ -895,13 +899,14 @@ function statsRows(year,month,team){
         const shift=shiftBy(code);
         const weekend=[0,6].includes(dow(year,m,i+1));
         if(shift?.kind==='work'){row.worked++;if(weekend)row.weekWork++;}
-        else if(shift?.kind==='off'){row.off++;if(weekend)row.weekOff++;}
+        else if(shift?.kind==='off'){row.off++;if(rest(date)==='free')row.fullOff++;if(weekend)row.weekOff++;}
         if(code==='V'){
           row.vac++;
           if(date<=todayStr())row.used++;
         }
         if(shift?.kind==='work'&&breakdown(shift,date,S.config).night>=shiftMinutes(shift)/2&&shiftMinutes(shift)>0)row.nights++;
         if(dow(year,m,i+1)!==6)return;
+        if(elapsed&&addDays(date,1)>today)return;
         const sunday=shiftBy(codeOn(w.id,addDays(date,1)));
         if(!shift||!sunday){row.missing++;row.incomplete=true;return;}
         const worked=Number(shift.kind==='work')+Number(sunday.kind==='work');
@@ -1559,7 +1564,13 @@ function workWarnings(edits,strict=false){
    jobs.set(date,values);return values;
   }
   for(const c of edits){
-   if(c.wid!==id||shiftBy(c.to)?.kind!=='work')continue;
+   if(c.wid!==id)continue;
+   const next=addDays(c.date,1),nextKey=id+'|'+next;
+   if(c.to==='V'&&(at(c.date).length||at(addDays(c.date,-1)).some(([,end])=>end>+new Date(c.date+'T00:00'))))
+    warnings.add(name+' · Vacaciones con horas de trabajo · '+dateShort(c.date));
+   if(shiftBy(c.to)?.kind!=='work')continue;
+   if((pending.has(nextKey)?pending.get(nextKey):codeOn(id,next))==='V'&&at(c.date).some(([,end])=>end>+new Date(next+'T00:00')))
+    warnings.add(name+' · Vacaciones con horas de trabajo · '+dateShort(next));
    const [start,end]=span(c.date,shiftBy(c.to),addDays);
    for(const n of [-2,-1,0,1,2]){
     const d=addDays(c.date,n);
@@ -1727,20 +1738,21 @@ function openPlanner(){
   if(monthTeam(planningMonth()).length)monthlyEditor();
   else planningSheet();
 }
-function yearCounts(y,w,elapsed=false){
- return annualCount(y,d=>codeOn(w.id,d),shiftBy,new Set(S.config.holidays),todayStr(),elapsed);
+function yearCounts(y,w,elapsed=false,month=0){
+ return annualCount(y,d=>codeOn(w.id,d),shiftBy,new Set(S.config.holidays),todayStr(),elapsed,month);
 }
-function holidayComparison(year,team,elapsed=false){
- const rows=team.map(w=>({w,...yearCounts(year,w,elapsed)}));
+function holidayComparison(year,team,elapsed=false,month=0){
+ const prefix=month?mkey(year,month):String(year);
+ const rows=team.map(w=>({w,...yearCounts(year,w,elapsed,month)}));
  const info=(list)=>list.length?list.map(d=>dateShort(d).slice(0,5)).join(' · '):'—';
- return `<section class="card holiday-counts"><h3>Fines de semana y festivos · ${year}</h3>
+ return `<section class="card holiday-counts"><h3>Fines de semana y festivos · ${month?MES[month-1]+' ':''}${year}</h3>
  <div class="seg"><button class="btn sm ${elapsed?'':'sec'}" data-a="fair-period" data-until="1">Hasta hoy</button>
- <button class="btn sm ${elapsed?'sec':''}" data-a="fair-period" data-until="0">Año completo</button></div>
+ <button class="btn sm ${elapsed?'sec':''}" data-a="fair-period" data-until="0">${month?'Mes completo':'Año completo'}</button></div>
  <div class="fair-line"><small>Personal</small><small>Fines de semana</small><small>Festivos</small></div>
- ${rows.map(r=>`<details><summary><span class="fair-line"><span>${esc(wname(r.w))}<small>${r.known} días con datos</small></span><b>${r.known?r.weekends.length:'—'}</b><b>${r.known?r.festive.length:'—'}</b></span></summary>
+ ${rows.map(r=>`<details><summary><span class="fair-line"><span>${esc(wname(r.w))}<small>${r.known} días con datos</small></span><b>${r.known||r.weekends.length?r.weekends.length:'—'}</b><b>${r.known?r.festive.length:'—'}</b></span></summary>
  <p>Fines de semana por sábado · ${info(r.weekends)}</p><p>Festivos · ${info(r.festive)}</p></details>`).join('')}
  <small>Indra · Por fecha de inicio. Sábado y domingo del mismo fin de semana cuentan una vez. Los festivos de Ajustes se cuentan aparte, incluso si caen en fin de semana.</small>
- ${!S.config.holidays.some(d=>d.startsWith(year+'-'))?'<p class="warn">Sin festivos configurados para este año.</p>':''}</section>`;
+ ${!S.config.holidays.some(d=>d.startsWith(prefix+'-'))?'<p class="warn">Sin festivos configurados para este periodo.</p>':''}</section>`;
 }
 const planRoles=['Noche del 24','Mañana del 24','Noche del 31','Mañana del 31'];
 function holidayPlanner(initial){
@@ -2608,11 +2620,11 @@ function statsPage(){
     <div class="roster-pick"><button class="btn sec" data-a="stats-step" data-d="-1" aria-label="Periodo anterior">‹</button>
     <select aria-label="Periodo" data-a="stats-month"><option value="0">Todo ${y}</option>${MES.map((name,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${name} ${y}</option>`).join('')}</select>
     <button class="btn sec" data-a="stats-step" data-d="1" aria-label="Periodo siguiente">›</button></div>
-    <small>Horas planificadas · ${m?(person?'Cómputo de ':'Base a jornada completa de ')+n1(targetFor(y,m,person?.id))+' h':'Cómputo según cada mes'}</small></section>`;
+    <small>${mode==='fair'&&V.untilToday?'Turnos hasta hoy por fecha de inicio':'Horas planificadas'} · ${m?(person?'Cómputo de ':'Base a jornada completa de ')+n1(targetFor(y,m,person?.id))+' h':'Cómputo según cada mes'}</small></section>`;
   if(!team.length)return html+'<div class="card">Añade vigilantes desde Cuadrante → Equipo o importa un cuadrante en Cuadrante → Archivos.</div>';
   const selected=person?[person]:team;
-  const rows=statsRows(y,m,selected);
-  if(mode==='fair')return html+`<section class="card compare">${equityPanel(rows)}</section>`+holidayComparison(y,team,!!V.untilToday);
+  const rows=statsRows(y,m,selected,mode==='fair'&&V.untilToday);
+  if(mode==='fair')return html+`<section class="card compare">${equityPanel(rows)}</section>`+holidayComparison(y,team,!!V.untilToday,m);
 
   if(person&&!m)html+=annualHours(y,person);
   html+=serviceChart(y,m,selected,rows);
@@ -2633,7 +2645,7 @@ function statsPage(){
     </div>
     ${line('Horas ordinarias',hours(sum('total')-sum('extra')))}
     ${line('Días trabajados',sum('worked'))}${line('Turnos de noche',sum('nights'))}
-    ${line('Libres en Indra',sum('off'))}${line('Vacaciones',sum('vac'))}
+    ${line('Libres en Indra',sum('off'))}${line('Libres completos sin otros servicios',sum('fullOff'))}${line('Vacaciones',sum('vac'))}
     ${person&&m?line('Hasta el cómputo',hours(Math.max(0,targetFor(y,m,person.id)-sum('total')))):''}
     ${person&&!m?line('Meses con datos',rows[0].known):''}
     ${rows.some(r=>r.incomplete)?'<p class="muted">Hay días sin datos. Solo se cuentan los turnos registrados.</p>':''}</section>`;
@@ -2643,8 +2655,8 @@ function statsPage(){
   for(const entry of r.months)for(const code of entry.codes)if(code)counts.set(code,(counts.get(code)||0)+1);
   html+=`<section class="card"><h3>Turnos y ausencias</h3>${[...counts].map(([code,n])=>line(code+' · '+(shiftBy(code)?.name||'Sin clasificar'),n)).join('')}</section>
     <section class="card"><h3>Fines de semana</h3>
-    ${line('Días trabajados',r.weekWork)}${line('Días libres',r.weekOff)}
-    ${line('Libres',r.free)}${line('Trabajados completos',r.both)}${line('Trabajados en parte',r.split)}${line('Sin clasificar',r.missing)}
+    ${line('Días trabajados',r.weekWork)}${line('Días libres en Indra',r.weekOff)}
+    ${line('Libres en Indra',r.free)}${line('Trabajados completos',r.both)}${line('Trabajados en parte',r.split)}${line('Sin clasificar',r.missing)}
     <small class="muted">Cada fin de semana se asigna al mes del sábado. Las vacaciones y otros permisos se muestran aparte de los días libres.</small></section>`;
   if(!m){
     html+=`<section class="card">
@@ -2895,7 +2907,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Calendario por vigilante y mejoras en la recuperación de copias y el registro de repostajes.</p>
+    <p>Equidad por periodo, descansos completos y avisos al planificar vacaciones.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -4720,18 +4732,19 @@ function showAlerts(){
 }
 function annualRuns(year,rows){
   const data=rows.map(({w})=>{
+    const state=restCalendar(w.id);
     let run=0,rest=0,maxWork=0,maxRest=0,hol=0;
     for(let m=1;m<=12;m++)cells(year,m,w.id).forEach((code,i)=>{
       const type=shiftBy(code)?.kind;
       run=type==='work'?run+1:0;
-      rest=type==='off'||code==='V'?rest+1:0;
+      rest=state(iso(year,m,i+1))==='free'?rest+1:0;
       maxWork=Math.max(maxWork,run);maxRest=Math.max(maxRest,rest);
       if(run&&S.config.holidays.includes(iso(year,m,i+1)))hol++;
     });
     return `<tr><th>${esc(wname(w))}</th><td>${hol}</td><td>${maxWork}</td><td>${maxRest}</td></tr>`;
   });
   return `<h2>Festivos y rachas máximas</h2><div class="scroll-table"><table><thead><tr><th>Persona</th><th>Festivos trabajados</th><th>Trabajo seguido</th><th>Descanso seguido</th></tr></thead><tbody>${data.join('')}</tbody></table></div>
-    <p class="muted">Días según fecha de inicio. Se cuentan los festivos configurados y las rachas de descanso con L y V. Las casillas vacías interrumpen la racha.</p>`;
+    <p class="muted">Trabajo en Indra por fecha de inicio. El descanso exige días completos libres o de vacaciones, sin turnos de noche del día anterior ni otros servicios. Las casillas vacías interrumpen la racha.</p>`;
 }
 
 // Acceso rápido desde las fichas y la columna de nombres

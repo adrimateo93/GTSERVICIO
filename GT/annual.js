@@ -13,20 +13,25 @@ export function rotate(team,base,steps=1){
  const pick=i=>ring[(i+n-steps%n)%n];
  return {roles:slots.map(pick),rest:ring.slice(3,-1).map((_,i)=>pick(i+3))};
 }
-export function annualCount(year,code,shift,holidays,today,untilToday=false){
+export function annualCount(year,code,shift,holidays,today,untilToday=false,month=0){
  const weekends=new Set(),festive=[],vacation=[],dates=[],months=new Set();
  let worked=0;
- for(let d=new Date(Date.UTC(year,0,1));d.getUTCFullYear()===year;d.setUTCDate(d.getUTCDate()+1)){
+ const last=month?month:12;
+ for(let d=new Date(Date.UTC(year,month?month-1:0,1));d.getUTCFullYear()===year&&d.getUTCMonth()<last;d.setUTCDate(d.getUTCDate()+1)){
   const date=d.toISOString().slice(0,10);
   if(untilToday&&date>today)break;
   const c=code(date),s=shift(c);
+  // Un fin de semana pertenece al periodo de su sábado, incluso al cambiar de año.
+  if(d.getUTCDay()===6){
+   const sunday=new Date(+d+86400000).toISOString().slice(0,10);
+   if(s?.kind==='work'||((!untilToday||sunday<=today)&&shift(code(sunday))?.kind==='work'))weekends.add(date);
+  }
   if(!s)continue;
   months.add(date.slice(0,7));dates.push(date);
   if(c==='V')vacation.push(date);
   if(s.kind!=='work')continue;
   worked++;
   if(holidays.has(date))festive.push(date);
-  if([0,6].includes(d.getUTCDay()))weekends.add(new Date(+d-(d.getUTCDay()?0:86400000)).toISOString().slice(0,10));
  }
  return {worked,weekends:[...weekends],festive,vacation,known:dates.length,months:months.size};
 }

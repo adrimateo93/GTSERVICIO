@@ -70,3 +70,16 @@ assert(!validTravel({logs:[logs[0],logs[0]]}));
 assert(!validTravel({logs:[{...logs[0],date:'2026-02-29'}]}));
 assert(validTravel({logs:[{...logs[0],date:'2028-02-29'}]}));
 assert(!validTravel({priceHistory:{'11-diesel':{points:'bad'}}}));
+
+// Sábado y domingo se atribuyen juntos al mes y al año del sábado.
+const countPeriod=(year,month,today='2030-01-01')=>annualCount(year,
+ d=>['2023-01-01','2026-03-01','2026-03-14','2026-04-04'].includes(d)?'M':'L',
+ code=>({kind:code==='M'?'work':'off'}),new Set(['2023-01-01','2026-03-01']),today,true,month);
+assert.deepEqual(countPeriod(2022,12).weekends,['2022-12-31']);
+assert.deepEqual(countPeriod(2023,1).weekends,[]);
+assert.deepEqual(countPeriod(2023,1).festive,['2023-01-01']);
+assert.deepEqual(countPeriod(2026,2,'2026-02-28').weekends,[]);
+assert.deepEqual(countPeriod(2026,2).weekends,['2026-02-28']);
+assert.deepEqual(countPeriod(2026,3).weekends,['2026-03-14']);
+assert.equal(countPeriod(2026,3,'2026-03-13').known,13);
+assert.equal(countPeriod(2026,0).weekends.length,3);
