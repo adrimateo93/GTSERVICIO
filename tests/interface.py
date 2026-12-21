@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -45,6 +45,9 @@ with sync_playwright() as pw:
     click('[data-step="0"]')
     assert p.locator('.week-preview [aria-current]').count()==1
     assert '756 / 1120 km' in p.inner_text('.goal-box')
+    assert p.inner_text('.personal-month .hours-head strong')=='164 h'
+    assert p.locator('.personal-month .hours-key b').all_text_contents()==['160 h','0 h','4 h']
+    assert '1.782 h' in p.inner_text('[data-a=annual-hours]')
     # Estación de prueba sin llamadas a servicios externos.
     def history_response(route):
         points=[dict(date='2026-11-30',price=1.45),dict(date='2026-12-12',price=1.5),dict(date='2026-12-14',price=1.6)]
@@ -420,9 +423,8 @@ with sync_playwright() as pw:
     assert not p.locator('[data-a=confirm-special]').count()
     click('[data-t=inicio]')
     click('[data-a=annual-hours]')
-    p.fill('.goal-edit input','1782')
-    click('.goal-edit button')
-    assert p.input_value('.goal-edit input')=='1782'
+    assert p.get_attribute('.annual-hours progress','max')=='1782'
+    assert '1.782 h' in p.inner_text('.annual-hours')
     click('[data-t=cuadrante]')
     click('[data-a=planning]')
     click('#build-cycle')
@@ -617,6 +619,38 @@ with sync_playwright() as pw:
         check(alerts.pop()?.includes('Se conserva'),'Rechazar copia incoherente');
       }
     }""")
+    p.evaluate('''async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {annualHours,statsRows,serviceChart,personalMonth,shareMonth}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const w=s.workers[0],now=new Date('2026-12-14T11:00:00');
+      w.annualGoal={2026:1944};w.excludedMonths=['2026-02'];
+      s.config.hoursByMonth={'2026-12':148.5,'2026-11':162};
+      s.config.hoursByYear={2026:162};
+      s.plan={'2026-12':{w0:Array(21).fill('M')},'2026-11':{w0:Array(15).fill('M')},'2026-02':{w0:Array(25).fill('M')}};
+      s.payM={'2026-12':{adjustments:{w0:{extraH:10}},matches:{w0:{pFer:2}}}};
+      s.external=[{owner:'w0',date:'2026-12-26',name:'Evento',kind:'work',id:'ok',start:'08:00',end:'12:00'}];
+      shareMonth(2026,12);
+      const html=str=>{const el=document.createElement('div');el.innerHTML=str;return el};
+      const home=html(personalMonth(w.id,now)),annual=html(annualHours(2026,w,now));
+      const rows=statsRows(2026,0,[w]),chart=html(serviceChart(2026,0,[w],rows));
+      const values=el=>[...el.querySelectorAll('.hours-key b')].map(e=>e.textContent).join('|');
+      check(values(home)==='148,5 h|19,5 h|4 h'&&home.querySelector('.hours-head strong').textContent==='172 h','Total sin ajustes ni partidos');
+      check(home.querySelector('.hours-extra').textContent.includes('23,5 h'),'Extras con otros servicios');
+      check(rows[0].extra===19.5&&rows[0].total===288&&values(chart)==='268,5 h|19,5 h|4 h','Extras sin compensar meses ni incluir excluidos');
+      check(annual.querySelector('progress').max===1782&&annual.textContent.includes('19,5 h'),'Objetivo anual fijo');
+      s.config.hoursByMonth['2026-12']=162;
+      check(values(html(personalMonth(w.id,now)))==='162 h|6 h|4 h','Recalcular cómputo mensual');
+      check(html(annualHours(2026,w,now)).querySelector('progress').max===1782,'Objetivo independiente');
+    }''')
+    click('[data-t=inicio]')
+    for width in [320,393,1280]:
+        p.set_viewport_size(dict(width=width,height=852))
+        assert p.evaluate("Array.from(document.querySelectorAll('.personal-month,.hours-key span,.hours-head')).every(e=>e.scrollWidth<=e.clientWidth+1)")
+        assert p.evaluate("new Set([...document.querySelectorAll('.personal-month .hours-key b')].map(el=>getComputedStyle(el).color)).size===3")
+    click('[data-a=annual-hours]')
+    click('[data-a=stats-open][data-m="12"]')
+    assert p.locator('.service-chart .hours-key b').all_text_contents()==['162 h','6 h','4 h']
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))

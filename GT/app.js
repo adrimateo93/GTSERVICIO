@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||105;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||106;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -379,14 +379,14 @@ function phoneLinks(raw){
 }
 function equityPanel(rows){
   if(rows.length<2)return '<p class="muted">Se necesitan dos personas con turnos registrados para comparar.</p>';
-  const metrics=[['total','Horas',' h'],['extra','Horas extra',' h'],['both','Fines de semana trabajados',''],['nights','Noches',''],['festive','Horas festivas',' h'],['free','Fines de semana libres','']];
+  const metrics=[['total','Horas',' h'],['extra','Horas extra',' h'],['both','Fines de semana completos trabajados',''],['nights','Noches',''],['festive','Horas festivas',' h'],['free','Fines de semana libres','']];
   const gaps=metrics.map(([key,label,unit])=>{
     const values=rows.map(row=>row[key]);
     const low=Math.min(...values),high=Math.max(...values);
     return `<div><span>${label}</span><strong>${n1(high-low)}${unit}</strong><small>${n1(low)} – ${n1(high)}${unit}</small></div>`;
   });
   const comparable=rows.every(r=>r.periods===rows[0].periods);
-  return `<h3>Indicador de equidad</h3>
+  return `<h3>Equidad en Indra</h3>
     <p class="muted">Diferencia entre el máximo y el mínimo. Cero indica igualdad. Se cuenta una noche cuando al menos la mitad del turno es nocturna.</p>
     <div class="equity-grid">${gaps.join('')}</div>
     ${comparable?'':'<p class="warn">Hay meses distintos cargados por persona. Compara los meses comunes.</p>'}
@@ -628,10 +628,25 @@ function fuelLog(period=V.summaryMonth||todayStr().slice(0,7),edit=''){
  $('#gas-next').onclick=()=>fuelLog(mkey(m===12?y+1:y,m%12+1));
 }
 
+const ANNUAL_GOAL=1782;
+const annualLabel=ANNUAL_GOAL.toLocaleString('es-ES',{useGrouping:'always'})+' h';
+function monthSplit(hours,threshold,other=0){
+  const indra=r1(hours),external=r1(other),regular=Math.min(indra,threshold);
+  const overtime=r1(indra-regular);
+  return {indra,regular,overtime,external,total:r1(indra+external),extra:r1(overtime+external)};
+}
+function hoursBar(data,max=data.total){
+  const segment=(key)=>`<i class="hours-${key}" style="width:${100*data[key]/(max||1)}%"></i>`;
+  return `<span class="hours-track" aria-hidden="true">${['regular','overtime','external'].map(segment).join('')}</span>`;
+}
+function hoursKey(data){
+  return `<div class="hours-key">${[['regular','Ordinarias'],['overtime','Extras Indra'],['external','Otros serv.']].map(([key,label])=>
+    `<span class="hours-${key}"><small>${label}</small><b>${n1(data[key])} h</b></span>`).join('')}</div>`;
+}
 function personalMonth(wid,now){
   const current=todayStr(now).slice(0,7),period=V.summaryMonth||current;
   const [y,m]=period.split('-').map(Number),today=todayStr(now);
-  const external=outsideMonth(y,m),valid=external.filter(x=>!x.conflict);
+  const external=outsideMonth(y,m,wid),valid=external.filter(x=>!x.conflict);
   const outsideDays=new Set(valid.map(x=>x.date));
   const table=cells(y,m,wid),cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
   const adjustment=enrolled(wid,period)?+adjustmentsFor(period,wid).extraH||0:0;
@@ -647,7 +662,7 @@ function personalMonth(wid,now){
       if(finish<=start)finish.setDate(finish.getDate()+1);
       if(!full&&finish>now)return;
       const b=breakdown(s,date,cfg),hours=b.total/60;
-      if(site){
+      if(site!=null){
         data.external+=hours;
         data.bySite.set(site,(data.bySite.get(site)||0)+hours);
       }else data.indra+=hours;
@@ -665,13 +680,10 @@ function personalMonth(wid,now){
     });
     for(const x of valid)add(x,x.date,norm(x.name));
     data.days=dates.size;
-    data.adjust=full||period<current?adjustment:0;
-    data.total=data.indra+data.external+data.adjust;
-    data.extra=Math.max(0,r1(r1(data.indra+data.adjust)-threshold))+data.external;
-    return data;
+    return {...data,...monthSplit(data.indra,threshold,data.external)};
   }
   const done=count(false),all=count(true);
-  const completed=r1(done.indra+done.adjust);
+  const completed=done.indra;
   const amount=(n,unit)=>n1(n)+(unit===' días'&&n===1?' día':unit);
   const line=(label,a,b,unit=' h',cls='')=>`<div class="summary-line ${cls}"><span>${esc(label)}</span><b>${amount(a,unit)}</b><b>${amount(b,unit)}</b></div>`;
   const metric=(label,k,unit,cls)=>line(label,done[k],all[k],unit,cls);
@@ -680,19 +692,21 @@ function personalMonth(wid,now){
     <div class="roster-pick"><button class="btn sec" data-a="summary-period" data-d="-1" aria-label="Mes anterior">‹</button>
     <strong>${MES[m-1]} ${y}</strong><button class="btn sec" data-a="summary-period" data-d="1" aria-label="Mes siguiente">›</button></div>
     <div class="goal-box">
-      <div class="goal-label"><strong>Indra · ${n1(completed)} / ${n1(threshold)} h</strong>
-      <b>${threshold>0?Math.floor(completed*100/threshold):0} %</b></div>
-      <progress aria-label="Cómputo de Indra" value="${Math.min(completed,threshold)}" max="${threshold||1}"></progress>
-      <div class="goal-label"><span>${completed>=threshold?'Cómputo cubierto':n1(threshold-completed)+' h pendientes'}</span><b>${n1(done.extra)} h extras</b></div>
+      <div class="hours-head"><span>Total del cuadrante</span><strong>${n1(all.total)} h</strong></div>
+      ${hoursBar(all)}${hoursKey(all)}
+      <div class="hours-foot"><span>Indra · ${n1(all.indra)} h</span><b>Cómputo · ${n1(threshold)} h</b></div>
+      <div class="hours-foot"><span>${all.indra<threshold?n1(threshold-all.indra)+' h para el cómputo':'Cómputo cubierto'}</span><b class="hours-extra">Extras totales · ${n1(all.extra)} h</b></div>
+      <div class="goal-label hours-done"><strong>Realizadas en Indra · ${n1(completed)} h</strong><b>${all.indra?Math.floor(completed*100/all.indra):0} %</b></div>
+      <progress aria-label="Horas realizadas de Indra" value="${completed}" max="${all.indra||1}"></progress>
       ${driveBar(wid,y,m,now)}
-      <button class="goal-link" data-a="annual-hours" data-year="${y}">Balance anual de jornada ›</button>
+      <button class="goal-link" data-a="annual-hours" data-year="${y}">Objetivo anual · ${annualLabel} ›</button>
     </div>
     <div class="summary-line summary-head"><span>Concepto</span><span>Hasta hoy</span><span>Mes entero</span></div>
     ${metric('Horas totales','total',' h','sum-total')}
     ${metric('Indra','indra')}
     ${metric('Otros servicios','external')}
     ${[...sites].map(([key,name])=>line(name,done.bySite.get(key)||0,all.bySite.get(key)||0,' h','sum-site')).join('')}
-    ${adjustment?metric('Ajuste manual','adjust'):''}
+    ${metric('Extras Indra','overtime',' h','sum-indra-extra')}
     ${metric('Extras totales','extra',' h','sum-extra')}
     ${metric('Nocturnas','night')}
     ${metric('Festivas y fin de semana','fin')}
@@ -702,7 +716,8 @@ function personalMonth(wid,now){
     ${metric('Vacaciones','vac',' días')}
     ${external.length>valid.length?'<p class="warn">Hay turnos externos solapados. No se incluyen en el cálculo.</p>':''}
     ${!table.some(Boolean)?'<p class="muted">Sin cuadrante de Indra para este mes.</p>':''}
-    <p class="muted">Hasta hoy se cuentan turnos terminados según el horario. El mes entero incluye lo previsto. Las extras suman los otros servicios y las horas de Indra por encima de ${n1(threshold)} h${adjustment?' con el ajuste mensual':''}.</p>
+    ${adjustment?`<p class="muted">Ajuste de nómina · ${n1(adjustment)} h adicionales fuera del cuadrante.</p>`:''}
+    <p class="muted">Hasta hoy incluye turnos terminados. Las extras ya están dentro del total e incluyen todos los turnos de otros servicios.</p>
     <div class="row">${period!==current?'<button class="btn sec sm" data-a="summary-period" data-d="0">Mes actual</button>':''}
     <button class="btn sec sm" data-a="show-jobs" data-date="${period}">Otros servicios ›</button></div></section>`;
 }
@@ -815,9 +830,10 @@ function statsRows(year,month,team){
       row.periods+=m+',';
       if(codes.some(code=>!shiftBy(code)))row.incomplete=true;
       const hours=monthHours(codes,year,m,S.shifts,S.config);
-      row.months.push({m,codes,total:hours.total});
-      row.total+=hours.total;
-      row.extra+=Math.max(0,r1(r1(hours.total)-targetFor(year,m,w.id)));
+      const target=targetFor(year,m,w.id),split=monthSplit(hours.total,target);
+      row.months.push({m,codes,target,...split});
+      row.total=r1(row.total+split.indra);
+      row.extra=r1(row.extra+split.overtime);
       row.nightHours+=hours.night;
       row.festive+=hours.festive;
       codes.forEach((code,i)=>{
@@ -833,7 +849,7 @@ function statsRows(year,month,team){
         if(shift?.kind==='work'&&breakdown(shift,date,S.config).night>=shiftMinutes(shift)/2&&shiftMinutes(shift)>0)row.nights++;
         if(dow(year,m,i+1)!==6)return;
         const sunday=shiftBy(codeOn(w.id,addDays(date,1)));
-        if(!shift||!sunday){row.missing++;return;}
+        if(!shift||!sunday){row.missing++;row.incomplete=true;return;}
         const worked=Number(shift.kind==='work')+Number(sunday.kind==='work');
         if(worked===2)row.both++;
         else if(worked===1)row.split++;
@@ -849,7 +865,7 @@ function compareTeam(year,month,rows){
   const max=Math.max(1,...rows.map(r=>r.total));
   const days=[[1,1,'Año Nuevo'],[1,6,'Reyes'],[12,24,'Nochebuena'],[12,25,'Navidad'],[12,31,'Nochevieja']].filter(([m])=>!month||month===m);
   const head=['Persona','Total h','Ordinarias','Extra','Noches','H noct.','H fest.','Finde libre','Trabajado','Parcial','Sin clasificar','Días trabajados','Descansos','Días trabajados en fin de semana','Días libres en fin de semana','Vac. hasta hoy','Vac. previstas'];
-  return `<h2>Comparativa del equipo</h2><div class="card compare">
+  return `<h2>Comparativa de Indra</h2><div class="card compare">
     <p class="muted">Media de ${n1(avg)} h por persona · ${month?MES[month-1]:'Año '+year}</p>
     ${rows.map(r=>`<div class="balance"><div class="row"><strong class="sp">${esc(wname(r.w))}</strong><span>${n1(r.total)} h</span><small>${r.total>avg?'+':''}${n1(r.total-avg)} h</small></div>
     <div class="bar"><i style="width:${r.total/max*100}%"></i></div></div>`).join('')}
@@ -2417,53 +2433,56 @@ function coverageStats(y,m){
 }
 function serviceChart(y,m,team,rows){
   const months=m?[m]:MES.map((_,i)=>i+1);
-  const buckets=new Map(),add=(k,label,month,indra,extra)=>{
-    const b=buckets.get(k)||{label,month,indra:0,extra:0};
-    b.indra+=indra;b.extra+=extra;buckets.set(k,b);
-  };
-  const indra=new Map(rows.map(r=>[r.w.id,new Map(r.months.map(x=>[x.m,x.total]))]));
+  const buckets=new Map();
+  const byId=new Map(rows.map(r=>[r.w.id,new Map(r.months.map(x=>[x.m,x]))]));
   let conflicts=0;
   for(const w of team)for(const month of months){
-    const value=indra.get(w.id)?.get(month);
+    const value=byId.get(w.id)?.get(month);
     const external=outsideMonth(y,month,w.id);
     conflicts+=external.filter(x=>x.conflict).length;
-    const extra=external.reduce((n,x)=>n+(x.conflict?0:x.hours),0);
-    if(value==null&&!extra)continue;
-    if(m)add(w.id,wname(w),0,value||0,extra);
-    else add(month,MES[month-1],month,value||0,extra);
+    const other=external.reduce((n,x)=>n+(x.conflict?0:x.hours),0);
+    if(!value&&!other)continue;
+    const key=m?w.id:month;
+    const b=buckets.get(key)||{label:m?wname(w):MES[month-1],month,...monthSplit(0,0)};
+    const split=monthSplit(value?.indra||0,value?.target||0,other);
+    for(const field of Object.keys(split))b[field]=r1(b[field]+split[field]);
+    if(team.length===1||m)b.target=value?.target;
+    buckets.set(key,b);
   }
   const data=[...buckets.values()].sort((a,b)=>a.month-b.month);
   if(!data.length&&!conflicts)return '';
-  const total=k=>data.reduce((n,b)=>n+b[k],0);
-  const peak=Math.max(1,...data.map(b=>b.indra+b.extra));
+  const sum=monthSplit(0,0);
+  for(const field of Object.keys(sum))sum[field]=r1(data.reduce((n,b)=>n+b[field],0));
+  const peak=Math.max(1,...data.map(b=>b.total));
   const hours=n=>n1(n)+' h';
   return `<section class="card service-chart">
-    <div class="ct">${uiIcon('clock')}<b>Horas por servicio</b><strong>${hours(total('indra')+total('extra'))}</strong></div>
-    <div class="service-key"><span>Indra <b>${hours(total('indra'))}</b></span><span>Otros servicios <b>${hours(total('extra'))}</b></span></div>
-    ${data.map(b=>{
+    <div class="hours-head"><span>Horas por servicio</span><strong>${hours(sum.total)}</strong></div>
+    ${m&&team.length===1?hoursBar(sum):''}${hoursKey(sum)}
+    <div class="hours-foot"><span>Indra · ${hours(sum.indra)}</span><b class="hours-extra">Extras totales · ${hours(sum.extra)}</b></div>
+    ${m&&team.length===1?'':data.map(b=>{
       const tag=m?'div':'button';
       return `<${tag} class="service-line" ${m?'':`data-a="stats-open" data-m="${b.month}"`}>
-        <span>${esc(b.label)}</span><b>${hours(b.indra+b.extra)}${m?'':' ›'}</b>
-        <span class="service-track" aria-hidden="true"><i style="width:${100*b.indra/peak}%"></i><i style="width:${100*b.extra/peak}%"></i></span>
-        <small>Indra ${hours(b.indra)} · Otros ${hours(b.extra)}</small>
+        <span>${esc(b.label)}</span><b>${hours(b.total)}${m?'':' ›'}</b>
+        ${hoursBar(b,peak)}
+        <small>Indra ${hours(b.indra)}${b.target!=null?' · Cómputo '+hours(b.target):''} · Otros ${hours(b.external)}</small>
+        <small class="hours-extra">Extras · ${hours(b.extra)}</small>
       </${tag}>`;
     }).join('')}
-    <small>Solo turnos registrados, sin ajustes manuales de nómina.${conflicts?' Turnos excluidos por solapamiento: '+conflicts+'.':''}</small>
+    <small>Extras de Indra por encima del cómputo mensual más otros servicios. Ya incluidas en el total.${conflicts?' Turnos excluidos por solapamiento: '+conflicts+'.':''}</small>
   </section>`;
 }
 function annualHours(y,w,now=new Date()){
-  let fullBase=0,fullHours=0,pastDone=0,done=0,planned=0,base=0,elapsed=0,known=0,past=0,missing=0;
+  let active=0,fullMonths=0,fullHours=0,pastDone=0,done=0,planned=0,known=0,past=0,missing=0,extra=0;
   const month=todayStr(now).slice(0,7);
   for(let m=1;m<=12;m++){
     const key=mkey(y,m);
     if(!included(w,key))continue;
+    active++;
     const target=targetFor(y,m,w.id);
-    base+=target;
     const codes=cells(y,m,w.id);
     if(codes.some(Boolean))known++;
     const before=planned,gaps=missing;
-    const closed=key<month&&codes.every(code=>!!shiftBy(code));
-    if(closed){elapsed+=target;past++;}
+    let closed=key<month&&codes.every(code=>!!shiftBy(code));
     codes.forEach((code,j)=>{
       const s=shiftBy(code);
       if(!s){missing++;return;}
@@ -2471,36 +2490,28 @@ function annualHours(y,w,now=new Date()){
       const date=iso(y,m,j+1),finish=new Date((s.end<=s.start?addDays(date,1):date)+'T'+s.end);
       const h=shiftMinutes(s)/60;
       planned+=h;
-      if(finish<=now){done+=h;if(closed)pastDone+=h;}
+      if(finish<=now)done+=h;else closed=false;
     });
-    if(gaps===missing){fullBase+=target;fullHours+=planned-before;}
+    const split=monthSplit(planned-before,target);
+    if(closed){past++;pastDone+=split.indra;}
+    planned=before+split.indra;
+    extra+=split.overtime;
+    if(gaps===missing){fullMonths++;fullHours+=split.indra;}
   }
-  const override=+w.annualGoal?.[y],goal=override>0?override:r1(base);
-  const due=base?goal*elapsed/base:0;
+  const goal=ANNUAL_GOAL,due=goal*past/12;
   const delta=v=>(r1(v)>0?'+':'')+n1(r1(v))+' h';
   return `<section class="card annual-hours"><div class="ct">${uiIcon('clock')}<b>Jornada de Indra · ${y}</b></div>
-    <div class="goal-box"><div class="goal-label"><b>${n1(done)} h realizadas</b><span>Objetivo · ${n1(goal)} h</span></div>
+    <div class="goal-box"><div class="goal-label"><b>${n1(done)} h realizadas</b><span>Objetivo · ${annualLabel}</span></div>
     <progress aria-label="Objetivo anual" value="${Math.min(goal,done)}" max="${goal||1}"></progress>
     <div class="goal-label"><span>${done>goal?'Por encima':'Pendientes'}</span><strong>${n1(Math.abs(goal-done))} h</strong></div></div>
     ${past?`<div class="pay-row"><span>Saldo de meses completos</span><b>${delta(pastDone-due)}</b></div>`:''}
     <div class="pay-row"><span>Planificadas · ${known} ${known===1?'mes':'meses'} con datos</span><b>${n1(planned)} h</b></div>
-    <div class="pay-row"><span>${missing?'Previsión con meses completos':'Saldo previsto al cierre'}</span><b>${!missing?delta(planned-goal):fullBase>0?delta(fullHours*base/fullBase-goal):'Sin base suficiente'}</b></div>
-    <small>${missing?`Previsión parcial · ${missing} días sin registrar. Se proyecta el ritmo de los meses con todos los días cubiertos. `:''}Solo turnos de Indra. El saldo compara los meses vencidos sin huecos con su parte proporcional del objetivo.</small>
-    <form class="goal-edit" data-year="${y}" data-owner="${esc(w.id)}">
-    <label>Objetivo anual (h)<input aria-label="Objetivo anual" type="number" step="0.01" min="0.01" max="8784" inputmode="decimal" placeholder="${r1(base)}" value="${override>0?override:''}"></label>
-    <button class="btn sec sm">Guardar</button></form>
-    <small>Vacío usa la suma de los cómputos de los meses activos (${n1(base)} h). Este objetivo solo afecta al balance.</small></section>`;
+    <div class="pay-row"><span>Ordinarias previstas</span><b>${n1(planned-extra)} h</b></div>
+    <div class="pay-row hours-extra"><span>Extras de Indra previstas</span><b>${n1(extra)} h</b></div>
+    ${fullMonths?`<div class="pay-row"><span>${missing?'Saldo anual estimado':'Saldo previsto al cierre'}</span><b>${delta(fullHours*active/fullMonths-goal)}</b></div>`:''}
+    ${missing&&fullMonths?`<small>Estimación según la media de los meses completos aplicada a los ${active} meses activos.</small>`:''}
+    <small>Solo Indra. El objetivo anual se reparte en 12 meses para el saldo de meses completos. Las extras se calculan por separado con el cómputo de cada mes.${missing?' Hay '+missing+' días sin registrar.':''}</small></section>`;
 }
-document.addEventListener('submit',e=>{
-  if(!e.target.matches('.goal-edit'))return;
-  e.preventDefault();
-  const form=e.target,w=S.workers.find(x=>x.id===form.dataset.owner),y=form.dataset.year;
-  if(!w)return;
-  const value=+form.querySelector('input').value;
-  w.annualGoal??={};
-  if(value)w.annualGoal[y]=value;else delete w.annualGoal[y];
-  save();render();
-});
 function statsPage(){
   const y=V.sy,m=V.sm;
   const team=workers().filter(w=>!/^por determinar/i.test(w.name));
@@ -2530,17 +2541,17 @@ function statsPage(){
   if(person&&m&&!included(person,mkey(y,m)))return html+`<div class="card">${esc(wname(person))} está fuera del cuadrante de Indra de ${period}.</div>`;
   if(!rows.length)return html+`<div class="card">Sin datos de Indra para ${period}.</div>`;
   const sum=key=>rows.reduce((n,r)=>n+r[key],0);
-  const metric=(title,val)=>`<div><span>${title}</span><strong>${val}</strong></div>`;
+  const metric=(title,val,cls='')=>`<div class="${cls}"><span>${title}</span><strong>${val}</strong></div>`;
   const line=(label,val)=>`<div class="pay-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`;
   const hours=n=>n1(n)+' h';
   html+=`<section class="card stats-summary"><div class="ct">${uiIcon('clock')}<b>Indra · ${person?esc(wname(person)):rows.length+' de '+team.length+' VS con datos'}</b></div>
     <div class="equity-grid">
-      ${metric('Horas totales',hours(sum('total')))}${metric('Horas extra',hours(sum('extra')))}
+      ${metric('Horas totales',hours(sum('total')))}${metric('Horas extra',hours(sum('extra')),'hours-extra')}
       ${metric('Nocturnas',hours(sum('nightHours')))}${metric('Festivas y fin de semana',hours(sum('festive')))}
     </div>
     ${line('Horas ordinarias',hours(sum('total')-sum('extra')))}
     ${line('Días trabajados',sum('worked'))}${line('Turnos de noche',sum('nights'))}
-    ${line('Descansos',sum('off'))}${line('Vacaciones',sum('vac'))}
+    ${line('Libres en Indra',sum('off'))}${line('Vacaciones',sum('vac'))}
     ${person&&m?line('Hasta el cómputo',hours(Math.max(0,targetFor(y,m,person.id)-sum('total')))):''}
     ${person&&!m?line('Meses con datos',rows[0].known):''}
     ${rows.some(r=>r.incomplete)?'<p class="muted">Hay días sin datos. Solo se cuentan los turnos registrados.</p>':''}</section>`;
@@ -2801,7 +2812,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Recuperación de turnos sin perder fichas actuales y control de solapamientos al importar o reincorporar personal.</p>
+    <p>Objetivo anual de 1.782 h y desglose de horas ordinarias y extras por mes y servicio.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -3192,7 +3203,7 @@ function mergedProfiles(keep,duplicate){
     }
     return left;
   };
-  a.annualGoal=combine(a.annualGoal,b.annualGoal,'objetivos anuales');
+  a.annualGoal={...b.annualGoal,...a.annualGoal};
   a.leave=combine(a.leave,b.leave,'vacaciones');
   if(b.travel){
     const first=travelConfig(a.travel||b.travel),other=travelConfig(b.travel),rows=new Map();

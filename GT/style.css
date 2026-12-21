@@ -726,19 +726,13 @@ table.q .my-row td.n {background:var(--navy-panel);color:white}
 .stats-picker small {color:var(--mu);display:block}
 .stats-summary .equity-grid {margin:14px 0}
 .stats-summary .equity-grid div {align-content:space-between}
-.stats-summary .equity-grid div:nth-child(2) strong {color:light-dark(#087354,#74e2b9)}
 #view[data-page="stats"] .scroll-table th:first-child {white-space:normal;min-width:92px;max-width:145px;overflow-wrap:anywhere}
 
 .service-chart {--in:#548bff;--out:#1cc7a0;font-variant-numeric:tabular-nums}
 .service-chart .ct strong {margin-left:auto;white-space:nowrap;color:var(--focus)}
-.service-key {display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;margin:12px 0}
-.service-key span:before {content:'';display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--in);margin-right:5px}
-.service-key span+span:before,.service-track i+i {background:var(--out)}
 .service-line {display:grid;grid-template-columns:1fr auto;gap:6px;padding:10px 0;width:100%;border:none;border-top:1px solid var(--ln);background:none;text-align:left;color:var(--tx);font:inherit;font-size:14px}
 button.service-line {cursor:pointer}
-.service-track,.service-line small {grid-column:1/-1}
-.service-track {display:flex;height:12px;background:var(--ln);border-radius:8px;overflow:hidden}
-.service-track i {background:var(--in)}
+.service-line .hours-track,.service-line small {grid-column:1/-1}
 .service-chart small {color:var(--mu);font-size:12px}
 #widget-demo {display:block;width:min(100%,360px);margin:auto;border-radius:20px}
 .widget-help {padding-left:22px;line-height:1.5}
@@ -786,7 +780,7 @@ table.q td.c.altered:after {content:"";position:absolute;top:1px;right:1px;width
 @media (prefers-reduced-motion:no-preference){
  .btn,.plan-menu button,.team-card,.job-row {transition:transform .14s ease,background-color .15s ease}
  .btn:active,.plan-menu button:active,.team-card:active,.job-row:active {transform:scale(.975)}
- .service-track i,.income-strip i {transform-origin:left;animation:growbar .32s ease-out}
+ .hours-track i,.income-strip i {transform-origin:left;animation:growbar .32s ease-out}
  @keyframes growbar {from{transform:scaleX(0)}to{transform:scaleX(1)}}
 }
 
@@ -830,7 +824,6 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .settings-group[open] {border-color:var(--focus)}
 #view .sv-types button {padding:9px;gap:8px}
 #view .sv-types svg {width:32px;height:32px;padding:6px}
-#view .service-track {height:10px}
 #view .service-line {row-gap:7px}
 #tabs>button.on {position:relative;background:linear-gradient(#214a83,#14345f);color:#fff}
 #tabs>button.on:before {content:'';position:absolute;inset:0 22% auto;height:3px;border-radius:0 0 5px 5px;background:#80baff}
@@ -1067,15 +1060,12 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #view .summary-line{padding:8px 0}
 #view .muted,#sheetbox .muted{line-height:1.45}
 .goal-box{padding:12px;border-radius:13px;background:var(--accent-soft);margin:12px 0;font-size:14px;font-variant-numeric:tabular-nums}
-.goal-label,.goal-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+.goal-label{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
 .goal-label b,.goal-link{color:var(--focus)}
 .goal-box progress{width:100%;height:10px;border:none;border-radius:8px;overflow:hidden;background:var(--ln);accent-color:var(--ac);margin:12px 0}
 .goal-box progress::-webkit-progress-bar{background:var(--ln)}
 .goal-box progress::-webkit-progress-value{background:linear-gradient(90deg,#346bee,#12a995);border-radius:8px}
 .goal-link{background:none;border:0;padding:12px 0 0;font:inherit;font-weight:650;min-height:42px}
-.goal-edit{align-items:flex-end;margin:12px 0}
-.goal-edit label{flex:1;min-width:120px;margin:0}
-.goal-edit input,.goal-edit .btn{margin:4px 0 0;min-height:44px}
 .net-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end}
 .net-chart button{border:0;background:none;color:var(--tx);display:flex;flex-direction:column;justify-content:end;align-items:center;gap:5px;height:112px;font:inherit;font-size:12px;padding:0;cursor:pointer}
 .net-chart button:disabled{opacity:.55}
@@ -1349,3 +1339,28 @@ button.clock-card:after {content:'›';position:absolute;right:16px;top:10px;fon
 #duty-preview tr th:first-child{text-align:left}
 #duty-preview tbody tr{border-top:1px solid var(--ln)}
 #view .duty-link{color:var(--focus);text-align:left}
+
+/* Mismo desglose del cuadrante en Inicio y Estadísticas. */
+#view{--hours-gold:light-dark(#904400,#ffca77);--hours-blue:light-dark(#1d50ae,#a5c7ff);--hours-green:light-dark(#006a52,#79e5c4)}
+.hours-head,.hours-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;font-variant-numeric:tabular-nums}
+.hours-head{font-size:15px;font-weight:650}
+.hours-head strong{font-size:clamp(22px,6vw,27px);letter-spacing:-.6px}
+.hours-regular{--segment:#528afa;--value:var(--hours-blue)}
+.hours-overtime{--segment:#f2a228;--value:var(--hours-gold)}
+.hours-external{--segment:#12b38d;--value:var(--hours-green)}
+.hours-track{display:flex;height:12px;border-radius:8px;overflow:hidden;background:var(--ln)}
+.hours-head+.hours-track{margin-top:11px}
+.hours-track i{background:var(--segment)}
+.hours-key{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}
+.hours-key span{display:grid;gap:4px;align-content:space-between;padding:9px 5px;text-align:center;border-radius:10px;background:color-mix(in srgb,var(--segment) 10%,transparent)}
+#view .hours-key small{color:var(--tx);font-size:12px;line-height:1.25}
+.hours-key small:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:var(--segment)}
+.hours-key b{font-size:clamp(14px,4vw,18px);color:var(--value);overflow-wrap:anywhere}
+.hours-foot{font-size:13px;margin:8px 0}
+.hours-done{border-top:1px solid var(--ln);padding-top:12px;margin-top:12px}
+#view .hours-extra,#view .hours-extra strong,#view .hours-extra b,#view .sum-indra-extra,#view .sum-extra{color:var(--hours-gold)}
+#view .sum-extra,#view .equity-grid .hours-extra{background:color-mix(in srgb,#f2a228 11%,transparent)}
+#view .service-line{grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}
+#view .service-line .hours-extra{font-weight:650}
+@media(max-width:360px){.personal-month .goal-box{padding:9px}.hours-key span{padding:8px 2px}.hours-head{font-size:14px}}
+.personal-month .goal-link{display:block;width:100%;text-align:left;margin-top:8px;border-top:1px solid var(--ln)}
