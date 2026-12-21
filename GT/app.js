@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||106;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||107;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -643,11 +643,29 @@ function hoursKey(data){
   return `<div class="hours-key">${[['regular','Ordinarias'],['overtime','Extras Indra'],['external','Otros serv.']].map(([key,label])=>
     `<span class="hours-${key}"><small>${label}</small><b>${n1(data[key])} h</b></span>`).join('')}</div>`;
 }
+// Los turnos computan en su fecha de inicio. Un descanso completo exige el día libre de medianoche a medianoche.
+function restCalendar(id){
+  const outside=new Set(),endsNextDay=new Set();
+  const overnight=s=>s&&s.end<s.start&&s.end!=='00:00';
+  for(const job of S.external||[]){
+    if(job.owner!==id||!usableJob(job))continue;
+    outside.add(job.date);
+    if(overnight(job))endsNextDay.add(addDays(job.date,1));
+  }
+  return date=>{
+    const code=codeOn(id,date),kind=shiftBy(code)?.kind;
+    if(outside.has(date)||kind==='work')return 'work';
+    if(kind!=='off'&&code!=='V')return '';
+    const prior=shiftBy(codeOn(id,addDays(date,-1)));
+    if(endsNextDay.has(date)||prior?.kind==='work'&&overnight(prior))return '';
+    return 'free';
+  };
+}
 function personalMonth(wid,now){
   const current=todayStr(now).slice(0,7),period=V.summaryMonth||current;
   const [y,m]=period.split('-').map(Number),today=todayStr(now);
   const external=outsideMonth(y,m,wid),valid=external.filter(x=>!x.conflict);
-  const outsideDays=new Set(valid.map(x=>x.date));
+  const rest=restCalendar(wid);
   const table=cells(y,m,wid),cfg={...S.config,nightStart:S.pay.nightStart,nightEnd:S.pay.nightEnd};
   const adjustment=enrolled(wid,period)?+adjustmentsFor(period,wid).extraH||0:0;
   const threshold=targetFor(y,m,wid);
@@ -675,7 +693,7 @@ function personalMonth(wid,now){
       if(s?.kind==='work'&&s.start&&s.end)add(s,date);
       else if(full||date<=today){
         if(code==='V')data.vac++;
-        else if(s?.kind==='off'&&!outsideDays.has(date))data.off++;
+        else if(s?.kind==='off'&&rest(date)==='free')data.off++;
       }
     });
     for(const x of valid)add(x,x.date,norm(x.name));
@@ -712,7 +730,7 @@ function personalMonth(wid,now){
     ${metric('Festivas y fin de semana','fin')}
     ${metric('Turnos','turns','')}
     ${metric('Días trabajados','days','')}
-    ${metric('Descansos','off',' días')}
+    ${metric('Libres completos','off',' días')}
     ${metric('Vacaciones','vac',' días')}
     ${external.length>valid.length?'<p class="warn">Hay turnos externos solapados. No se incluyen en el cálculo.</p>':''}
     ${!table.some(Boolean)?'<p class="muted">Sin cuadrante de Indra para este mes.</p>':''}
@@ -815,8 +833,28 @@ function monthHours(codes,y,m,shifts,cfg){
   }
   return totals;
 }
+// La configuración activa sigue en pay para que las copias anteriores conserven sus valores.
+const personalFields=['jornada','ingreso','irpfFix','resp','respMode','cat','contrato','pgMar','pgJul','pgNav'];
+function paySettings(source){
+  return Object.fromEntries(personalFields.map(k=>[k,source[k]??PAYDEF[k]]));
+}
+function selectProfile(id){
+  const previous=me(),next=S.workers.find(w=>w.id===id);
+  if((id&&!next)||S.me===id)return;
+  if(previous)previous.payProfile=paySettings(S.pay);
+  if(previous||next?.payProfile||S.workers.some(w=>w.payProfile)){
+    const settings=next?.payProfile||{resp:!!next?.responsable};
+    Object.assign(S.pay,paySettings(settings));
+  }
+  if(next)delete next.payProfile;
+  S.me=id;
+  assignLegacyMonths(S);
+  Object.assign(V,{f:'all',sw:id,calendarWorker:'',xw:'all',futureOpen:false});
+  weekOffset=0;PV.panel='summary';delete PV.summaryTop;payOpen.clear();
+}
 function targetFor(y,m,id){
-  const f=id===S.me?Math.min(100,Math.max(1,S.pay.jornada||100))/100:1;
+  const pct=id===S.me&&id?S.pay.jornada:S.workers.find(w=>w.id===id)?.payProfile?.jornada;
+  const f=Math.min(100,Math.max(1,pct||100))/100;
   return r1(compFor(y,m)*f);
 }
 function statsRows(year,month,team){
@@ -1099,16 +1137,12 @@ function homeRest(id,td,jobs){
  }).join('');
  const header=`<section class="card home-rest"><h3>${uiIcon('rest')}Descanso de hoy</h3>${roster||'<small>Sin descansos de día completo confirmados.</small>'}`;
  if(!id)return header+'</section>';
- const outside=new Set((S.external||[]).filter(j=>j.owner===id&&usableJob(j)).map(j=>j.date));
- const info=restInfo(td,addDays,date=>{
-  const code=codeOn(id,date),kind=shiftBy(code)?.kind;
-  return outside.has(date)||kind==='work'?'work':kind==='off'||code==='V'?'free':'';
- });
+ const info=restInfo(td,addDays,restCalendar(id));
  const link=d=>d?`<button data-a="showdate" data-date="${d}">${d===td?'Hoy':dateShort(d)} ›</button>`:'Sin confirmar';
  return header+`<details id="personal-rest"><summary>Mis descansos</summary>
  <div class="home-line">${link(info.first)}<b>${info.length?info.length+(info.length===1?' día':' días seguidos'):''}</b></div>
  <div class="home-line">Fin de semana libre ${link(info.weekend)}</div>
- <small>${info.run} ${info.run===1?"día de trabajo":"días de trabajo seguidos"} hasta hoy · Se incluyen libres y vacaciones según la fecha de inicio.</small></details></section>`;
+ <small>${info.run} ${info.run===1?"día de trabajo":"días de trabajo seguidos"} hasta hoy · Solo se muestran libres y vacaciones de día completo. Los turnos cuentan por su fecha de inicio.</small></details></section>`;
 }
 function homeNews(id,td,now){
  let since=0;
@@ -1415,11 +1449,11 @@ async function replaceState(restored,files){
     }catch{tx.abort();}
   });
   S=restored;widgetVisit=null;
-  positions.clear();payOpen.clear();delete V.summaryMonth;V.homeStats=false;
+  positions.clear();payOpen.clear();delete V.summaryMonth;V.homeStats=false;weekOffset=0;
   PV.panel='summary';PV.auto=true;
   PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();delete PV.summaryTop;
   shareMonth(PV.y,PV.m);
-  Object.assign(V,{calendarWorker:'',sw:'',f:'all',external:false});
+  Object.assign(V,{calendarWorker:'',sw:'',f:'all',xw:'all',mode:'mes',external:false,sy:PV.y,sm:PV.m,statsMode:'person'});
   save();lockInit();render();
 }
 
@@ -2330,7 +2364,7 @@ function shareMonth(y,m){
   const period=mkey(y,m),current=todayStr().slice(0,7);
   const day=Math.min(Number((V.date||todayStr()).slice(-2)),daysInMonth(y,m));
   Object.assign(V,{y,m,date:iso(y,m,day),summaryMonth:period===current?null:period});
-  if(PYEARS.includes(y))Object.assign(PV,{y,m,auto:period===current});
+  Object.assign(PV,{y,m,auto:period===current});
 }
 function syncPeriod(){
   if(V.mode==='dia'||V.mode==='semana'){
@@ -2514,8 +2548,8 @@ function annualHours(y,w,now=new Date()){
 }
 function statsPage(){
   const y=V.sy,m=V.sm;
-  const team=workers().filter(w=>!/^por determinar/i.test(w.name));
   const mode=V.statsMode||'person';
+  const team=workers(true).filter(w=>!/^por determinar/i.test(w.name)&&(!w.archived||(mode==='person'&&w.id===S.me)));
   const person=mode==='person'?(team.find(w=>w.id===V.sw)||team.find(w=>w.id===S.me)||team[0]):null;
   if(person)V.sw=person.id;
   const period=m?MES[m-1]+' '+y:'Año '+y;
@@ -2776,6 +2810,7 @@ function vAjustes(){
   <button class="file-history" data-a="home-settings">${uiIcon('shifts')}<span>Personalizar Inicio</span>›</button>
   ${me()?'<button class="file-history" data-a="fuel-settings">'+uiIcon('pump')+'<span>Estación y coche</span>›</button>':''}
   <div class="card"><div class="ct">${uiIcon('person')}<b>Perfil</b></div><label>¿Quién soy yo?</label><select data-a="me"><option value="">—</option>${workers(true).map(w=>`<option value="${w.id}" ${S.me===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
+  <small>Al cambiar de ficha se recuperan sus ajustes personales de nómina. Revísalos en Nómina → Convenio la primera vez.</small>
   <label>Nombre del servicio</label><input data-a="svc" value="${esc(S.services.find(s=>s.id===S.service).name)}">
   <label><input type="checkbox" data-a="hide" ${S.hide?'checked':''}> Mostrar solo iniciales (privacidad)</label></div>
   <div class="card"><label>Vigilantes en el cuadrante<select data-a="row-label">${[['auto','Automático · punto en móvil'],['dot','Punto de color'],['initials','Iniciales'],['name','Nombre']].map(([k,v])=>`<option value="${k}" ${(S.rowLabel||'auto')===k?'selected':''}>${v}</option>`).join('')}</select></label><small>En las vistas de semana y mes. Pulsa el punto para identificar al vigilante.</small></div>
@@ -3009,7 +3044,10 @@ document.addEventListener('change',e=>{
     save();render();return;
   }
   if(a==='payyear')return payPeriod(Number(t.value),PV.m);
-  if(a==='payperiod')return payPeriod(PV.y,Number(t.value));
+  if(a==='payperiod'){
+    if(!PYEARS.includes(PV.y)){shareMonth(PV.y,Number(t.value));render();return;}
+    return payPeriod(PV.y,Number(t.value));
+  }
   if(a==='lock-delay'){S.lockMinutes=Number(t.value);save();return;}
   if(a==='ics-external'){S.icsExternal=t.checked;save();return;}
   if(a==='appearance'){S.appearance=t.value;save();render();}
@@ -3017,7 +3055,7 @@ document.addEventListener('change',e=>{
     const mm=S.payM[kk]??={};mm.adjustments??={};
     if(t.dataset.k==='special'&&t.value==='auto'){delete adjustmentsFor(kk).special;save();render();return;}
     mm.adjustments[S.me]=Object.assign(adjustmentsFor(kk),{[t.dataset.k]:t.dataset.k==='plusName'?t.value.trim():t.value===''?0:+t.value});};save();render();} else if(a==='nr'){const k=t.dataset.k;if(t.checked)S.noResp[k]=true;else delete S.noResp[k];save();render();}
-  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;if(V.sm)shareMonth(V.sy,V.sm);render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){S.me=t.value||null;assignLegacyMonths(S);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
+  else if(a==='filt'){V.f=t.value;closeSheet();render();} else if(t.id==='gdate'&&t.value){V.date=t.value;[V.y,V.m]=t.value.split('-').map(Number);closeSheet();render();} else if(a==='stats-month'){V.sm=+t.value;if(V.sm)shareMonth(V.sy,V.sm);render();} else if(a==='sw'){V.sw=t.value;render();} else if(a==='calendarWorker'){V.calendarWorker=t.value;} else if(a==='xw'){V.xw=t.value;} else if(a==='al1'){S.alarm1=+t.value;save();} else if(a==='al2'){S.alarm2=+t.value;save();} else if(a==='itk'){S.icsTasks=t.checked;save();} else if(a==='me'){selectProfile(t.value||null);save();render();} else if(a==='hide'){S.hide=t.checked;save();render();}
   else if(a==='svc'){S.services.find(s=>s.id===S.service).name=t.value;save();render();}
   else if(a==='ns'){S.config.nightStart=t.value;save();} else if(a==='ne'){S.config.nightEnd=t.value;save();} else if(a==='we'){S.config.weekendIsFestive=t.checked;save();}
   else if(a==='hol'){S.config.holidays=t.value.split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));save();updateBell();}
@@ -3067,7 +3105,7 @@ function editWorker(id,assign=false){
     save();closeSheet();render();
     if(assign)monthlyEditor(o.id,period);
   };
-  if(id){$('#wa').onclick=()=>{w.archived=!w.archived;save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Para quitar solo un mes usa Cuadrante → Planificación → Equipo y revisión → Vigilantes por mes. Eliminar la ficha borra todos sus turnos de todos los años. ¿Eliminar?')){S.external=(S.external||[]).filter(x=>x.owner!==id);S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];if(S.me===id)S.me=null;if(V.calendarWorker===id)V.calendarWorker='';save();closeSheet();render();}};}
+  if(id){$('#wa').onclick=()=>{w.archived=!w.archived;save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Para quitar solo un mes usa Cuadrante → Planificación → Equipo y revisión → Vigilantes por mes. Eliminar la ficha borra todos sus turnos de todos los años. ¿Eliminar?')){if(S.me===id)selectProfile(null);S.external=(S.external||[]).filter(x=>x.owner!==id);S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];if(V.calendarWorker===id)V.calendarWorker='';save();closeSheet();render();}};}
 }
 function editShift(code){
   const s=shiftBy(code)||{code:'',name:'',start:'',end:'',color:'#64748b',kind:'work'};
@@ -3203,6 +3241,12 @@ function mergedProfiles(keep,duplicate){
     }
     return left;
   };
+  const firstPay=keep===next.me?paySettings(next.pay):a.payProfile;
+  const secondPay=duplicate===next.me?paySettings(next.pay):b.payProfile;
+  if(firstPay&&secondPay&&personalFields.some(k=>firstPay[k]!==secondPay[k]))
+    throw Error('Las fichas tienen ajustes de nómina distintos. Revísalos en Convenio antes de unirlas.');
+  if(next.me===duplicate||next.me===keep)delete a.payProfile;
+  else if(secondPay)a.payProfile=secondPay;
   a.annualGoal={...b.annualGoal,...a.annualGoal};
   a.leave=combine(a.leave,b.leave,'vacaciones');
   if(b.travel){
@@ -3727,6 +3771,10 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
     const validAdjust=o=>record(o)&&['extraH','special','km','locomotion','plus','ded','hForm','hRad','hAer','hFil','hRadA','d1','d2','d3','d4','d5'].every(k=>bounded(o[k]))&&
       (o.special==null||Number.isInteger(+o.special)&&+o.special<=2);
     const validGames=o=>record(o)&&['pFer','pRia'].every(k=>o[k]==null||bounded(o[k])&&Number.isInteger(+o[k]))&&bounded(o.rateFer)&&bounded(o.rateRia);
+    const validProfile=p=>p==null||record(p)&&bounded(p.jornada,100)&&+p.jornada>=1&&
+      bounded(p.irpfFix,47)&&typeof p.resp==='boolean'&&['hora','pct'].includes(p.respMode)&&
+      Object.hasOwn(PCATS,p.cat)&&typeof p.ingreso==='string'&&validDuty({from:p.ingreso})&&
+      ['pgMar','pgJul','pgNav'].every(k=>['int','pro'].includes(p[k]));
     const hours=v=>bounded(v,744)&&+v>0;
     if(restored.workers.some(w=>!validTravel(w?.travel))||!validTable(restored.rotations,v=>Array.isArray(v)&&v.length===4&&v.every(id=>typeof id==='string')))throw Error('Revisa los repostajes y la rotación de Navidad en la copia.');
     if(!record(restored.config)||!validTable(restored.config.hoursByMonth,(v,k)=>validMonth(k)&&hours(v))||
@@ -3749,7 +3797,7 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       !record(restored.pay)||(restored.pay.cat!=null&&!Object.hasOwn(PCATS,restored.pay.cat))||
       (restored.pay.duty!=null&&(!record(restored.pay.duty)||!Object.values(restored.pay.duty).every(validDuty)))||
       !record(restored.noResp)||!record(restored.notes)||
-      !validRoster(state.plan,restored.workers,true)||duplicateIds(restored.external||[])||
+      !validRoster(state.plan,restored.workers,true)||restored.workers.some(w=>!validProfile(w.payProfile))||duplicateIds(restored.external||[])||
       (restored.me!=null&&restored.me!==''&&!restored.workers.some(w=>w.id===restored.me))||
       (restored.edits!=null&&(!Array.isArray(restored.edits)||restored.edits.some(e=>!Array.isArray(e?.changes))))||
       restored.history.some(h=>!h||h.shifts!=null&&(!Array.isArray(h.shifts)||h.shifts.some(s=>!s?.code))||!validRoster(JSON.parse(h.plan),JSON.parse(h.workers)))||
@@ -4173,7 +4221,7 @@ function vNomina(){
     return h+`<section class="card" id="pay-annual"><h3>Resumen anual · ${y}</h3>${annualView()}</section>`+back;
   }
   const annualLink='<button class="btn sec annual-link" data-a="pay-section" data-panel="annual">Resumen anual · '+y+' ›</button>';
-  if(!C.R)h+=switches+(!C.noMe?annualLink:'');
+  if(!C.R&&!C.noMe&&PYEARS.includes(y))h+=switches+annualLink;
   if(C.noMe)return h+`<div class="card onboarding">Elige tu ficha para calcular la nómina a partir de tu cuadrante.<button class="btn" data-a="jump" data-key="perfil">Elegir mi perfil</button></div>`;
   if(C.collisions)return h+`<div class="card warn">Hay turnos de Indra que se solapan con el día siguiente. Revisa en Planificación los turnos del ${C.collisions.map(dateShort).join(', ')}. El cálculo queda pendiente para evitar sumar horas dos veces.</div>`;
   if(C.range)return h+`<div class="card muted">${y===2026&&m===1?'Mes vencido requiere las tarifas de diciembre de 2025, que no están disponibles. Selecciona Mensual para consultar enero.':'Las tablas del convenio van de 2026 a 2030.'}</div>`;
@@ -4351,7 +4399,7 @@ function vNomina(){
   // configuración
 
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
-  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><p class="muted">Estos ajustes se aplican a todos los meses, incluidos los anteriores.</p><div style="margin-top:8px">
+  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><p class="muted">La jornada, antigüedad, IRPF, pagas y plus de responsable se guardan para esta ficha y se aplican a todos sus meses. El criterio de festivos es común.</p><div style="margin-top:8px">
 
   <div class="row"><div class="sp"><label>Jornada (%)</label><input type="number" min="1" max="100" step="0.01" required data-a="pc" data-k="jornada" data-n="1" value="${P.jornada}"></div><div class="sp"><label>Tipo de IRPF (%)</label><input type="number" step="0.01" min="0" max="47" data-a="pc" data-k="irpfFix" data-n="1" value="${P.irpfFix}"></div></div>
 

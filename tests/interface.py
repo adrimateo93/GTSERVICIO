@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -651,6 +651,60 @@ with sync_playwright() as pw:
     click('[data-a=annual-hours]')
     click('[data-a=stats-open][data-m="12"]')
     assert p.locator('.service-chart .hours-key b').all_text_contents()==['162 h','6 h','4 h']
+    p.evaluate('''async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {restCalendar,homeRest,personalMonth,shareMonth,selectProfile,statsRows,payCalc,backup,restoreBackup}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const k='2026-12',next='2027-01',w=s.workers[0];
+      s.plan={[k]:{w0:[...Array(30).fill('L'),'N']},[next]:{w0:['L','L','L','V','L']}};
+      s.external=[{owner:'w0',date:'2027-01-02',name:'Evento',kind:'work',id:'ok',start:'22:00',end:'02:00'}];
+      const state=restCalendar(w.id);
+      check(state('2027-01-01')===''&&state('2027-01-02')==='work'&&state('2027-01-03')===''&&state('2027-01-04')==='free','Descansos entre meses');
+      check(homeRest('w0','2027-01-01',[]).includes('04/01/2027'),'Siguiente descanso completo');
+      shareMonth(2027,1);
+      const html=document.createElement('div');
+      html.innerHTML=personalMonth(w.id,new Date('2027-01-07T10:00:00'));
+      check([...html.querySelectorAll('.summary-line')].some(l=>l.textContent.includes('Libres completos')&&l.lastChild.textContent==='1 día'),'Solo días completos');
+      s.external[0].end='00:00';
+      check(restCalendar(w.id)('2027-01-03')==='free','Salida a medianoche');
+      s.plan={[k]:{w0:Array(20).fill('M'),w1:Array(20).fill('M')}};
+      s.external=[];s.payM={};s.config.hoursByMonth={[k]:162};
+      Object.assign(s.pay,{venc:false,jornada:50,ingreso:'2020-03-04',irpfFix:18.5,resp:true});
+      const original=payCalc(2026,12).R;
+      selectProfile('w1');
+      check(s.pay.jornada===100&&s.pay.ingreso===''&&s.pay.irpfFix===15&&!s.pay.resp,'No arrastrar la nómina de otra ficha');
+      check(statsRows(2026,12,s.workers).map(r=>r.extra).join()==='79,0','Estadísticas estables al cambiar de perfil');
+      s.pay.jornada=75;
+      const copy=JSON.parse(JSON.stringify(await backup()));
+      selectProfile(null);selectProfile('w0');
+      check(s.pay.ingreso==='2020-03-04'&&s.pay.irpfFix===18.5&&payCalc(2026,12).R.liq===original.liq,'Recuperar parámetros propios');
+      check(statsRows(2026,12,s.workers).map(r=>r.extra).join()==='79,38.5','Dos jornadas parciales');
+      const messages=[];
+      window.alert=msg=>messages.push(msg);window.confirm=()=>true;
+      const bad=structuredClone(copy);bad.workers[0].payProfile.jornada=150;
+      await restoreBackup(null,bad);
+      check(messages.length===1&&messages.pop().includes('Se conserva'),'Rechazar jornadas inválidas');
+      await restoreBackup(null,copy);
+      const current=(await import(document.querySelector('script[type=module]').src)).S;
+      check(!messages.length&&current.me==='w1'&&current.pay.jornada===75,'Recuperación de ficha activa');
+      selectProfile('w0');
+      check(current.pay.jornada===50&&current.pay.ingreso==='2020-03-04','Recuperación de ficha secundaria');
+    }''')
+    click('[data-t=ajustes]')
+    if not p.locator('[data-group=perfil][open]').count(): click('[data-group=perfil]>summary')
+    p.select_option('[data-a=me]','w1')
+    click('[data-t=nomina]')
+    click('[data-panel=agreement]')
+    assert p.input_value('[data-k=jornada]')=='75'
+    p.evaluate('testApp.shareMonth(2031,1)')
+    click('[data-t=inicio]')
+    click('[data-t=nomina]')
+    assert 'Las tablas del convenio' in p.inner_text('#view')
+    p.select_option('[data-a=payperiod]', '2')
+    assert p.input_value('[data-a=payperiod]')=='2'
+    p.select_option('[data-a=payyear]', '2030')
+    assert p.input_value('[data-a=payperiod]')=='2'
+    assert 'Algo ha fallado' not in p.inner_text('#view')
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))
