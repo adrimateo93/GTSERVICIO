@@ -29,6 +29,7 @@ export function validTravel(t){
  const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
  if(t==null)return true;
  if(!record(t))return false;
+ if(Object.hasOwn(t,'discount')&&(!Number.isFinite(t.discount)||t.discount<0||t.discount>5))return false;
  const logs=t.logs??[],history=t.priceHistory??{};
  return Array.isArray(logs)&&new Set(logs.map(r=>r?.id)).size===logs.length&&
   logs.every(r=>record(r)&&typeof r.id==='string'&&r.id.trim()&&validPoint(r)&&

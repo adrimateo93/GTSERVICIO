@@ -702,21 +702,29 @@ with sync_playwright() as pw:
       selectProfile('w1');
       check(s.pay.jornada===100&&s.pay.ingreso===''&&s.pay.irpfFix===15&&!s.pay.resp,'No arrastrar la nómina de otra ficha');
       check(statsRows(2026,12,s.workers).map(r=>r.extra).join()==='79,0','Estadísticas estables al cambiar de perfil');
-      s.pay.jornada=75;
+      s.pay.jornada=75;s.pay.venc=true;
+      check(payCalc(2026,12).i.tot===0,'Mes vencido de la segunda ficha');
       const copy=JSON.parse(JSON.stringify(await backup()));
       selectProfile(null);selectProfile('w0');
-      check(s.pay.ingreso==='2020-03-04'&&s.pay.irpfFix===18.5&&payCalc(2026,12).R.liq===original.liq,'Recuperar parámetros propios');
+      check(!s.pay.venc&&s.pay.ingreso==='2020-03-04'&&s.pay.irpfFix===18.5&&payCalc(2026,12).R.liq===original.liq,'Recuperar parámetros propios');
       check(statsRows(2026,12,s.workers).map(r=>r.extra).join()==='79,38.5','Dos jornadas parciales');
       const messages=[];
       window.alert=msg=>messages.push(msg);window.confirm=()=>true;
       const bad=structuredClone(copy);bad.workers[0].payProfile.jornada=150;
       await restoreBackup(null,bad);
       check(messages.length===1&&messages.pop().includes('Se conserva'),'Rechazar jornadas inválidas');
+      for(const mutate of [b=>b.pay.resp='false',b=>b.workers[0].payProfile.venc='false',
+        b=>b.workers[0].travel={discount:-1},b=>b.workers[0].responsable='no']){
+        const damaged=structuredClone(copy);mutate(damaged);
+        await restoreBackup(null,damaged);
+        check(messages.length===1&&s.me==='w0','No sustituir datos con ajustes dañados');
+        messages.pop();
+      }
       await restoreBackup(null,copy);
       const current=(await import(document.querySelector('script[type=module]').src)).S;
-      check(!messages.length&&current.me==='w1'&&current.pay.jornada===75,'Recuperación de ficha activa');
+      check(!messages.length&&current.me==='w1'&&current.pay.venc&&current.pay.jornada===75,'Recuperación de ficha activa');
       selectProfile('w0');
-      check(current.pay.jornada===50&&current.pay.ingreso==='2020-03-04','Recuperación de ficha secundaria');
+      check(!current.pay.venc&&current.workers[0].responsable&&current.pay.jornada===50&&current.pay.ingreso==='2020-03-04','Recuperación de ficha secundaria');
     }''')
     click('[data-t=ajustes]')
     if not p.locator('[data-group=perfil][open]').count(): click('[data-group=perfil]>summary')
@@ -944,6 +952,21 @@ with sync_playwright() as pw:
       testApp.selectProfile(s.workers[0].id);
     }""")
     assert my_settings()==alba
+    result=p.evaluate('''async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const [a,b]=s.workers;
+      s.plan={};s.payM={};s.external=[];s.rotations={};
+      delete b.payProfile;
+      a.travel={logs:[]};b.travel={discount:.25};s.pay.resp=false;
+      a.responsable=false;b.responsable=true;
+      const merged=testApp.mergedProfiles(a.id,b.id);
+      const person=merged.next.workers[0];
+      a.travel.discount=0;
+      const zero=testApp.mergedProfiles(a.id,b.id);
+      return [person.travel.discount,person.responsable,merged.next.pay.resp,
+        zero.next.workers[0].travel.discount,zero.notices.some(n=>n.includes('Waylet'))];
+    }''')
+    assert result==[0.25,False,False,0,True],result
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))

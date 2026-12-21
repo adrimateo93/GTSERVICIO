@@ -1,6 +1,6 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=110';
-import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=111';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||111;
+import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=112';
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||112;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
@@ -28,7 +28,16 @@ function prepareState(o){
       o.shifts.push({code,start,end,color,kind:'work',name:start+'–'+end});
   }
   o.swaps??=[];o.alarm1??=60;o.alarm2??=0;o.icsTasks??=true;o.zoom??=1;
+  const hadRole=typeof o.pay?.resp==='boolean';
   fixPay(o);
+  // Las copias anteriores compartían el tipo de cobro entre todas las fichas.
+  for(const w of o.workers){
+    const settings=w.id===o.me?o.pay:w.payProfile;
+    if(!settings)continue;
+    if(w.id===o.me&&!hadRole)o.pay.resp=!!w.responsable;
+    settings.venc??=o.pay.venc;
+    if(typeof settings.resp==='boolean')w.responsable=settings.resp;
+  }
   assignLegacyMonths(o);
   if(o.pay.cat==='vigarma'){
     o.pay.cat='vig';
@@ -864,7 +873,7 @@ function monthHours(codes,y,m,shifts,cfg){
   return totals;
 }
 // La configuración activa sigue en pay para que las copias anteriores conserven sus valores.
-const personalFields=['jornada','ingreso','irpfFix','resp','respMode','cat','contrato','pgMar','pgJul','pgNav'];
+const personalFields=['venc','jornada','ingreso','irpfFix','resp','respMode','cat','contrato','pgMar','pgJul','pgNav'];
 function paySettings(source){
   return Object.fromEntries(personalFields.map(k=>[k,source[k]??PAYDEF[k]]));
 }
@@ -877,13 +886,17 @@ function setResponsible(person,value){
 function selectProfile(id){
   const previous=me(),next=S.workers.find(w=>w.id===id);
   if((id&&!next)||S.me===id)return;
-  if(previous)previous.payProfile=paySettings(S.pay);
+  if(previous){
+    previous.payProfile=paySettings(S.pay);
+    previous.responsable=previous.payProfile.resp;
+  }
   if(previous||next?.payProfile||S.workers.some(w=>w.payProfile)){
     const settings=next?.payProfile||{resp:!!next?.responsable};
     Object.assign(S.pay,paySettings(settings));
   }
   if(next){
     if(!previous&&!next.payProfile)S.pay.resp=!!next.responsable;
+    next.responsable=!!S.pay.resp;
     delete next.payProfile;
   }
   S.me=id;resetFuelSession();
@@ -2931,7 +2944,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Elige tu ficha, el plus de responsable y tu descuento Waylet al importar el cuadrante.</p>
+    <p>Tipo de cobro por vigilante y revisión de descuentos y pluses al unir fichas.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -3333,8 +3346,12 @@ function mergedProfiles(keep,duplicate){
   else if(secondPay)a.payProfile=secondPay;
   a.annualGoal={...b.annualGoal,...a.annualGoal};
   a.leave=combine(a.leave,b.leave,'vacaciones');
+  const notices=[];
   if(b.travel){
     const first=travelConfig(a.travel||b.travel),other=travelConfig(b.travel),rows=new Map();
+    if(a.travel?.discount==null)first.discount=other.discount;
+    else if(b.travel.discount!=null&&first.discount!==other.discount)
+      notices.push('Descuentos Waylet distintos. Se conservará el de la primera ficha ('+litPrice(first.discount)+').');
     for(const entry of [...first.logs,...other.logs]){
       const prev=rows.get(entry.id);
       if(prev&&['date','litres','price','discount','label'].some(k=>prev[k]!==entry[k]))
@@ -3375,7 +3392,10 @@ function mergedProfiles(keep,duplicate){
   if(a.phone&&b.phone&&a.phone!==b.phone)b.notes=[b.notes,'Otro teléfono · '+b.phone].filter(Boolean).join('\n');
   a.phone=a.phone||b.phone||'';
   a.notes=[...new Set([a.notes,b.notes].filter(Boolean))].join('\n');
-  a.responsable=!!(a.responsable||b.responsable);
+  const role=firstPay?.resp??secondPay?.resp??!!(a.responsable||b.responsable);
+  if(!!a.responsable!==!!b.responsable)
+    notices.push('Las fichas difieren en el cargo. Se conservará la configuración '+(role?'con':'sin')+' plus de responsable.');
+  a.responsable=role;
   a.importAliases=[...new Set([...(a.importAliases||[]),...(b.importAliases||[]),b.name])].filter(s=>personKey(s)!==personKey(a.name));
   for(const task of next.tasks)if(task.owner===duplicate){task.owner=keep;task.assignedName=a.name;}
   for(const log of [...next.swaps,...(next.edits||[])])for(const c of log.changes)if(c.wid===duplicate)c.wid=keep;
@@ -3409,7 +3429,7 @@ function mergedProfiles(keep,duplicate){
   }
   if(next.me===duplicate)next.me=keep;
   next.workers=next.workers.filter(w=>w.id!==duplicate);
-  return {next,count};
+  return {next,count,notices};
 }
 function mergeSheet(){
   const team=workers(true);
@@ -3424,14 +3444,14 @@ function mergeSheet(){
     button.disabled=true;info.textContent='';
     if(!keep.value||!other.value)return;
     try{
-      const {count}=mergedProfiles(keep.value,other.value);
-      info.textContent=count+(count===1?' día adicional.':' días adicionales.')+' Se guardará una copia local antes de unir.';
+      const {count,notices}=mergedProfiles(keep.value,other.value);
+      info.textContent=count+(count===1?' día adicional.':' días adicionales.')+' '+[...notices,'Se guardará una copia local antes de unir.'].join(' ');
       button.disabled=false;
     }catch(error){info.textContent=error.message;}
   };
   button.onclick=async()=>{
-    if(!confirm('¿Confirmas que las dos fichas son de la misma persona?'))return;
-    button.disabled=true;
+    if(button.disabled||!confirm(info.textContent+'\n¿Confirmas que las dos fichas son de la misma persona?'))return;
+    keep.disabled=other.disabled=button.disabled=true;
     try{
       const {next}=mergedProfiles(keep.value,other.value);
       const {history,...data}=S;
@@ -3443,6 +3463,7 @@ function mergeSheet(){
       for(const field of ['f','sw','calendarWorker','xw'])if(V[field]===other.value)V[field]=keep.value;
       save();closeSheet();render();
     }catch(error){info.textContent=error.message;button.disabled=false;}
+    finally{keep.disabled=other.disabled=false;}
   };
 }
 function reconcilePeople(res,assignments){
@@ -3739,7 +3760,7 @@ async function applyImport(){
     if(!person)return;
     selectProfile(id);
     setResponsible(person,resp==='yes');
-    if(person.travel||discount)person.travel={...person.travel,discount};
+    person.travel={...person.travel,discount};
   }
   if(onlyExisting&&!changes.some(c=>c.on)){applyProfile();save();delete window.__imp;if(file)archiveRoster(file,fname);closeSheet();render();return;}
   const skip=new Set(changes.filter(c=>!c.on).map(c=>`${c.wid}|${c.y}|${c.m}|${c.d}`));
@@ -3920,7 +3941,8 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
     const validAdjust=o=>record(o)&&['extraH','special','km','locomotion','plus','ded','hForm','hRad','hAer','hFil','hRadA','d1','d2','d3','d4','d5'].every(k=>bounded(o[k]))&&
       (o.special==null||Number.isInteger(+o.special)&&+o.special<=2);
     const validGames=o=>record(o)&&['pFer','pRia'].every(k=>o[k]==null||bounded(o[k])&&Number.isInteger(+o[k]))&&bounded(o.rateFer)&&bounded(o.rateRia);
-    const validProfile=p=>p==null||record(p)&&bounded(p.jornada,100)&&+p.jornada>=1&&
+    const validFlags=p=>['venc','resp'].every(k=>!Object.hasOwn(p,k)||typeof p[k]==='boolean');
+    const validProfile=p=>p==null||record(p)&&validFlags(p)&&bounded(p.jornada,100)&&+p.jornada>=1&&
       bounded(p.irpfFix,47)&&typeof p.resp==='boolean'&&['hora','pct'].includes(p.respMode)&&
       Object.hasOwn(PCATS,p.cat)&&typeof p.ingreso==='string'&&validDuty({from:p.ingreso})&&
       ['pgMar','pgJul','pgNav'].every(k=>['int','pro'].includes(p[k]));
@@ -3945,10 +3967,10 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       restored.tasks.some(t=>!t?.id||typeof t.title!=='string'||(t.sub!=null&&(!Array.isArray(t.sub)||t.sub.some(item=>typeof item?.t!=='string')))||
         (t.photos!=null&&!Array.isArray(t.photos))||['date','due'].some(k=>t[k]!=null&&typeof t[k]!=='string'))||duplicateIds(restored.tasks)||
       !record(restored.payM)||Object.values(restored.payM).some(mm=>!record(mm))||
-      !record(restored.pay)||(restored.pay.cat!=null&&!Object.hasOwn(PCATS,restored.pay.cat))||
+      !record(restored.pay)||!validFlags(restored.pay)||(restored.pay.cat!=null&&!Object.hasOwn(PCATS,restored.pay.cat))||
       (restored.pay.duty!=null&&(!record(restored.pay.duty)||!Object.values(restored.pay.duty).every(validDuty)))||
       !record(restored.noResp)||!record(restored.notes)||
-      !validRoster(state.plan,restored.workers,true)||restored.workers.some(w=>!validProfile(w.payProfile))||duplicateIds(restored.external||[])||
+      !validRoster(state.plan,restored.workers,true)||restored.workers.some(w=>!validProfile(w.payProfile)||w.responsable!=null&&typeof w.responsable!=='boolean')||duplicateIds(restored.external||[])||
       (restored.me!=null&&restored.me!==''&&!restored.workers.some(w=>w.id===restored.me))||
       (restored.edits!=null&&(!Array.isArray(restored.edits)||!restored.edits.every(validLog)))||
       (restored.lastAction!=null&&(restored.lastAction.type==='version'?!Number.isFinite(restored.lastAction.ts):!validLog(restored.lastAction)))||
@@ -4570,7 +4592,7 @@ function vNomina(){
   // configuración
 
   const pg=(k,l)=>`<div class="sp"><label>${l}</label><select data-a="pc" data-k="${k}"><option value="int" ${P[k]==='int'?'selected':''}>En su mes</option><option value="pro" ${P[k]==='pro'?'selected':''}>Prorrateada</option></select></div>`;
-  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><p class="muted">La jornada, antigüedad, IRPF, pagas y plus de responsable se guardan para esta ficha y se aplican a todos sus meses. El criterio de festivos es común.</p><div style="margin-top:8px">
+  h+=`<details class="card"><summary><b>Configuración de la nómina</b></summary><p class="muted">El tipo de cobro, jornada, antigüedad, IRPF, pagas y plus de responsable se guardan para esta ficha y se aplican a todos sus meses. El criterio de festivos es común.</p><div style="margin-top:8px">
 
   <div class="row"><div class="sp"><label>Jornada (%)</label><input type="number" min="1" max="100" step="0.01" required data-a="pc" data-k="jornada" data-n="1" value="${P.jornada}"></div><div class="sp"><label>Tipo de IRPF (%)</label><input type="number" step="0.01" min="0" max="47" data-a="pc" data-k="irpfFix" data-n="1" value="${P.irpfFix}"></div></div>
 
