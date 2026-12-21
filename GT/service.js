@@ -1,7 +1,7 @@
 const types=['Tareas','Novedades','Incidencias','Relevos'];
 const icons=['check','folder','warning','relay'];
 const defaults=['Tareas pendientes','Novedades','Incidencias y seguimiento','Relevos'];
-const kind=t=>types.includes(t.kind)?t.kind:types[defaults.indexOf(t.cat)]||types[0];
+export const kind=t=>types.includes(t.kind)?t.kind:types[defaults.indexOf(t.cat)]||types[0];
 export const late=t=>!t.done && !!t.due && new Date(t.due)<new Date();
 const urgent=t=>!t.done&&(late(t)||t.pri==='alta');
 const day=t=>t.date||t.due?.slice(0,10)||'';

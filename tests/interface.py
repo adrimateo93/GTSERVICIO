@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile,swapSet,planSwap,undoSwap,undoLatest,monthlyEditor,referenceCode,exportPDF,parseAllPages};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift,personalMonth,serviceChart,shareMonth,restCalendar,homeRest,selectProfile,swapSet,planSwap,undoSwap,undoLatest,monthlyEditor,referenceCode,exportPDF,parseAllPages,exportICS,outsideEdit,fuelSettings,fuelLog,requestFuel};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -751,7 +751,9 @@ with sync_playwright() as pw:
       const copy=JSON.parse(JSON.stringify(await backup()));
       alerts.length=0;
       for(const mutate of [b=>b.swaps[0].changes[0].date='2026-02-31',b=>b.edits=[{changes:[null]}],
-        b=>b.lastAction={changes:[{wid:'w0',date:d}]},b=>b.workers[0].reference[k].kept=[40]]){
+        b=>b.lastAction={changes:[{wid:'w0',date:d}]},b=>b.workers[0].reference[k].kept=[40],
+        b=>b.tasks=[{id:'a',title:'Test',sub:[null]}],b=>b.tasks=[{id:'b',title:'Test',photos:{}}],
+        b=>b.tasks=[{id:'c',title:'Test',due:42}]]){
         const bad=structuredClone(copy);mutate(bad);await restoreBackup(null,bad);
         check(alerts.pop()?.includes('Se conserva'),'Rechazar historial dañado');
       }
@@ -788,6 +790,74 @@ with sync_playwright() as pw:
     assert one['cells']==['M','N','L','T','V','N12']+[None]*22+['D12']
     assert two['cells']==['M']*29
     assert one['reported']==[48,16,5] and two['reported']==[232,0,64]
+    # Servicio externo entre años y calendario personal.
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      window.alert=t=>window.lastWarning=t;window.confirm=()=>true;
+      testApp.closeSheet();
+      s.workers=['Uno','Dos'].map((name,i)=>({name,id:'w'+i,service:s.service,color:'#4080f0'}));
+      testApp.selectProfile('w0');
+      s.plan={};s.external=[];s.payM={};s.pay.venc=true;
+      s.icsExternal=s.icsTasks=true;
+      s.tasks=[{owner:'w0',title:'Á'.repeat(60)+', uno; dos'},{title:'Compartida'},
+        {title:'Ajena',owner:'w1'},{title:'Finalizada',done:true},
+        {title:'Incidente',kind:'Incidencias'},{title:'Inválida',due:'2026-02-31T12:30'}]
+        .map((item,i)=>({id:'t'+i,due:'2026-12-31T23:45',...item}));
+      testApp.outsideEdit(null,'2026-12-31');
+    }""")
+    for date,start,end in [('2026-12-31','22:00','02:00'),('2027-01-01','01:00','03:00')]:
+        p.fill('#job-name','Externo')
+        p.fill('#job-date',date)
+        p.fill('#job-start',start)
+        p.fill('#job-end',end)
+        click('#job-form button.sp')
+        if date=='2026-12-31':
+            assert p.evaluate("testApp.payCalc(2027,1).i.ext")==4
+            p.evaluate("testApp.outsideEdit(null,'2027-01-01')")
+    assert p.is_visible('#job-form') and p.evaluate("!!window.lastWarning")
+    p.evaluate('testApp.closeSheet()')
+    with p.expect_download() as downloaded:
+        p.evaluate('testApp.exportICS()')
+    raw=downloaded.value.path().read_bytes()
+    cal=raw.replace(b'\r\n ',b'').decode()
+    assert cal.count('BEGIN:VEVENT')==3, cal
+    assert 'DTEND;TZID=Europe/Madrid:20270101T020000' in cal
+    assert 'DTEND;TZID=Europe/Madrid:20270101T001500' in cal
+    assert 'Compartida' in cal and 'Á'*60+r'\, uno\; dos' in cal
+    assert all(len(line)<=75 for line in raw.split(b'\r\n'))
+    p.evaluate("window.confirm=()=>false;testApp.fuelLog('2026-12')")
+    p.fill('#gas-entry [name=litres]','23')
+    for button in ['#gas-prev','#gas-next','#planner-return']:
+        click(button)
+        assert p.input_value('#gas-entry [name=litres]')=='23'
+    p.evaluate("""async()=>{
+      window.confirm=()=>true;testApp.closeSheet();
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      s.workers[0].travel={station:11,municipality:'1',label:'Anterior'};
+      testApp.fuelSettings();
+    }""")
+    p.route('**/search?q=*',lambda r:r.fulfill(json={'data':{'results':[dict(type='municipality',name='Nuevo',code='2',detail='X')]}}))
+    p.route('**/stations/cheapest?*',lambda r:r.abort())
+    p.fill('#town-query','Nuevo')
+    click('#town-search')
+    p.select_option('#town-list select','2')
+    p.wait_for_function("document.querySelector('#station-status').textContent.includes('No se pudo')")
+    assert p.input_value('#drive-form [name=station]')==''
+    p.evaluate("document.querySelector('#drive-form').requestSubmit()")
+    assert p.is_visible('#drive-form')
+    p.evaluate('testApp.closeSheet()')
+    # Dos perfiles con la misma estación deben poder actualizarse seguidos.
+    p.route('**/stations/11',lambda route:route.fulfill(json={'meta':{},'data':{
+        'id':11,'brand':{'slug':'repsol'},'prices_updated_at':'2026-12-14T08:00:00Z',
+        'fuels':[{'fuel':'gasoline_95','price':1.51}]}}))
+    assert p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      for(const w of s.workers){
+        w.travel={station:11};testApp.selectProfile(w.id);
+        await testApp.requestFuel();
+      }
+      return s.workers.map(w=>w.travel.quote?.price);
+    }""")==[1.51,1.51]
     assert not errors, errors
     offline = browser.new_page()
     offline.on('pageerror', lambda e: errors.append(str(e)))

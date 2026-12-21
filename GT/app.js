@@ -1,10 +1,10 @@
 import {annualCount,rangeDays,rotate} from './annual.js?v=94';
 import {travelConfig,validTravel,fuels,distance,tripCost,fillTotals,towns,stations,refreshQuote,fetchHistory,mergePrices,pricePeriods,rollingLow} from './travel.js?v=104';
-const release=Number(new URL(import.meta.url).searchParams.get('v'))||108;
+const release=Number(new URL(import.meta.url).searchParams.get('v'))||109;
 import {titles,preferences,span,check72,shortBreaks,wholeDayOff,restInfo,newRecords} from './home.js?v=94';
 import {unseal,hashPIN,checkPIN} from './security.js?v=50';
 import {widgetSource,drawPreview} from './widget.js?v=54';
-import {servicePanel,late} from './service.js?v=99';
+import {servicePanel,late,kind as recordKind} from './service.js?v=109';
 import {coverage,HOL_2027,DEFAULT_SHIFTS,DEFAULT_CONFIG,breakdown,monthHours as sumRoster,checkPlanning,daysInMonth,iso,dow,shiftMinutes} from './engine.js?v=89';
 import {parseAllPages,fullName,personKey,matchPerson} from './importer.js?v=55';
 import {KM,DIETS,payroll,taxAmount,splitIndra,CATS as PCATS,INC,YEARS as PYEARS,MESES as PMES,fmt as eur,tablaConvenio} from './payroll.js?v=89';
@@ -236,7 +236,7 @@ function sheet(html){
     bar.querySelector('strong').id='panel-title';
     if(planner)box.querySelectorAll('[data-a="planning"]').forEach(el=>el.remove());
   }
-  if(box.querySelector('#job-form,#tsv,#sv-note,#ws,#ssv')){
+  if(box.querySelector('#gas-entry,#drive-form,#job-form,#tsv,#sv-note,#ws,#ssv')){
     const bar=box.querySelector('.planner-head');
     bar.dataset.editable='yes';
   }
@@ -422,7 +422,15 @@ function dailyPrices(c){
    ?[{date:todayStr(new Date(q.updated)),price:q.price}]:[];
  return mergePrices(saved,quote,todayStr());
 }
+let fuelSession=0;
+function resetFuelSession(){
+ fuelSession++;
+ pendingHistory.clear();failedHistory.clear();
+ fetchingPrice=false;priceProblem='';attemptKey='';lastAttempt=0;
+ Object.assign(chart,{page:0,selected:null,net:false});
+}
 async function requestHistory(force){
+ const session=fuelSession;
  const person=me(),c=travel(),key=historyKey(c),now=Date.now();
  if(!person||!c.station||pendingHistory.has(key))return;
  const prev=c.priceHistory[key],age=now-(prev?.checked||0);
@@ -430,14 +438,14 @@ async function requestHistory(force){
  pendingHistory.add(key);failedHistory.delete(key);refreshFuel();
  try{
   const result=await fetchHistory(c.station,c.fuel);
-  if(person!==me()||historyKey(travel())!==key)return;
+  if(session!==fuelSession||person!==me()||historyKey(travel())!==key)return;
   const current=travel(),saved=dailyPrices(current);
   const points=result.stale?mergePrices(result.points,saved,todayStr()):mergePrices(saved,result.points,todayStr());
   if(!points.length)throw Error('Sin fechas válidas');
   const prices={...current.priceHistory,[key]:{checked:now,points,stale:result.stale}};
   person.travel={...current,priceHistory:prices};save();
- }catch{failedHistory.set(key,now);}
- finally{pendingHistory.delete(key);refreshFuel();}
+ }catch{if(session===fuelSession)failedHistory.set(key,now);}
+ finally{if(session===fuelSession){pendingHistory.delete(key);refreshFuel();}}
 }
 function fuelTrend(c){
  const key=historyKey(c),points=dailyPrices(c);
@@ -527,13 +535,13 @@ async function requestFuel(force=false){
  const person=me(),c=travel(),now=Date.now();
  if(!person||!c.station)return;
  requestHistory(force);
- const key=historyKey(c);
- if((fetchingPrice&&attemptKey===key)||(!force&&((attemptKey===key&&now-lastAttempt<300000)||now-(c.quote?.checked||0)<1800000)))return;
+ const session=fuelSession,key=historyKey(c),age=now-(c.quote?.checked||0);
+ if((fetchingPrice&&attemptKey===key)||(!force&&((attemptKey===key&&now-lastAttempt<300000)||(age>=0&&age<1800000))))return;
  attemptKey=key;
  fetchingPrice=true;lastAttempt=now;priceProblem='';refreshFuel();
  try{
   const result=await refreshQuote(c.station,c.fuel,c.municipality);
-  if(person===me()&&travel().station===c.station&&travel().fuel===c.fuel){
+  if(session===fuelSession&&person===me()&&travel().station===c.station&&travel().fuel===c.fuel){
    if(!c.quote||result.updated>=c.quote.updated){
      const current=travel(),record=current.priceHistory[key];
      const points=dailyPrices({...current,quote:result});
@@ -542,8 +550,8 @@ async function requestFuel(force=false){
    }
    else priceProblem='El dato recibido es anterior. Se conserva la última lectura.';
   }
- }catch{if(attemptKey===key)priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
- finally{if(attemptKey===key){fetchingPrice=false;refreshFuel();}}
+ }catch{if(session===fuelSession&&attemptKey===key)priceProblem='Sin conexión con la fuente o sin precio publicado. Puedes reintentar o registrar el ticket.';}
+ finally{if(session===fuelSession&&attemptKey===key){fetchingPrice=false;refreshFuel();}}
 }
 function fuelSettings(){
  if(!me())return alert('Elige tu ficha en Ajustes.');
@@ -560,15 +568,23 @@ function fuelSettings(){
  <p class="muted">La distancia se aplica a todos los meses. No añade locomoción a la nómina.</p>
  <button class="btn">Guardar</button></form>`);
  const form=$('#drive-form'),list=$('#town-list'),message=$('#station-status'),pick=form.elements.station;
- let query=0;
+ let query=0,choosing=false;
+ const submit=form.querySelector('button:not([type])');
+ function clearStations(){
+  choosing=true;
+  pick.replaceChildren(new Option('Selecciona una estación',''));
+  submit.disabled=true;
+ }
+ pick.onchange=()=>{submit.disabled=choosing&&!pick.value;};
  const error=()=>message.textContent='No se pudo consultar la lista. Reintenta más tarde.';
  async function load(code){
   const n=++query;
+  clearStations();
+  if(!code){message.textContent='Selecciona tu municipio.';return;}
   message.textContent='Buscando estaciones…';
   try{
    const opts=await stations(code,form.elements.fuel.value);
    if(n!==query)return;
-   pick.replaceChildren(new Option('Selecciona una estación',''));
    for(const x of opts)pick.add(new Option('Repsol · '+x.municipality.name+' · '+x.address,x.id));
    message.textContent=opts.length?'Elige la dirección exacta.':'Sin Repsol con este carburante en el municipio.';
   }catch{if(n===query)error();}
@@ -576,14 +592,14 @@ function fuelSettings(){
  form.elements.fuel.onchange=()=>{if(list.firstElementChild?.value)load(list.firstElementChild.value);};
  $('#town-search').onclick=async()=>{
   const text=$('#town-query').value.trim();if(text.length<2){message.textContent='Escribe el municipio.';return;}
-  const n=++query;message.textContent='Buscando…';list.replaceChildren();
+  const n=++query;clearStations();message.textContent='Buscando…';list.replaceChildren();
   try{
    const results=await towns(text);if(n!==query)return;
    if(!results.length){message.textContent='Sin resultados. Revisa el municipio.';return;}
    const townsMenu=document.createElement('select');townsMenu.setAttribute('aria-label','Municipios');
    townsMenu.add(new Option('Elige municipio',''));
    for(const x of results)townsMenu.add(new Option(x.name+' · '+x.detail,x.code));
-   list.append(townsMenu);townsMenu.onchange=()=>{if(townsMenu.value)load(townsMenu.value);};
+   list.append(townsMenu);townsMenu.onchange=()=>load(townsMenu.value);
    message.textContent='Selecciona tu municipio.';
   }catch{if(n===query)error();}
  };
@@ -591,9 +607,9 @@ function fuelSettings(){
  form.onsubmit=e=>{
   e.preventDefault();if(person!==me())return;
   const data=Object.fromEntries(new FormData(form));
-  if(list.childElementCount&&!+data.station)return alert('Elige la estación antes de guardar.');
-  person.travel={...travel(),km:+data.km,discount:+data.discount,consumption:+data.consumption,fuel:data.fuel,station:+data.station,municipality:list.firstElementChild?.value||c.municipality,label:+data.station?pick.selectedOptions[0].text:''};
-  if(c.station!==+data.station||c.fuel!==data.fuel)delete person.travel.quote;
+  if(choosing&&(!+data.station||!list.firstElementChild?.value))return alert('Elige la estación antes de guardar.');
+  person.travel={...travel(),km:+data.km,discount:+data.discount,consumption:+data.consumption,fuel:data.fuel,station:+data.station,municipality:+data.station?(list.firstElementChild?.value||c.municipality):'',label:+data.station?pick.selectedOptions[0].text:''};
+  if(c.station!==+data.station||c.fuel!==data.fuel){delete person.travel.quote;resetFuelSession();}
   priceProblem='';save();closeSheet();render();requestFuel(true);
  };
 }
@@ -623,9 +639,9 @@ function fuelLog(period=V.summaryMonth||todayStr().slice(0,7),edit=''){
   finish([...c.logs.filter(r=>r.id!==row.id),row],row.date.slice(0,7));
  };
  if(old)$('#gas-delete').onclick=()=>{if(confirm('¿Eliminar este repostaje?'))finish(c.logs.filter(r=>r.id!==edit),period);};
- for(const b of document.querySelectorAll('[data-gas]'))b.onclick=()=>fuelLog(period,b.dataset.gas);
- $('#gas-prev').onclick=()=>fuelLog(mkey(...prevYM(y,m)));
- $('#gas-next').onclick=()=>fuelLog(mkey(m===12?y+1:y,m%12+1));
+ for(const b of document.querySelectorAll('[data-gas]'))b.onclick=()=>canDismiss()&&fuelLog(period,b.dataset.gas);
+ $('#gas-prev').onclick=()=>canDismiss()&&fuelLog(mkey(...prevYM(y,m)));
+ $('#gas-next').onclick=()=>canDismiss()&&fuelLog(mkey(m===12?y+1:y,m%12+1));
 }
 
 const ANNUAL_GOAL=1782;
@@ -847,7 +863,7 @@ function selectProfile(id){
     Object.assign(S.pay,paySettings(settings));
   }
   if(next)delete next.payProfile;
-  S.me=id;
+  S.me=id;resetFuelSession();
   assignLegacyMonths(S);
   Object.assign(V,{f:'all',sw:id,calendarWorker:'',xw:'all',futureOpen:false});
   weekOffset=0;PV.panel='summary';delete PV.summaryTop;payOpen.clear();
@@ -1474,7 +1490,7 @@ async function replaceState(restored,files){
       kv.put(restored,'state');
     }catch{tx.abort();}
   });
-  S=restored;widgetVisit=null;
+  S=restored;widgetVisit=null;resetFuelSession();
   positions.clear();payOpen.clear();delete V.summaryMonth;V.homeStats=false;weekOffset=0;
   PV.panel='summary';PV.auto=true;
   PV.m=new Date().getMonth()+1;PV.y=new Date().getFullYear();delete PV.summaryTop;
@@ -2374,7 +2390,7 @@ function outsideEdit(id,date){
   field('form').onsubmit=e=>{
     e.preventDefault();
     const r=read();
-    if(!r.name||r.start===r.end)return alert('Completa el servicio y revisa el horario.');
+    if(!r.name||!usableJob(r))return alert('Completa el servicio y revisa el horario.');
     const conflict=outsideConflict(r,rows);
     if(conflict)return alert(conflict+'. Revisa la fecha y las horas.');
     const matches=football(r.date.slice(0,7));
@@ -2863,7 +2879,7 @@ function vAjustes(){
   <label>Quién (por defecto, tú)</label><select data-a="calendarWorker"><option value="">Yo</option>${workers().map(w=>`<option value="${w.id}" ${V.calendarWorker===w.id?'selected':''}>${esc(wname(w))}</option>`).join('')}</select>
   <div class="row"><div class="sp"><label>Primer aviso</label><select data-a="al1">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm1===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="sp"><label>Segundo aviso</label><select data-a="al2">${[[0,'Sin aviso'],[30,'30 min antes'],[60,'1 h antes'],[120,'2 h antes'],[720,'12 h antes'],[1440,'1 día antes']].map(([v,l])=>`<option value="${v}" ${S.alarm2===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
   <label><input type="checkbox" data-a="ics-external" ${S.icsExternal?'checked':''}> Incluir otros servicios sin solapamientos</label>
-  <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button><details class="widget-help"><summary>Configurar el widget del iPhone</summary><p class="muted">Importa el archivo en Calendario. Mantén pulsada la pantalla de inicio y toca Editar → Añadir widget → Calendario. Elige la vista de próximos eventos.</p></details>
+  <label><input type="checkbox" data-a="itk" ${S.icsTasks?'checked':''}> Incluir tareas pendientes del vigilante y tareas comunes con fecha límite</label><div style="height:8px"></div><button class="btn pu sm" data-a="ics">Crear archivo de calendario (.ics)</button><details class="widget-help"><summary>Configurar el widget del iPhone</summary><p class="muted">Importa el archivo en Calendario. Mantén pulsada la pantalla de inicio y toca Editar → Añadir widget → Calendario. Elige la vista de próximos eventos.</p></details>
   <p class="muted">La exportación es una copia puntual. Tras un cambio, revisa los eventos antiguos para evitar duplicados.</p></div>
   `)}
   ${group('copias','lock','Seguridad y aplicación','Copias locales, PIN y versión',`
@@ -2879,7 +2895,7 @@ function vAjustes(){
     <button class="btn sec" data-a="pin">${S.pinHash?'Cambiar o quitar código':'Activar código de acceso'}</button>
     <small>El código bloquea la pantalla de la app. Los datos locales siguen sin cifrar. El PIN no protege el archivo JSON.</small></section>
   <section class="card safe-area"><div class="ct">${uiIcon('download')}<b>Gestión Indra · v${release}</b></div>
-    <p>Objetivo anual de 1.782 h y desglose de horas ordinarias y extras por mes y servicio.</p>
+    <p>Calendario por vigilante y mejoras en la recuperación de copias y el registro de repostajes.</p>
     <button class="btn sec" data-a="check-update">Buscar actualizaciones</button><p id="version-message" role="status"></p></section>
   <details class="card reset-data"><summary>Restablecer aplicación</summary><button class="btn bad sm" data-a="wipe">Borrar todos los datos</button></details>
   `)}`;
@@ -3137,7 +3153,7 @@ function editWorker(id,assign=false){
     save();closeSheet();render();
     if(assign)monthlyEditor(o.id,period);
   };
-  if(id){$('#wa').onclick=()=>{w.archived=!w.archived;save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Para quitar solo un mes usa Cuadrante → Planificación → Equipo y revisión → Vigilantes por mes. Eliminar la ficha borra todos sus turnos de todos los años. ¿Eliminar?')){if(S.me===id)selectProfile(null);S.external=(S.external||[]).filter(x=>x.owner!==id);S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];if(V.calendarWorker===id)V.calendarWorker='';save();closeSheet();render();}};}
+  if(id){$('#wa').onclick=()=>{w.archived=!w.archived;if(w.archived&&V.calendarWorker===id)V.calendarWorker='';save();closeSheet();render();};$('#wd').onclick=()=>{if(confirm('Para quitar solo un mes usa Cuadrante → Planificación → Equipo y revisión → Vigilantes por mes. Eliminar la ficha borra todos sus turnos de todos los años. ¿Eliminar?')){if(S.me===id)selectProfile(null);S.external=(S.external||[]).filter(x=>x.owner!==id);S.workers=S.workers.filter(x=>x.id!==id);for(const k in S.plan)delete S.plan[k][id];if(V.calendarWorker===id)V.calendarWorker='';save();closeSheet();render();}};}
 }
 function editShift(code){
   const s=shiftBy(code)||{code:'',name:'',start:'',end:'',color:'#64748b',kind:'work'};
@@ -3387,7 +3403,7 @@ function mergeSheet(){
       const saved=await idbPut('kv',[{day:todayStr()+' · Antes de unir fichas · '+new Date().toLocaleTimeString('es-ES'),data},...copies].slice(0,30),snapshotKey);
       if(!saved)throw Error('No se pudo guardar la copia. Las fichas siguen separadas.');
       if(!button.isConnected||$('#sheet').hidden)return;
-      S=next;
+      S=next;resetFuelSession();
       for(const field of ['f','sw','calendarWorker','xw'])if(V[field]===other.value)V[field]=keep.value;
       save();closeSheet();render();
     }catch(error){info.textContent=error.message;button.disabled=false;}
@@ -3837,7 +3853,8 @@ async function restoreBackup(file,decoded=null,convert=false,one=false){
       restored.shifts.some(s=>!s?.code||typeof s.code!=='string'||!['work','absence','off'].includes(s.kind)||(s.kind==='work'&&(!validTime(s.start)||!validTime(s.end)||s.start===s.end)))||
       new Set(restored.shifts.map(s=>s.code)).size!==restored.shifts.length||
       !Array.isArray(restored.history)||!Array.isArray(restored.swaps)||duplicateIds(restored.swaps)||!restored.swaps.every(validLog)||
-      restored.tasks.some(t=>!t?.id||typeof t.title!=='string'||(t.sub!=null&&!Array.isArray(t.sub)))||duplicateIds(restored.tasks)||
+      restored.tasks.some(t=>!t?.id||typeof t.title!=='string'||(t.sub!=null&&(!Array.isArray(t.sub)||t.sub.some(item=>typeof item?.t!=='string')))||
+        (t.photos!=null&&!Array.isArray(t.photos))||['date','due'].some(k=>t[k]!=null&&typeof t[k]!=='string'))||duplicateIds(restored.tasks)||
       !record(restored.payM)||Object.values(restored.payM).some(mm=>!record(mm))||
       !record(restored.pay)||(restored.pay.cat!=null&&!Object.hasOwn(PCATS,restored.pay.cat))||
       (restored.pay.duty!=null&&(!record(restored.pay.duty)||!Object.values(restored.pay.duty).every(validDuty)))||
@@ -3922,7 +3939,19 @@ function exportPDF(){
   shareFile(doc.output('blob'),`cuadrante-${mkey(y,m)}.pdf`);
 }
 
-function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');}
+function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r\n?|\n/g,'\\n');}
+function calendarText(lines){
+  const encoder=new TextEncoder();
+  return lines.map(line=>{
+    let out='',length=0;
+    for(const char of line){
+      const size=encoder.encode(char).length;
+      if(length+size>75){out+='\r\n ';length=1;}
+      out+=char;length+=size;
+    }
+    return out;
+  }).join('\r\n')+'\r\n';
+}
 function exportICS(){
   const wid=V.calendarWorker||S.me;const w=S.workers.find(x=>x.id===wid);if(!w){alert('Elige primero tu nombre en Ajustes → Mi perfil (o un vigilante en «Quién»).');return;}
   const f=min=>{const d=new Date(min*60000);return `${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`;};
@@ -3951,10 +3980,16 @@ function exportICS(){
       }
     }
   }
-  if(S.icsTasks)S.tasks.filter(t=>!t.done&&t.due).forEach(t=>{const d=new Date(t.due),st=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes())/60000;ne++;
+  if(S.icsTasks)S.tasks.forEach(t=>{
+    if(t.done||recordKind(t)!=='Tareas'||(t.owner?t.owner!==wid:!!t.assignedName))return;
+    // datetime-local expresa hora de Madrid, incluso al exportar desde otra zona.
+    const match=typeof t.due==='string'&&t.due.match(/^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/);
+    if(!match||!calendarDate(match[1]))return;
+    const st=Date.parse(t.due.slice(0,16)+':00Z')/60000;
+    ne++;
     L.push('BEGIN:VEVENT',`UID:tarea-${t.id}@gestion-servicio`,`DTSTAMP:${stamp}`,`SEQUENCE:${seq}`,`DTSTART;TZID=Europe/Madrid:${f(st)}`,`DTEND;TZID=Europe/Madrid:${f(st+30)}`,`SUMMARY:${icsEsc('Tarea: '+t.title)}`,...alarm(0,t.title),'END:VEVENT');});
   L.push('END:VCALENDAR');if(!ne){alert('No hay turnos que exportar.');return;}
-  shareFile(new Blob([L.join('\r\n')],{type:'text/calendar'}),`turnos-${w.name.split(' ')[0].toLowerCase()}.ics`);
+  shareFile(new Blob([calendarText(L)],{type:'text/calendar'}),`turnos-${w.name.split(' ')[0].toLowerCase()}.ics`);
 }
 
 
