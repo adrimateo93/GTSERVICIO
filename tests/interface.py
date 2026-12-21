@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     # Solo se exponen funciones internas en la página aislada de pruebas.
     p.route('**/app.js*', lambda route: route.fulfill(
         content_type='text/javascript', body=(root/'app.js').read_text()+
-        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours};'))
+        '\nwindow.testApp={swapIdeas,workWarnings,riskOf,payCalc,statsRows,overlaps,editConflicts,working,substituteOptions,mergedProfiles,previewImport,closeSheet,backup,restoreBackup,annualHours,saveVersion,restoreVersion,applyImport,rosterSelection,editShift};'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     p.wait_for_selector('[data-a=start-pdf]')
     p.evaluate("""async()=>{
@@ -536,6 +536,86 @@ with sync_playwright() as pw:
       check(JSON.parse(localStorage.gs_v1).workers[0].travel.priceHistory['11-gasoline_95'].points.length===90,'Recuperar precios');
       check(JSON.parse(localStorage.gs_v1).workers[0].travel.logs[0].litres===30,'Recuperar repostajes');
       check(messages.length===4 && JSON.parse(localStorage.gs_v1).plan[k].w0[0]==='T','Restaurar copia válida'+messages.join());
+    }""")
+    p.evaluate("""async()=>{
+      const {S:s}=await import(document.querySelector('script[type=module]').src);
+      const {saveVersion,restoreVersion,applyImport,previewImport,closeSheet,payCalc,backup,restoreBackup,rosterSelection,statsRows}=testApp;
+      function check(ok,msg){if(!ok)throw Error(msg)}
+      const k='2026-12',next='2027-01',w=s.workers[0],alerts=[];
+      window.alert=msg=>{alerts.push(msg)};
+      window.confirm=()=>true;
+      s.plan={[k]:{w0:['T']},[next]:{w0:['M']}};
+      s.external=[];s.history=[];s.payM={};s.pay.venc=false;
+      w.excludedMonths=[next];
+      saveVersion('Preservar fichas');
+      const original=s.history[0];
+      check(!JSON.parse(original.workers)[0].travel,'Historial sin datos de combustible');
+      w.phone='123';w.travel.logs[0].litres=42;w.excludedMonths=[];
+      s.plan[k].w0=['V'];
+      s.workers.push({id:'extra',name:'Nueva',service:s.service});
+      check(restoreVersion(original)&&s.workers.length===3&&s.workers[0].phone==='123'&&s.workers[0].travel.logs[0].litres===42,'Restaurar sin perder fichas');
+      check(s.plan[k].w0[0]==='T'&&payCalc(2027,1).i.tot===0,'Restaurar plantilla y turnos');
+      s.plan[k].w0=['M'];
+      const stale=structuredClone(original);
+      stale.shifts.find(x=>x.code==='T').start='12:30';
+      check(!restoreVersion(stale)&&alerts.pop().includes('horarios')&&s.plan[k].w0[0]==='M','Impedir cambio de horario');
+      const row=cells=>({months:[{year:2026,month:12,workers:[{profileId:w.id,name:w.name,cells,doubtful:[],reported:[]}]}]});
+      s.plan[k].w0=[];w.reference={};
+      s.external=[{id:'ext',date:'2026-12-01',owner:w.id,start:'08:00',end:'09:00',name:'Evento',kind:'work'}];
+      previewImport(row(['M']),'test.pdf',null,true);
+      await applyImport();
+      check(!s.plan[k].w0.length&&alerts.pop().includes('solapados'),'Importación sin cambios parciales');
+      closeSheet();
+      w.excludedMonths=[k];s.plan[k].w0=['M'];
+      rosterSelection(2026,12);
+      document.querySelector('[data-current="0"]').click();
+      document.querySelector('#save-roster').click();
+      check(w.excludedMonths.includes(k)&&alerts.pop().includes('solapados'),'Reincorporación con solapamiento');
+      closeSheet();
+      w.excludedMonths=[];s.external=[];s.plan[k].w0=[];
+      previewImport(row(['M','T']),'test.pdf',null,true);await applyImport();
+      check(payCalc(2026,12).i.tot===16,'Horas al importar');
+      const n=s.history.length;
+      previewImport(row(['M','T']),'test.pdf',null,true);await applyImport();
+      check(s.history.length===n&&s.workers.length===3&&payCalc(2026,12).i.tot===16,'Reimportación idéntica');
+      w.reference[k]={imported:false,cells:['M','T']};
+      previewImport(row(['N','L']),'test.pdf',null,true);
+      check(window.__imp.changes.every(c=>!c.on),'Respetar original definido manualmente');
+      closeSheet();
+      s.plan[k].w0=['N','M'];
+      testApp.editShift('N');
+      document.querySelector('#s2').value='08:00';
+      document.querySelector('#ssv').click();
+      check(alerts.pop()?.includes('solapados')&&s.shifts.find(x=>x.code==='N').end==='07:00','Cambio de horario incompatible');
+      closeSheet();
+      s.plan[k].w0=Array(20).fill('M');
+      s.pay.jornada=100;
+      s.config.hoursByMonth={[k]:148.5,[next]:162};
+      s.pay.venc=true;
+      check(payCalc(2027,1).R.otH===11.5,'Cómputo del mes trabajado en enero');
+      check(statsRows(2026,12,[w])[0].extra===11.5,'Extras iguales en Estadísticas');
+      s.config.hoursByMonth[k]=162;
+      check(payCalc(2027,1).R.otH===0,'Cambio de cómputo en diciembre');
+      s.pay.venc=false;
+      for(let year=2026;year<=2030;year++)for(let month=1;month<=12;month++){
+        const key=year+'-'+String(month).padStart(2,'0');
+        s.plan[key]={w0:Array(20).fill('M')};
+        for(const target of [148.5,162])for(const fraction of [50,100]){
+          s.config.hoursByMonth[key]=target;s.pay.jornada=fraction;
+          const expected=Math.max(0,160-target*fraction/100);
+          const payroll=payCalc(year,month),stats=statsRows(year,month,[w])[0];
+          check(payroll.hTot===160&&stats.total===160&&stats.extra===expected&&payroll.R.otH===expected,
+            'Horas de cuadrante, estadística y nómina '+key+' '+target+' '+fraction);
+        }
+      }
+      const good=JSON.parse(JSON.stringify(await backup()));
+      for(const mutate of [b=>b.plan['2027-02']={w0:Array(29).fill('M')},b=>b.plan[k].missing=['T'],
+        b=>b.plan[k].w0[0]='INVALID',b=>b.me='missing',b=>b.workers[0].excludedMonths=['2027-13'],
+        b=>b.external=[{date:'2026-12-20',owner:w.id,start:'12:00',end:'13:00'}]]){
+        const bad=structuredClone(good);
+        mutate(bad);await restoreBackup(null,bad);
+        check(alerts.pop()?.includes('Se conserva'),'Rechazar copia incoherente');
+      }
     }""")
     assert not errors, errors
     offline = browser.new_page()

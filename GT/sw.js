@@ -1,4 +1,4 @@
-const C='gs-v104',F=['./','index.html','style.css?v=103','app.js?v=104','security.js?v=50','widget.js?v=54','service.js?v=99','home.js?v=94','annual.js?v=94','travel.js?v=104','engine.js?v=89','importer.js?v=55','payroll.js?v=89','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json?v=70','icon-192.png?v=70','icon-512.png?v=70','icon-180.png?v=70'];
+const C='gs-v105',F=['./','index.html','style.css?v=103','app.js?v=105','security.js?v=50','widget.js?v=54','service.js?v=99','home.js?v=94','annual.js?v=94','travel.js?v=104','engine.js?v=89','importer.js?v=55','payroll.js?v=89','pdf.min.js','pdf.worker.min.js','jspdf.umd.min.js','xlsx.mini.min.js','manifest.json?v=70','icon-192.png?v=70','icon-512.png?v=70','icon-180.png?v=70'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(C);
   await cache.addAll(F.map(path=>new Request(path,{cache:'reload'})));
